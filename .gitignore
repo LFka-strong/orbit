@@ -1,0 +1,10 @@
+__pycache__/
+.claude/
+
+# старые файлы прежнего сайта, в проект не входят
+/server.py
+/index.html
+/zec.html
+/quotes.py
+/start.bat
+/deploy/https.sh

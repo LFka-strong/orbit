@@ -1,0 +1,294 @@
+// ═════════ СЧЕТА, СДЕЛКИ И ПРАВИЛА ═════════
+// Всё виртуальное и хранится в этом браузере. Заявки никуда не отправляются.
+const H8=28800000,DAY=86400000,KEY='orbit_v1';
+const PLANS={
+ base:{name:'Базовый',sub:'2 этапа',note:'Больше запаса по просадке',stages:[{name:'Этап 1',goal:.05,days:3},{name:'Этап 2',goal:.08,days:5},{name:'Funded',days:5}],daily:.05,total:.10,lev:5,fee:.00008,price:{5000:60,10000:100,25000:220,50000:350,100000:700,200000:1200}},
+ fast:{name:'Быстрый',sub:'1 этап',note:'Короче путь, жёстче лимиты',stages:[{name:'Этап 1',goal:.10,days:3},{name:'Funded',days:5}],daily:.03,total:.06,lev:5,fee:.00008,price:{5000:70,10000:115,25000:230,50000:400,100000:800,200000:1300}},
+ turbo:{name:'Турбо',sub:'Без этапов',note:'Funded сразу, лимит идёт за максимумом',stages:[{name:'Funded',days:5}],daily:0,total:.06,trail:true,lev:2,fee:.0006,price:{5000:200,10000:400,25000:800}},
+ tour:{name:'Турнир',sub:'Неделя',stages:[{name:'Турнир'}],daily:.05,total:.10,lev:5,fee:.00008}
+};
+const BOOST=.13,SHIELD=.15,WIN_DAY=.005,MIN_FUND=.0002,MAX_ACTIVE=4,MAX_SUM=400000,TOUR_SIZE=100000,START_WALLET=1000;
+const COIN_LIST=[...pair.options].map(o=>o.value),coinOf=s=>s.slice(0,-4);
+const PX={},META={};                              // PX: последние цены по контрактам, META: шаги цены и размера
+let replayT=0;const tm=()=>replayT||now();
+let S=loadState(),catching=false,leader=true,storeOk=true,uiDirty=true;
+
+function loadState(){
+ const fresh={v:1,name:'',wallet:START_WALLET,active:null,accounts:[],notes:[],certs:[],payouts:[],clock:0,view:'accounts',seq:1};
+ try{const s=JSON.parse(localStorage.getItem(KEY));return s&&s.v===1?Object.assign(fresh,s):fresh}catch{return fresh}
+}
+function save(){if(!leader)return;try{localStorage.setItem(KEY,JSON.stringify(S));storeOk=true}catch{storeOk=false}}
+const changed=()=>{uiDirty=true;save()};
+const plan=a=>PLANS[a.plan],stage=a=>plan(a).stages[a.stage],isFunded=a=>stage(a).name==='Funded';
+const totalPct=a=>a.plan==='base'&&a.size===200000&&a.stage>0?.08:plan(a).total;
+const live=()=>S.accounts.filter(a=>a.status==='active');
+const current=()=>S.accounts.find(a=>a.id===S.active&&a.status==='active')||null;
+const floorTo=(x,step)=>step?+(Math.floor(x/step+1e-9)*step).toFixed(decimals(step)):x;
+const dayKey=t=>new Date(t).toISOString().slice(0,10);
+const add=(o,k,v)=>{if(v)o[k]=(o[k]||0)+v};
+
+// цена, по которой позицию можно закрыть прямо сейчас: лонг по bid, шорт по ask
+const exitPx=(sym,side)=>{const q=PX[sym];return q?(side>0?q.bid:q.ask):null};
+const upnl=p=>{const x=exitPx(p.sym,p.side);return x==null?null:p.side*p.qty*(x-p.entry)};
+const used=a=>a.positions.reduce((s,p)=>s+p.margin,0);
+const avail=a=>a.bal-used(a);
+function equity(a){let e=a.bal;for(const p of a.positions){const u=upnl(p);if(u==null)return null;e+=u}return e}
+const closeCost=a=>a.positions.reduce((s,p)=>s+p.qty*(exitPx(p.sym,p.side)||p.entry)*plan(a).fee,0);
+const totalStop=a=>plan(a).trail?a.hwm*(1-plan(a).total):a.size*(1-totalPct(a));
+const dayStop=a=>plan(a).daily?a.dayStart-a.size*plan(a).daily:-Infinity;
+// при плече 1 запас ограничен 95 %, чтобы уровень оставался выше нуля
+const liqPrice=(side,entry,margin,qty)=>entry*(1-side*Math.min(.95,margin/(qty*entry)));
+
+function note(text,kind='info'){S.notes.unshift({t:tm(),text,kind,read:false});S.notes.length=Math.min(S.notes.length,60);toast(text,kind);uiDirty=true}
+const label=a=>(a.demo?'Демо':plan(a).name)+' · $'+(a.size/1000)+'K';
+function curve(a){const e=equity(a);if(e==null)return;a.curve.push([Math.round(tm()),+(a.banked+e-a.size).toFixed(2)]);if(a.curve.length>1500)a.curve=a.curve.filter((_,i)=>i%2===0||i>1000)}
+
+function createAccount(planId,size,opt={}){
+ const t=now(),a={id:'A'+S.seq++,plan:planId,size,stage:0,status:'active',bal:size,dayStart:size,hwm:size,days:0,banked:0,paused:false,warned:'',shield:!!opt.shield,shieldUsed:false,boost:!!opt.boost,demo:!!opt.demo,tour:opt.tour||null,ends:opt.ends||0,positions:[],orders:[],hist:[],curve:[[Math.round(t),0]],daily:{},period:{},created:t};
+ S.accounts.push(a);S.active=a.id;if(!S.clock)S.clock=t;changed();return a;
+}
+const priceOf=(id,size,o)=>{const p=PLANS[id].price[size];return Math.round(p*(1+(o.boost?BOOST:0)+(o.shield&&PLANS[id].daily?SHIELD:0)))};
+function buy(id,size,o){
+ const cost=priceOf(id,size,o),act=live().filter(a=>!a.tour);
+ if(!online)return 'Дождитесь связи с биржей';
+ if(act.length>=MAX_ACTIVE)return 'Можно держать не больше '+MAX_ACTIVE+' активных счетов';
+ if(act.reduce((s,a)=>s+a.size,0)+size>MAX_SUM)return 'Сумма активных счетов не может превышать $400 000';
+ if(S.wallet<cost)return 'Не хватает средств на балансе: нужно '+cash(cost)+', есть '+cash(S.wallet);
+ S.wallet-=cost;const a=createAccount(id,size,{boost:o.boost,shield:o.shield&&PLANS[id].daily});note('Счёт '+label(a)+' открыт');save();return null;
+}
+
+// ───────── исполнение ─────────
+function openPos(a,o,price){                       // o: {sym,side,margin,lev,tp,sl,dec,step,min}. Возвращает текст ошибки или null
+ const fee=plan(a).fee,qty=floorTo(o.margin*o.lev/price,o.step);
+ if(!qty||qty<o.min-1e-12)return 'Меньше минимального размера: '+o.min+' '+coinOf(o.sym);
+ const cost=qty*price,margin=cost/o.lev,charge=cost*fee;
+ if(margin+charge>avail(a)+1e-6)return 'Не хватает свободных средств';
+ a.bal-=charge;
+ const p=a.positions.find(x=>x.sym===o.sym&&x.side===o.side);
+ if(p){                                            // добор: объём складывается, цена входа усредняется
+  p.entry=(p.entry*p.qty+cost)/(p.qty+qty);p.qty=+(p.qty+qty).toFixed(decimals(o.step));p.margin+=margin;p.fee+=charge;
+  if(o.tp)p.tp=o.tp;if(o.sl)p.sl=o.sl;p.liq=liqPrice(p.side,p.entry,p.margin,p.qty);
+ }else a.positions.push({id:S.seq++,sym:o.sym,side:o.side,qty,entry:price,margin,fee:charge,fund:0,tp:o.tp||0,sl:o.sl||0,dec:o.dec,step:o.step,min:o.min,liq:liqPrice(o.side,price,margin,qty),opened:tm()});
+ return null;
+}
+function closePos(a,p,price,reason,qty=p.qty){
+ if(!(price>0))throw Error('Нет цены для закрытия '+p.sym);   // без настоящей цены сделка не исполняется
+ const part=qty/p.qty,pnl=p.side*qty*(price-p.entry),charge=qty*price*plan(a).fee,openFee=p.fee*part,fund=p.fund*part;
+ a.bal+=pnl-charge;
+ a.hist.unshift({sym:p.sym,side:p.side,qty,entry:p.entry,exit:price,dec:p.dec,step:p.step,pnl,fee:openFee+charge,fund,net:pnl-openFee-charge-fund,opened:p.opened,closed:tm(),reason});
+ a.hist.length=Math.min(a.hist.length,1000);
+ if(part>=1-1e-9)a.positions=a.positions.filter(x=>x!==p);
+ else{p.qty=+(p.qty-qty).toFixed(decimals(p.step));p.margin*=1-part;p.fee-=openFee;p.fund-=fund}
+ curve(a);
+}
+function closeAll(a,reason){
+ if(a.positions.some(p=>!(exitPx(p.sym,p.side)>0)))throw Error('Нет цены для закрытия позиций');
+ for(const p of [...a.positions])closePos(a,p,exitPx(p.sym,p.side),reason);a.orders=[]}
+// syms: контракты, по которым пойдёт сделка. На устаревшей котировке не исполняем ничего
+const tradeBlock=(a,...syms)=>!leader?'Orbit открыт в другой вкладке, торгуйте там':!online?'Нет связи с биржей, живой цены нет':catching?'Досчитываем пропущенное время':!fresh()||syms.some(s=>!fresh(s))?'Котировка устарела, сделка по ней невозможна':!a?'Сначала откройте счёт':a.paused?'Торговля на паузе до 00:00 UTC':null;
+
+function submitOrder(a,o){                               // o.type: market | limit | stop
+ const why=tradeBlock(a,o.sym);if(why)return why;
+ const q=PX[o.sym],m=META[o.sym];if(!q||!m)return 'Нет живой цены';
+ const grid=x=>+(Math.round(x*10**m.dec)/10**m.dec).toFixed(m.dec);
+ if(!(o.margin>0))return 'Введите маржу';
+ if(!(o.lev>=1&&o.lev<=plan(a).lev))return 'Плечо от 1 до '+plan(a).lev;
+ const at=o.type==='market'?(o.side>0?q.ask:q.bid):grid(+o.price||0);
+ if(!(at>0))return 'Введите цену заявки';
+ if(o.type==='limit'&&o.side*(q.last-at)<=0)return 'Лимит ставится '+(o.side>0?'ниже':'выше')+' текущей цены';
+ if(o.type==='stop'&&o.side*(at-q.last)<=0)return 'Стоп-заявка ставится '+(o.side>0?'выше':'ниже')+' текущей цены';
+ const base=o.type==='market'?q.last:at,tp=o.tp?grid(+o.tp):0,sl=o.sl?grid(+o.sl):0,bad=checkLevels(o.side,base,tp,sl,at*(1-o.side*Math.min(.95,1/o.lev)));
+ if(bad)return bad;
+ const order={sym:o.sym,side:o.side,margin:+o.margin,lev:o.lev,tp,sl,dec:m.dec,step:m.step,min:m.min};
+ if(o.type==='market'){const e=openPos(a,order,at);if(e)return e;curve(a);checkRisk(a)}
+ else{
+  const qty=floorTo(o.margin*o.lev/at,m.step);
+  if(!qty||qty<m.min-1e-12)return 'Меньше минимального размера: '+m.min+' '+coinOf(o.sym);
+  if(o.margin*(1+o.lev*plan(a).fee)>avail(a)+1e-6)return 'Не хватает свободных средств';
+  if(a.orders.length>=30)return 'Не больше 30 активных заявок';
+  a.orders.push({...order,id:S.seq++,type:o.type,price:at,created:now()});
+ }
+ changed();return null;
+}
+function checkLevels(side,base,tp,sl,liq){
+ if(tp&&side*(tp-base)<=0)return 'Тейк-профит должен быть '+(side>0?'выше':'ниже')+' цены';
+ if(sl&&side*(base-sl)<=0)return 'Стоп-лосс должен быть '+(side>0?'ниже':'выше')+' цены';
+ if(sl&&side*(sl-liq)<=0)return 'Стоп-лосс стоит за ценой ликвидации';
+ return null;
+}
+
+function setLevels(a,p,tp,sl){                     // 0 снимает уровень
+ const w=tradeBlock(a,p.sym);if(w)return w;if(!a.positions.includes(p))return 'Позиция уже закрыта';
+ const g=x=>+(+x||0).toFixed(p.dec);tp=g(tp);sl=g(sl);
+ const e=checkLevels(p.side,PX[p.sym].last,tp,sl,p.liq);if(e)return e;
+ p.tp=tp;p.sl=sl;changed();return null;
+}
+function cancelOrder(a,o){                         // без связи нельзя: заявка могла уже исполниться
+ const w=tradeBlock(a);if(w&&!a?.paused)return w;if(!a.orders.includes(o))return 'Заявки уже нет';
+ a.orders=a.orders.filter(x=>x!==o);changed();return null;
+}
+
+// Новая цена. path=true: цена прошла весь путь от from (так досчитываются пропущенные бары), уровни исполняются по порядку
+function onPrice(sym,price,path=false,from=price){
+ for(const a of S.accounts){
+  if(a.status!=='active'||!a.positions.some(p=>p.sym===sym)&&!a.orders.some(o=>o.sym===sym))continue;
+  if(path){
+   const dir=Math.sign(price-from);let at=from;
+   for(let n=0;dir&&n<100&&a.status==='active';n++){
+    const lv=[];
+    for(const p of a.positions)if(p.sym===sym)lv.push(p.side*dir>0?p.tp:p.sl||p.liq);
+    for(const o of a.orders)if(o.sym===sym&&(o.type==='limit'?-o.side:o.side)===dir)lv.push(o.price);
+    const next=lv.filter(x=>x>0&&(x-at)*dir>=0&&(price-x)*dir>=0).sort((x,y)=>(x-y)*dir)[0];
+    if(next==null)break;
+    at=next;setFlat(sym,next);if(!step(a,sym,next))break;
+   }
+   setFlat(sym,price);
+  }
+  if(a.status==='active')step(a,sym,price);
+ }
+}
+const setFlat=(sym,p)=>PX[sym]={last:p,mark:p,bid:p,ask:p,rate:PX[sym]?.rate||0};
+function step(a,sym,price){                        // true, если что-то исполнилось
+ const q=PX[sym],half=Math.max(0,(q.ask-q.bid)/2);let hit=false;
+ for(const p of a.positions.filter(p=>p.sym===sym)){
+  let at=0,why='';
+  if(p.side*(q.mark-p.liq)<=0){at=exitPx(sym,p.side);why='Ликвидация'}      // ликвидация по Mark, остальные уровни по Last
+  else if(p.sl&&p.side*(price-p.sl)<=0){at=price-p.side*half;why='Стоп-лосс'}
+  else if(p.tp&&p.side*(price-p.tp)>=0){at=p.tp;why='Тейк-профит'}
+  if(!why)continue;
+  closePos(a,p,at,why);hit=true;note(why+': '+coinOf(sym)+' '+(p.side>0?'лонг':'шорт')+', '+usd(a.hist[0].net,true),a.hist[0].net>=0?'ok':'bad');
+ }
+ for(const o of a.orders.filter(o=>o.sym===sym)){
+  const cross=o.type==='limit'?o.side*(price-o.price)<=0:o.side*(price-o.price)>=0;
+  if(!cross)continue;
+  a.orders=a.orders.filter(x=>x!==o);hit=true;
+  const e=a.paused?'торговля на паузе':openPos(a,o,o.type==='limit'?o.price:price+o.side*half);
+  note(e?'Заявка '+coinOf(sym)+' отменена: '+e:'Заявка исполнена: '+coinOf(sym)+' '+(o.side>0?'лонг':'шорт'),e?'bad':'ok');
+ }
+ checkRisk(a);if(hit)changed();return hit;
+}
+function checkRisk(a){
+ const e=equity(a);if(e==null||a.status!=='active')return;
+ if(e>a.hwm)a.hwm=e;
+ const total=totalStop(a),day=dayStop(a);
+ if(e<=total)return finish(a,'failed','Общая просадка');
+ if(e<=day&&!a.paused){
+  if(a.shield&&!a.shieldUsed){closeAll(a,'Защита счёта');a.shieldUsed=true;a.paused=true;note('Сработала защита: '+label(a)+'. Торговля откроется в 00:00 UTC','bad');changed();
+   if(a.bal<=total)finish(a,'failed','Общая просадка');return}
+  return finish(a,'failed','Дневная просадка');
+ }
+ const usedDay=plan(a).daily?(a.dayStart-e)/(a.size*plan(a).daily):0,room=plan(a).trail?a.hwm*plan(a).total:a.size*totalPct(a),usedAll=((plan(a).trail?a.hwm:a.size)-e)/room,key=dayKey(tm());
+ if(Math.max(usedDay,usedAll)>=.9&&a.warned!==key){a.warned=key;note('Лимит просадки почти достигнут: '+label(a),'bad')}
+}
+function finish(a,status,reason){
+ closeAll(a,reason);add(a.daily,dayKey(tm()),a.bal-a.dayStart);
+ a.status=status;a.reason=reason;a.closed=tm();if(S.active===a.id)S.active=live()[0]?.id||null;
+ note(status==='failed'?'Счёт '+label(a)+' провален: '+reason.toLowerCase():'Счёт '+label(a)+' закрыт',status==='failed'?'bad':'info');changed();
+}
+
+// ───────── время: фандинг и полночь UTC ─────────
+function clock(t){
+ if(!S.clock){S.clock=t;return true}
+ for(let b=(Math.floor(S.clock/H8)+1)*H8;b<=t;b+=H8){
+  if(live().some(a=>equity(a)==null))return false;  // без цены полночь не считаем, ждём
+  for(const a of live()){funding(a);if(a.status==='active'&&b%DAY===0)midnight(a,b)}
+  S.clock=b;changed();
+ }
+ if(t>S.clock)S.clock=t;return true;
+}
+function funding(a){
+ for(const p of a.positions){                      // платящая сторона платит ставку биржи, но не меньше минимума; вторая только минимум
+  const r=PX[p.sym].rate||0,rate=r*p.side>0?Math.max(Math.abs(r),MIN_FUND):MIN_FUND,sum=p.qty*PX[p.sym].mark*rate;
+  a.bal-=sum;p.fund+=sum;
+ }
+ checkRisk(a);
+}
+function midnight(a,b){
+ const pl=plan(a),st=stage(a),key=dayKey(b-1),e=equity(a),res=e-a.dayStart;
+ add(a.daily,key,res);add(a.period,key,res);curve(a);a.paused=false;
+ if(a.tour){if(b>=a.ends){a.dayStart=e;finish(a,'finished','Турнир завершён');return}a.dayStart=e;return}
+ if(res>=a.size*WIN_DAY-1e-6)a.days++;
+ if(st.goal&&a.days>=st.days&&e-a.size-closeCost(a)>=a.size*st.goal-1e-6){
+  closeAll(a,'Переход этапа');a.banked+=a.bal-a.size;S.certs.unshift({t:b,title:st.name+' пройден',acc:label(a),sum:a.bal-a.size});
+  a.stage++;a.bal=a.hwm=a.size;a.days=0;a.period={};note(label(a)+': '+st.name+' пройден, открыт '+stage(a).name,'ok');
+ }
+ a.dayStart=equity(a);
+}
+function payoutState(a){                           // null, если вывод доступен
+ const profit=a.bal-a.size;
+ if(a.demo)return 'На демо-счёте вывода нет';
+ if(a.positions.length||a.orders.length)return 'Закройте позиции и заявки';
+ if(a.days<stage(a).days)return 'Прибыльных дней: '+a.days+' из '+stage(a).days;
+ if(profit<=0)return 'Нет прибыли для вывода';
+ if(plan(a).trail){const today=a.bal-a.dayStart,best=Math.max(today,...Object.values(a.period));if(best>profit*.3+1e-6)return 'Лучший день больше 30 % прибыли, нужно набрать $'+Math.ceil(best/.3)}
+ return null;
+}
+function payout(a){
+ const why=tradeBlock(a)||payoutState(a);if(why)return why;
+ const profit=a.bal-a.size,sum=+(profit*(a.boost?.9:.8)).toFixed(2);
+ add(a.daily,dayKey(now()),a.bal-a.dayStart);curve(a);a.banked+=profit;a.bal=a.dayStart=a.hwm=a.size;a.days=0;a.period={};
+ S.wallet+=sum;S.payouts.unshift({t:now(),sum,acc:label(a)});S.certs.unshift({t:now(),title:'Выплата',acc:label(a),sum});note('Выплата '+cash(sum)+' зачислена на баланс','ok');changed();return null;
+}
+
+// ───────── турнир ─────────
+const weekStart=t=>Math.floor((t-345600000)/604800000)*604800000+345600000;   // понедельник 00:00 UTC
+function joinTour(){
+ const w=weekStart(now());if(!online)return 'Дождитесь связи с биржей';
+ if(S.accounts.some(a=>a.tour===dayKey(w)))return 'Вы уже участвуете в этом забеге';
+ const a=createAccount('tour',TOUR_SIZE,{tour:dayKey(w),ends:w+604800000});note('Турнирный счёт открыт','ok');save();return null;
+}
+
+// ───────── живые цены и пропущенное время ─────────
+function readTicker(sym,t,ts){
+ const last=+t.lastPrice;if(!(last>0))return;
+ const old=PX[sym],trade=sym===pair.value&&old?.tradeAt&&ts-old.tradeAt<1000;   // лента точнее тикера, пока она идёт
+ PX[sym]={last:trade?old.last:last,mark:+t.markPrice||last,bid:+t.bid1Price||last,ask:+t.ask1Price||last,rate:+t.fundingRate||0,chg:+t.price24hPcnt||0,at:Date.now(),tradeAt:old?.tradeAt||0};
+ if(online&&!catching&&leader)onPrice(sym,PX[sym].last);
+}
+function readTrade(sym,price,T){
+ const q=PX[sym];if(!q||now()-T>3000)return;        // давняя сделка из снимка не должна исполнять уровни
+ q.last=price;q.tradeAt=T;q.at=Date.now();if(online&&!catching&&leader)onPrice(sym,price);
+}
+// Страница была закрыта или без связи: проходим пропущенные бары биржи по порядку, при споре внутри бара сначала худшая цена
+async function catchUp(){
+ catching=false;const id=link,from=S.clock,to=now(),syms=[...new Set(live().flatMap(a=>[...a.positions,...a.orders].map(x=>x.sym)))];
+ if(!leader||!from||to-from<5000||!syms.length)return;
+ replayT=0;catching=true;uiDirty=true;const real={};for(const s of syms)real[s]=PX[s];
+ try{
+  const mins=(to-from)/60000,iv=mins<990?1:mins<4900?5:mins<14800?15:mins<59000?60:240,step=iv*60000,rows=new Map();
+  await Promise.all(syms.map(async s=>{
+   const j=await get('kline?category=linear&symbol='+s+'&interval='+iv+'&start='+Math.floor(from/step)*step+'&limit=1000');
+   for(const r of j.result.list.map(row)){if(!rows.has(r.t))rows.set(r.t,{});rows.get(r.t)[s]=r}
+  }));
+  if(id!==link)return;
+  const order=[...rows.keys()].sort((a,b)=>a-b);
+  for(const s of syms){const first=order.map(t=>rows.get(t)[s]).find(Boolean);if(first){const rate=real[s]?.rate||0;setFlat(s,first.t<from?first.c:first.o);PX[s].rate=rate}}
+  for(const t of order){
+   replayT=Math.min(to,Math.max(from,t));clock(replayT);
+   for(const [s,r] of Object.entries(rows.get(t))){
+    if(t<from){setFlat(s,r.c);onPrice(s,r.c);continue}                // бар начался до ухода: его тень могла быть раньше
+    setFlat(s,r.o);onPrice(s,r.o);let at=r.o;
+    const long=live().some(a=>a.positions.some(p=>p.sym===s&&p.side>0));
+    for(const p of long?[r.l,r.h,r.c]:[r.h,r.l,r.c]){onPrice(s,p,true,at);at=p}
+   }
+  }
+  for(const s of syms)if(TK[s]?.lastPrice){delete PX[s];readTicker(s,TK[s],now())}else if(real[s])PX[s]=real[s];
+  replayT=0;catching=false;clock(now());changed();
+ }catch(e){
+  replayT=0;catching=false;
+  for(const s of syms)if(real[s])PX[s]=real[s];
+  if(id===link)fail('Не удалось досчитать пропущенное время: '+e.message);
+ }finally{replayT=0;if(id===link)catching=false}
+}
+function onReady(){
+ if(S.clock>now()+60000)S.clock=now();               // время счёта ушло вперёд биржи: иначе пропуски никогда бы не досчитались
+ catchUp().then(()=>{if(online&&!catching&&leader)clock(now());uiDirty=true})}
+let lastCurve=0;
+setInterval(()=>{
+ if(!online||catching||!leader||!fresh())return;   // на устаревших данных время счёта стоит, пропуск досчитает catchUp
+ clock(now());
+ if(performance.now()-lastCurve>300000){lastCurve=performance.now();for(const a of live())if(a.positions.length)curve(a)}
+ save();
+},1000);
+addEventListener('pagehide',save);
+
