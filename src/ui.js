@@ -15,7 +15,8 @@ function svg(w,hh,body,cls=''){const d=document.createElement('div');d.className
 const card=(title,...kids)=>h('section',{class:'card'},title&&h('h3',{},title),...kids);
 const kv=(k,v,cls='')=>h('div',{class:'kv'},h('span',{},k),h('b',{class:cls},v));
 const chip=(text,cls='')=>h('span',{class:'chip '+cls},text);
-const bar=(part,cls)=>h('div',{class:'bar'},h('i',{class:cls,style:'width:'+(100*Math.min(1,Math.max(0,part||0))).toFixed(1)+'%'}));
+const barWidth=part=>(100*Math.min(1,Math.max(0,part||0))).toFixed(1)+'%';
+const bar=(part,cls)=>h('div',{class:'bar'},h('i',{class:cls,style:'width:'+barWidth(part)}));
 const empty=(title,text,...b)=>h('div',{class:'empty'},h('h2',{},title),h('p',{},text),h('div',{class:'btns'},...b));
 
 let toastTimer=0;
@@ -84,16 +85,28 @@ function render(){
 setInterval(()=>{if(pressing||$('dialog').open)return;if(uiDirty||S.view==='accounts'||S.view==='tours')render()},1000);
 
 // ───────── счета ─────────
-function limits(a){
+function limitValues(a){
  const e=equity(a),pl=plan(a),st=stage(a),out=[];
- if(st.goal){const got=e==null?null:e-a.size-closeCost(a);out.push(kvBar('Цель',usd(got,true)+' из '+usd(a.size*st.goal,false,0),got/(a.size*st.goal),'good'))}
- if(st.days)out.push(kvBar('Прибыльные дни',a.days+' из '+st.days,a.days/st.days,'good'));
- if(pl.daily){const lost=e==null?null:Math.max(0,a.dayStart-e);out.push(kvBar('Дневная просадка',usd(lost)+' из '+usd(a.size*pl.daily,false,0),lost/(a.size*pl.daily),'risk'))}
+ if(st.goal){const got=e==null?null:e-a.size-closeCost(a);out.push(['Цель',usd(got,true)+' из '+usd(a.size*st.goal,false,0),got/(a.size*st.goal),'good'])}
+ if(st.days)out.push(['Прибыльные дни',a.days+' из '+st.days,a.days/st.days,'good']);
+ if(pl.daily){const lost=e==null?null:Math.max(0,a.dayStart-e);out.push(['Дневная просадка',usd(lost)+' из '+usd(a.size*pl.daily,false,0),lost/(a.size*pl.daily),'risk'])}
  const top=pl.trail?a.hwm:a.size,room=top-totalStop(a),lost=e==null?null:Math.max(0,top-e);
- out.push(kvBar(pl.trail?'Просадка от максимума':'Общая просадка',usd(lost)+' из '+usd(room,false,0),lost/room,'risk'));
+ out.push([pl.trail?'Просадка от максимума':'Общая просадка',usd(lost)+' из '+usd(room,false,0),lost/room,'risk']);
  return out;
 }
+const limits=a=>limitValues(a).map(v=>kvBar(...v));
 const kvBar=(k,v,p,c)=>h('div',{class:'limit'},kv(k,v),bar(p,c));
+function liveLimits(a){
+ const box=$('riskBox'),data=a?limitValues(a):[],layout=JSON.stringify(data.map(v=>v[0]));
+ if(box.dataset.layout!==layout){box.replaceChildren(...data.map(v=>kvBar(...v)));box.dataset.layout=layout}
+ data.forEach((v,i)=>{
+  const row=box.children[i],fill=row.querySelector('i'),width=barWidth(v[2]);
+  setText(row.querySelector('b'),v[1]);
+  if(fill.style.width!==width)fill.style.width=width;
+ });
+ const status=$('riskStatus'),stale=a&&(!fresh()||a.positions.some(p=>!fresh(p.sym)));
+ status.hidden=!stale;setText(status,!online?'Нет связи — результат недоступен':stale?'Данные устарели — результат по последним котировкам':'');
+}
 function table(head,rows){
  return h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},...head.map(x=>h('th',{},x)))),h('tbody',{},...rows.map(r=>h('tr',{},...r.map(c=>c instanceof Node?h('td',{},c):Array.isArray(c)?h('td',{class:c[1]},c[0]):h('td',{},c)))))));
 }
@@ -251,7 +264,7 @@ function calculate(){                              // сводка по заяв
  const lv=(id)=>{const x=+$(id).value;return form.tpsl&&x>0&&qty?usd(form.side*qty*(x-at),true):'—'};vals.push(lv('tp'),lv('sl'));
  [...out.querySelectorAll('b')].forEach((b,i)=>setText(b,vals[i]));for(const r of out.querySelectorAll('.lv'))r.hidden=!form.tpsl;
  setText($('why'),tradeBlock(a,pair.value)||'Виртуальная сделка, на биржу ничего не отправляется');
- liveRows(a);
+ liveRows(a);liveLimits(a);
 }
 function renderTrade(){
  const a=current(),list=live(),pick=$('accPick'),sig=list.map(x=>x.id+stage(x).name).join()+S.active;
@@ -261,7 +274,6 @@ function renderTrade(){
  for(const b of $('types').children)b.classList.toggle('on',b.dataset.type===form.type);$('priceRow').hidden=form.type==='market';
  $('long').classList.toggle('on',form.side>0);$('short').classList.toggle('on',form.side<0);
  const s=$('submit');s.className='main wide '+(form.side>0?'':'sell');s.textContent=a?(form.type==='market'?'Открыть ':'Поставить ')+(form.side>0?'лонг':'шорт'):'Открыть счёт';
- $('riskBox').replaceChildren(...(a?limits(a):[]));
  for(const b of $('tabs').querySelectorAll('[data-tab]')){b.classList.toggle('on',b.dataset.tab===tab)}
  setText($('nPos'),a?.positions.length?String(a.positions.length):'');setText($('nOrd'),a?.orders.length?String(a.orders.length):'');
  rows(a);calculate();Chart.redraw();

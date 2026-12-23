@@ -271,11 +271,11 @@ function chartFail(reason){                        // свечи не пришл
 
 // цифра и свеча обновляются из одного снимка сразу по приходу данных, но не чаще 60 раз в секунду; без данных раз в секунду
 function refresh(){
- if(queued||!ready)return;
+ if(queued)return;
  const wait=16-(performance.now()-painted);
- if(wait<=0)paint();else queued=setTimeout(()=>{queued=0;if(ready)paint()},wait);
+ if(wait<=0)paint();else queued=setTimeout(()=>{queued=0;paint()},wait);
 }
-setInterval(()=>{if(ready&&performance.now()-painted>=1000)paint()},250);
+setInterval(()=>{if(performance.now()-painted>=1000)paint()},250);
 setInterval(()=>{
  if(!online)return;
  if(Date.now()-dataAt>22000)return fail('Биржа молчит больше 20 секунд');
@@ -285,6 +285,7 @@ setInterval(()=>{
 setInterval(()=>send({op:'ping'}),10000);
 function wake(){
  if(document.hidden){hiddenAt=Date.now();return}
+ calculate();
  const away=hiddenAt?Date.now()-hiddenAt:0;hiddenAt=0;
  if(connecting&&Date.now()-dataAt<12000)return;
  if(!online||socket?.readyState!==1||Date.now()-dataAt>12000)return connect();
@@ -296,7 +297,7 @@ addEventListener('offline',()=>fail('Нет подключения к сети')
 addEventListener('online',()=>connect());
 
 function paint(){
- painted=performance.now();if(!bars.length)return;
+ painted=performance.now();calculate();if(!ready||!bars.length)return;
  const b=last(bars),t=TK[pair.value]||{},put=(id,text,color)=>{const e=$(id);if(e.textContent!==text)e.textContent=text;if(color)e.style.color=color};
  put('price',fmt(b.c),b.c>=b.o?green:red);
  if(t.price24hPcnt!=null)put('change',(+t.price24hPcnt>0?'+':'')+(100*t.price24hPcnt).toFixed(2)+'%',+t.price24hPcnt>=0?green:red);
@@ -305,7 +306,7 @@ function paint(){
  if(+t.nextFundingTime)put('timer',utc(Math.max(0,t.nextFundingTime-now())));
  put('stamp','Last '+fmt(b.c)+' · Mark '+(t.markPrice||'—')+' · Index '+(t.indexPrice||'—')+' · '+(lastTrade?'сделка '+utc(lastTrade,11,23)+' UTC':'ждём сделок'));
  put('audit','Сверка с биржей: '+(audit.error?'не удалась, повторяем':utc(audit.at)+' UTC · баров из потока '+audit.checked+', исправлено '+audit.fixed+', восстановлено '+audit.restored)+' · в памяти '+bars.length+' баров');
- calculate();Chart.sync();
+ Chart.sync();
 }
 
 // Сравнение 10 закрытых баров: ответ биржи против того, что стояло на графике до сверки

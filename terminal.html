@@ -206,6 +206,7 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
  <div id="out"><div class="kv"><span>Маржа / Позиция</span><b></b></div><div class="kv"><span>Вход → Ликвидация</span><b></b></div><div class="kv"><span>Комиссия и спред</span><b></b></div><div class="kv lv"><span>По тейку</span><b></b></div><div class="kv lv"><span>По стопу</span><b></b></div></div>
  <p id="why"></p>
  <div id="riskBox"></div>
+ <p id="riskStatus" role="status" hidden></p>
 </aside>
 <section id="book">
  <div id="tabs"><button data-tab="pos">Позиции<sup id="nPos"></sup></button><button data-tab="ord">Заявки<sup id="nOrd"></sup></button><button data-tab="hist">История</button><i></i><label><input type="checkbox" id="onlyPair">Только эта пара</label><button id="closeAll">Закрыть всё</button></div>
@@ -501,11 +502,11 @@ function chartFail(reason){                        // свечи не пришл
 
 // цифра и свеча обновляются из одного снимка сразу по приходу данных, но не чаще 60 раз в секунду; без данных раз в секунду
 function refresh(){
- if(queued||!ready)return;
+ if(queued)return;
  const wait=16-(performance.now()-painted);
- if(wait<=0)paint();else queued=setTimeout(()=>{queued=0;if(ready)paint()},wait);
+ if(wait<=0)paint();else queued=setTimeout(()=>{queued=0;paint()},wait);
 }
-setInterval(()=>{if(ready&&performance.now()-painted>=1000)paint()},250);
+setInterval(()=>{if(performance.now()-painted>=1000)paint()},250);
 setInterval(()=>{
  if(!online)return;
  if(Date.now()-dataAt>22000)return fail('Биржа молчит больше 20 секунд');
@@ -515,6 +516,7 @@ setInterval(()=>{
 setInterval(()=>send({op:'ping'}),10000);
 function wake(){
  if(document.hidden){hiddenAt=Date.now();return}
+ calculate();
  const away=hiddenAt?Date.now()-hiddenAt:0;hiddenAt=0;
  if(connecting&&Date.now()-dataAt<12000)return;
  if(!online||socket?.readyState!==1||Date.now()-dataAt>12000)return connect();
@@ -526,7 +528,7 @@ addEventListener('offline',()=>fail('Нет подключения к сети')
 addEventListener('online',()=>connect());
 
 function paint(){
- painted=performance.now();if(!bars.length)return;
+ painted=performance.now();calculate();if(!ready||!bars.length)return;
  const b=last(bars),t=TK[pair.value]||{},put=(id,text,color)=>{const e=$(id);if(e.textContent!==text)e.textContent=text;if(color)e.style.color=color};
  put('price',fmt(b.c),b.c>=b.o?green:red);
  if(t.price24hPcnt!=null)put('change',(+t.price24hPcnt>0?'+':'')+(100*t.price24hPcnt).toFixed(2)+'%',+t.price24hPcnt>=0?green:red);
@@ -535,7 +537,7 @@ function paint(){
  if(+t.nextFundingTime)put('timer',utc(Math.max(0,t.nextFundingTime-now())));
  put('stamp','Last '+fmt(b.c)+' · Mark '+(t.markPrice||'—')+' · Index '+(t.indexPrice||'—')+' · '+(lastTrade?'сделка '+utc(lastTrade,11,23)+' UTC':'ждём сделок'));
  put('audit','Сверка с биржей: '+(audit.error?'не удалась, повторяем':utc(audit.at)+' UTC · баров из потока '+audit.checked+', исправлено '+audit.fixed+', восстановлено '+audit.restored)+' · в памяти '+bars.length+' баров');
- calculate();Chart.sync();
+ Chart.sync();
 }
 
 // Сравнение 10 закрытых баров: ответ биржи против того, что стояло на графике до сверки
@@ -870,7 +872,8 @@ function svg(w,hh,body,cls=''){const d=document.createElement('div');d.className
 const card=(title,...kids)=>h('section',{class:'card'},title&&h('h3',{},title),...kids);
 const kv=(k,v,cls='')=>h('div',{class:'kv'},h('span',{},k),h('b',{class:cls},v));
 const chip=(text,cls='')=>h('span',{class:'chip '+cls},text);
-const bar=(part,cls)=>h('div',{class:'bar'},h('i',{class:cls,style:'width:'+(100*Math.min(1,Math.max(0,part||0))).toFixed(1)+'%'}));
+const barWidth=part=>(100*Math.min(1,Math.max(0,part||0))).toFixed(1)+'%';
+const bar=(part,cls)=>h('div',{class:'bar'},h('i',{class:cls,style:'width:'+barWidth(part)}));
 const empty=(title,text,...b)=>h('div',{class:'empty'},h('h2',{},title),h('p',{},text),h('div',{class:'btns'},...b));
 
 let toastTimer=0;
@@ -939,16 +942,28 @@ function render(){
 setInterval(()=>{if(pressing||$('dialog').open)return;if(uiDirty||S.view==='accounts'||S.view==='tours')render()},1000);
 
 // ───────── счета ─────────
-function limits(a){
+function limitValues(a){
  const e=equity(a),pl=plan(a),st=stage(a),out=[];
- if(st.goal){const got=e==null?null:e-a.size-closeCost(a);out.push(kvBar('Цель',usd(got,true)+' из '+usd(a.size*st.goal,false,0),got/(a.size*st.goal),'good'))}
- if(st.days)out.push(kvBar('Прибыльные дни',a.days+' из '+st.days,a.days/st.days,'good'));
- if(pl.daily){const lost=e==null?null:Math.max(0,a.dayStart-e);out.push(kvBar('Дневная просадка',usd(lost)+' из '+usd(a.size*pl.daily,false,0),lost/(a.size*pl.daily),'risk'))}
+ if(st.goal){const got=e==null?null:e-a.size-closeCost(a);out.push(['Цель',usd(got,true)+' из '+usd(a.size*st.goal,false,0),got/(a.size*st.goal),'good'])}
+ if(st.days)out.push(['Прибыльные дни',a.days+' из '+st.days,a.days/st.days,'good']);
+ if(pl.daily){const lost=e==null?null:Math.max(0,a.dayStart-e);out.push(['Дневная просадка',usd(lost)+' из '+usd(a.size*pl.daily,false,0),lost/(a.size*pl.daily),'risk'])}
  const top=pl.trail?a.hwm:a.size,room=top-totalStop(a),lost=e==null?null:Math.max(0,top-e);
- out.push(kvBar(pl.trail?'Просадка от максимума':'Общая просадка',usd(lost)+' из '+usd(room,false,0),lost/room,'risk'));
+ out.push([pl.trail?'Просадка от максимума':'Общая просадка',usd(lost)+' из '+usd(room,false,0),lost/room,'risk']);
  return out;
 }
+const limits=a=>limitValues(a).map(v=>kvBar(...v));
 const kvBar=(k,v,p,c)=>h('div',{class:'limit'},kv(k,v),bar(p,c));
+function liveLimits(a){
+ const box=$('riskBox'),data=a?limitValues(a):[],layout=JSON.stringify(data.map(v=>v[0]));
+ if(box.dataset.layout!==layout){box.replaceChildren(...data.map(v=>kvBar(...v)));box.dataset.layout=layout}
+ data.forEach((v,i)=>{
+  const row=box.children[i],fill=row.querySelector('i'),width=barWidth(v[2]);
+  setText(row.querySelector('b'),v[1]);
+  if(fill.style.width!==width)fill.style.width=width;
+ });
+ const status=$('riskStatus'),stale=a&&(!fresh()||a.positions.some(p=>!fresh(p.sym)));
+ status.hidden=!stale;setText(status,!online?'Нет связи — результат недоступен':stale?'Данные устарели — результат по последним котировкам':'');
+}
 function table(head,rows){
  return h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},...head.map(x=>h('th',{},x)))),h('tbody',{},...rows.map(r=>h('tr',{},...r.map(c=>c instanceof Node?h('td',{},c):Array.isArray(c)?h('td',{class:c[1]},c[0]):h('td',{},c)))))));
 }
@@ -1106,7 +1121,7 @@ function calculate(){                              // сводка по заяв
  const lv=(id)=>{const x=+$(id).value;return form.tpsl&&x>0&&qty?usd(form.side*qty*(x-at),true):'—'};vals.push(lv('tp'),lv('sl'));
  [...out.querySelectorAll('b')].forEach((b,i)=>setText(b,vals[i]));for(const r of out.querySelectorAll('.lv'))r.hidden=!form.tpsl;
  setText($('why'),tradeBlock(a,pair.value)||'Виртуальная сделка, на биржу ничего не отправляется');
- liveRows(a);
+ liveRows(a);liveLimits(a);
 }
 function renderTrade(){
  const a=current(),list=live(),pick=$('accPick'),sig=list.map(x=>x.id+stage(x).name).join()+S.active;
@@ -1116,7 +1131,6 @@ function renderTrade(){
  for(const b of $('types').children)b.classList.toggle('on',b.dataset.type===form.type);$('priceRow').hidden=form.type==='market';
  $('long').classList.toggle('on',form.side>0);$('short').classList.toggle('on',form.side<0);
  const s=$('submit');s.className='main wide '+(form.side>0?'':'sell');s.textContent=a?(form.type==='market'?'Открыть ':'Поставить ')+(form.side>0?'лонг':'шорт'):'Открыть счёт';
- $('riskBox').replaceChildren(...(a?limits(a):[]));
  for(const b of $('tabs').querySelectorAll('[data-tab]')){b.classList.toggle('on',b.dataset.tab===tab)}
  setText($('nPos'),a?.positions.length?String(a.positions.length):'');setText($('nOrd'),a?.orders.length?String(a.orders.length):'');
  rows(a);calculate();Chart.redraw();

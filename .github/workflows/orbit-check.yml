@@ -16,8 +16,8 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-      - name: Test TP and SL dragging
-        run: node --test tests/draw-levels.test.cjs
+      - name: Run regression tests
+        run: node --test tests/*.test.cjs
       - name: Build and verify generated page
         run: |
           python3 build.py
