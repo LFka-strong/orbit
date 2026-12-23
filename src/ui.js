@@ -196,8 +196,40 @@ const setText=(e,t,c)=>{if(e.textContent!==t)e.textContent=t;if(c!=null&&e.class
 for(const [k,t] of [['market','Рыночный'],['limit','Лимитный'],['stop','Стоп']])$('types').append(h('button',{'data-type':k,on:()=>{form.type=k;if(k!=='market'&&PX[pair.value])$('ordPrice').value=fmt(PX[pair.value].last);uiDirty=true;render();calculate()}},t));
 for(const id of ['long','short'])$(id).onclick=()=>{form.side=id==='long'?1:-1;uiDirty=true;render();calculate()};
 const maxMargin=a=>a?Math.max(0,floorTo(avail(a)/(1+form.lev*plan(a).fee)*.999,.01)):0;
-$('share').oninput=()=>{const a=current();if(a)$('margin').value=floorTo(maxMargin(a)*$('share').value/100,.01);calculate()};
-$('margin').oninput=()=>{const a=current(),m=maxMargin(a);$('share').value=m?Math.min(100,100*$('margin').value/m):0;calculate()};
+const clampShare=v=>Math.round(Math.max(0,Math.min(100,v))*10)/10;
+function setShare(v){
+ const value=clampShare(v),a=current();
+ $('share').value=value;$('sharePct').value=value;
+ if(a)$('margin').value=floorTo(maxMargin(a)*value/100,.01);
+ calculate();
+}
+// Считаем положение указателя сами: нативный range при присваивании value
+// во время перетаскивания может сразу вернуть бегунок под указатель.
+let sharePointer=null,shareMagnet=null;
+function dragShare(e){
+ const rect=$('share').getBoundingClientRect(),width=Math.max(1,rect.width-16);
+ const raw=Math.round(Math.max(0,Math.min(100,(e.clientX-rect.left-8)/width*100))*1000)/1000;
+ if(shareMagnet!==null&&Math.abs(raw-shareMagnet)>6)shareMagnet=null;
+ const quarter=Math.round(raw/25)*25;
+ if(shareMagnet===null&&Math.abs(raw-quarter)<=3)shareMagnet=quarter;
+ setShare(shareMagnet===null?Math.round(raw):shareMagnet);
+}
+$('share').onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0)return;
+ e.preventDefault();$('share').focus();sharePointer=e.pointerId;shareMagnet=null;
+ $('share').setPointerCapture(e.pointerId);dragShare(e);
+};
+$('share').onpointermove=e=>{if(e.pointerId===sharePointer){e.preventDefault();dragShare(e)}};
+const endShareDrag=e=>{if(e.pointerId===sharePointer){sharePointer=null;shareMagnet=null;if($('share').hasPointerCapture(e.pointerId))$('share').releasePointerCapture(e.pointerId)}};
+$('share').onpointerup=endShareDrag;$('share').onpointercancel=endShareDrag;$('share').onlostpointercapture=endShareDrag;
+$('share').oninput=()=>{if(sharePointer===null)setShare(Math.round(+$('share').value))};
+$('share').onkeydown=e=>{
+ const delta={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1,PageUp:10,PageDown:-10}[e.key];
+ if(delta!=null||e.key==='Home'||e.key==='End'){e.preventDefault();setShare(e.key==='Home'?0:e.key==='End'?100:+$('share').value+delta)}
+};
+$('sharePct').oninput=()=>{const input=$('sharePct');if(input.value===''||!Number.isFinite(input.valueAsNumber))return;const start=input.value;setShare(input.valueAsNumber);if(+start===+input.value)input.value=start};
+$('sharePct').onchange=()=>setShare(+$('sharePct').value||0);
+$('margin').oninput=()=>{const m=maxMargin(current()),v=m?clampShare(100*$('margin').value/m):0;$('share').value=v;$('sharePct').value=v;calculate()};
 const setLev=v=>{const a=current();form.lev=Math.min(a?plan(a).lev:5,Math.max(1,Math.round(v)));uiDirty=true;render();calculate()};
 $('lever').oninput=()=>setLev(+$('lever').value);$('levDown').onclick=()=>setLev(form.lev-1);$('levUp').onclick=()=>setLev(form.lev+1);
 $('tpsl').onchange=()=>{form.tpsl=$('tpsl').checked;$('levels').hidden=!form.tpsl;calculate()};
