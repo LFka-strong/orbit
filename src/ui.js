@@ -19,7 +19,7 @@ const bar=(part,cls)=>h('div',{class:'bar'},h('i',{class:cls,style:'width:'+(100
 const empty=(title,text,...b)=>h('div',{class:'empty'},h('h2',{},title),h('p',{},text),h('div',{class:'btns'},...b));
 
 let toastTimer=0;
-function toast(text,kind=''){const t=$('toast');t.textContent=text;t.className='show '+kind;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',4500)}
+function toast(text,kind=''){const t=$('toast');t.textContent=text;t.className='show '+kind;if(kind==='ok'||kind==='bad')haptic(kind);clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',4500)}
 const act=(fn,okText)=>()=>{const e=fn();if(e)toast(e,'bad');else if(okText)toast(okText,'ok');uiDirty=true;render()};
 function ask(title,text,yes,fn){
  const d=$('dialog');d.replaceChildren(h('h3',{},title),h('p',{},text),h('div',{class:'btns'},h('button',{on:()=>d.close()},'Отмена'),h('button',{class:'main',on:()=>{d.close();act(fn)()}},yes)));d.showModal();
@@ -61,9 +61,10 @@ function liveCoins(){
 function pairLabel(){const c=coinOf(pair.value);$('pairBtn').replaceChildren(badge(c),h('span',{},h('b',{},c),h('small',{},COINS[c][0])));for(const r of coinRows){r.el.classList.toggle('on',r.s===pair.value);r.el.setAttribute('aria-checked',String(r.s===pair.value))}}
 $('pairBtn').onclick=()=>{toggleMenu($('pairBtn'),$('coins'));for(const r of coinRows)r.el.classList.toggle('on',r.s===pair.value);liveCoins()};
 function go(v){
+ if(v!==S.view)haptic('pick');if(!SUBS[v])lastRoot=v;
  S.view=v;$('page').hidden=v==='trade';$('trade').hidden=v!=='trade';$('newBtn').hidden=v==='new';
  for(const b of document.querySelectorAll('[data-go]'))b.classList.toggle('on',b.dataset.go===v||b.dataset.go===SUBS[v]);
- uiDirty=true;pageSig='';save();render();scrollTo(0,0);if(v==='trade')Chart.show()
+ uiDirty=true;pageSig='';save();render();scrollTo(0,0);syncBack();if(v==='trade')Chart.show()
 }
 $('bell').onclick=()=>go('notes');$('newBtn').onclick=()=>go('new');$('walletBtn').onclick=()=>go('profile');
 

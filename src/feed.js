@@ -330,9 +330,3 @@ $('check').onclick=async()=>{
 };
 pair.onchange=()=>{for(const x of ['ordPrice','tp','sl'])$(x).value='';uiDirty=true;S.pair=pair.value;pairLabel();rowsSig='';openChart(true)};
 $('retry').onclick=()=>{attempt=0;connect()};
-let telegramDone=false;
-function initTelegram(){
- const tg=window.Telegram?.WebApp;if(telegramDone||!tg?.platform||tg.platform==='unknown')return;
- telegramDone=true;if(!S.name)S.name=String(tg.initDataUnsafe?.user?.first_name||'').slice(0,30);const call=(name,...a)=>{try{tg[name]?.(...a)}catch{}};
- call('ready');call('expand');call('disableVerticalSwipes');call('setHeaderColor','#101927');call('setBackgroundColor','#090f19');call('onEvent','activated',wake);call('onEvent','fullscreenChanged',()=>{if(!tg.isFullscreen)Chart.leaveFull()});
-}

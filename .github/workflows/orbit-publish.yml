@@ -1,0 +1,75 @@
+name: Publish Orbit
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orbit-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Build and check Orbit
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 build.py
+          python3 -m py_compile orbit_site.py
+          python3 - <<'PY'
+          import base64, json, os, re, subprocess
+          from pathlib import Path
+          page = Path('terminal.html').read_text(encoding='utf-8')
+          scripts = re.findall(r'<script>(.*?)</script>',page,re.S)
+          assert scripts and 'ORBIT' in page and '</html>' in page
+          for script in scripts:
+              subprocess.run(['node','--check'],input=script.encode(),check=True)
+          bundle = {f:base64.b64encode(Path(f).read_bytes()).decode()
+                    for f in ('terminal.html','orbit_site.py')}
+          bundle['sha'] = os.environ['GITHUB_SHA']
+          Path(os.environ['RUNNER_TEMP'],'orbit.json').write_text(json.dumps(bundle))
+          PY
+      - name: Publish latest main and verify HTTPS
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_KEY: ${{ secrets.ORBIT_PUBLISH_KEY }}
+          SERVER: ${{ secrets.ORBIT_SERVER_PIN }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then
+            echo "A newer revision is on main. Skipping this one."
+            exit 0
+          fi
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -f "$dir/key" "$dir/known_hosts"; rmdir "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$SERVER" > "$dir/known_hosts"
+          host=${SERVER%% *}
+          unset DEPLOY_KEY SERVER GH_TOKEN
+          ssh -T -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
+            -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 \
+            "orbit-push@$host" publish < "$RUNNER_TEMP/orbit.json"
+          for attempt in 1 2 3 4; do
+            if curl -fsS --max-time 12 "https://prop.lfka.net/?deploy=$GITHUB_SHA" \
+                -o "$RUNNER_TEMP/public.html" && cmp -s terminal.html "$RUNNER_TEMP/public.html"; then
+              echo "Published $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::VPS accepted revision but public HTTPS page differs. Check reverse proxy."
+          exit 1
