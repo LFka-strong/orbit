@@ -23,6 +23,7 @@ python orbit_site.py
 - `src/feed.js`: данные и связь с биржей
 - `src/core.js`: счета, правила, исполнение
 - `src/ui.js`: экраны и панель заявки
+- `src/accounts.js`: страница «Счета» и кривая капитала
 - `src/chart.js`, `src/indicators.js`, `src/draw.js`: график, индикаторы, рисование
 - `orbit_site.py`: отдаёт страницу
 - `deploy/install.sh`: установка на сервер; скопируйте его в одну папку с `orbit_site.py` и `terminal.html`
