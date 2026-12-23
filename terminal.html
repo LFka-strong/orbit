@@ -112,6 +112,7 @@ details{border-top:1px solid var(--edge);padding:8px 18px;font-size:12px;color:v
 .types{display:grid;grid-template-columns:repeat(3,1fr);background:#0d141e;border-radius:10px;padding:3px}.types button{background:none;border:0;padding:7px 4px;color:var(--dim);font-size:13px}.types .on{background:#1c2a3b;color:var(--text)}
 .sides{display:grid;grid-template-columns:1fr 1fr;gap:8px}#long.on{background:var(--g);border-color:var(--g);color:#04150f;font-weight:650}#short.on{background:var(--r);border-color:var(--r);color:#1c0509;font-weight:650}
 .panel label,.field{display:grid;gap:5px;font-size:12px;color:var(--dim)}.panel input[type=number]{width:100%;font-size:16px;color:var(--text)}.panel input[type=range]{width:100%;accent-color:var(--a);padding:0;border:0;background:none}
+#share{touch-action:none}.panel .shareValue{display:flex;align-items:center;gap:4px}.panel #sharePct{width:76px;padding:4px 6px;font-size:13px;text-align:right}.shareTicks{display:flex;justify-content:space-between;margin:0 7px;font-size:10px}.shareTicks span{position:relative;text-align:center;width:0;white-space:nowrap;display:flex;justify-content:center;padding-top:7px}.shareTicks span::before{content:"";position:absolute;top:0;width:1px;height:4px;background:var(--dim)}
 .line{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--dim)}.line b{color:var(--text)}
 .levrow{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;text-align:center}.levrow button{padding:6px 13px}
 #levels{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -164,7 +165,7 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
  <div class="sides"><button id="long">Лонг ↗</button><button id="short">Шорт ↘</button></div>
  <label id="priceRow">Цена заявки · USD<input id="ordPrice" type="number" inputmode="decimal" min="0" step="any"></label>
  <label><span class="line">Маржа · USD<span>Доступно <b id="avail">—</b></span></span><input id="margin" type="number" inputmode="decimal" min="0" step="any" value="1000"></label>
- <div class="field"><span class="line"><span>Размер <b id="sizeOut">—</b></span><span>Доля средств</span></span><input type="range" min="0" max="100" value="0" id="share" aria-label="Доля свободных средств"></div>
+ <div class="field"><span class="line"><span>Размер <b id="sizeOut">—</b></span><label class="shareValue"><input id="sharePct" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="0" aria-label="Доля свободных средств в процентах"><span>%</span></label></span><input type="range" min="0" max="100" step="0.1" value="0" id="share" aria-label="Доля свободных средств"><div class="shareTicks" aria-hidden="true"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div></div>
  <div class="field"><span class="line">Плечо<span id="levMax"></span></span><div class="levrow"><button id="levDown" aria-label="Меньше плечо">−</button><b id="lev">2×</b><button id="levUp" aria-label="Больше плечо">+</button></div><input type="range" min="1" max="5" value="2" id="lever" aria-label="Плечо"></div>
  <label class="switch">Тейк-профит / Стоп-лосс<input type="checkbox" id="tpsl"></label>
  <div id="levels" hidden><label>Тейк<input id="tp" type="number" inputmode="decimal" step="any" min="0"></label><label>Стоп<input id="sl" type="number" inputmode="decimal" step="any" min="0"></label></div>
@@ -1039,8 +1040,40 @@ const setText=(e,t,c)=>{if(e.textContent!==t)e.textContent=t;if(c!=null&&e.class
 for(const [k,t] of [['market','Рыночный'],['limit','Лимитный'],['stop','Стоп']])$('types').append(h('button',{'data-type':k,on:()=>{form.type=k;if(k!=='market'&&PX[pair.value])$('ordPrice').value=fmt(PX[pair.value].last);uiDirty=true;render();calculate()}},t));
 for(const id of ['long','short'])$(id).onclick=()=>{form.side=id==='long'?1:-1;uiDirty=true;render();calculate()};
 const maxMargin=a=>a?Math.max(0,floorTo(avail(a)/(1+form.lev*plan(a).fee)*.999,.01)):0;
-$('share').oninput=()=>{const a=current();if(a)$('margin').value=floorTo(maxMargin(a)*$('share').value/100,.01);calculate()};
-$('margin').oninput=()=>{const a=current(),m=maxMargin(a);$('share').value=m?Math.min(100,100*$('margin').value/m):0;calculate()};
+const clampShare=v=>Math.round(Math.max(0,Math.min(100,v))*10)/10;
+function setShare(v){
+ const value=clampShare(v),a=current();
+ $('share').value=value;$('sharePct').value=value;
+ if(a)$('margin').value=floorTo(maxMargin(a)*value/100,.01);
+ calculate();
+}
+// Считаем положение указателя сами: нативный range при присваивании value
+// во время перетаскивания может сразу вернуть бегунок под указатель.
+let sharePointer=null,shareMagnet=null;
+function dragShare(e){
+ const rect=$('share').getBoundingClientRect(),width=Math.max(1,rect.width-16);
+ const raw=Math.round(Math.max(0,Math.min(100,(e.clientX-rect.left-8)/width*100))*1000)/1000;
+ if(shareMagnet!==null&&Math.abs(raw-shareMagnet)>6)shareMagnet=null;
+ const quarter=Math.round(raw/25)*25;
+ if(shareMagnet===null&&Math.abs(raw-quarter)<=3)shareMagnet=quarter;
+ setShare(shareMagnet===null?Math.round(raw):shareMagnet);
+}
+$('share').onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0)return;
+ e.preventDefault();$('share').focus();sharePointer=e.pointerId;shareMagnet=null;
+ $('share').setPointerCapture(e.pointerId);dragShare(e);
+};
+$('share').onpointermove=e=>{if(e.pointerId===sharePointer){e.preventDefault();dragShare(e)}};
+const endShareDrag=e=>{if(e.pointerId===sharePointer){sharePointer=null;shareMagnet=null;if($('share').hasPointerCapture(e.pointerId))$('share').releasePointerCapture(e.pointerId)}};
+$('share').onpointerup=endShareDrag;$('share').onpointercancel=endShareDrag;$('share').onlostpointercapture=endShareDrag;
+$('share').oninput=()=>{if(sharePointer===null)setShare(Math.round(+$('share').value))};
+$('share').onkeydown=e=>{
+ const delta={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1,PageUp:10,PageDown:-10}[e.key];
+ if(delta!=null||e.key==='Home'||e.key==='End'){e.preventDefault();setShare(e.key==='Home'?0:e.key==='End'?100:+$('share').value+delta)}
+};
+$('sharePct').oninput=()=>{const input=$('sharePct');if(input.value===''||!Number.isFinite(input.valueAsNumber))return;const start=input.value;setShare(input.valueAsNumber);if(+start===+input.value)input.value=start};
+$('sharePct').onchange=()=>setShare(+$('sharePct').value||0);
+$('margin').oninput=()=>{const m=maxMargin(current()),v=m?clampShare(100*$('margin').value/m):0;$('share').value=v;$('sharePct').value=v;calculate()};
 const setLev=v=>{const a=current();form.lev=Math.min(a?plan(a).lev:5,Math.max(1,Math.round(v)));uiDirty=true;render();calculate()};
 $('lever').oninput=()=>setLev(+$('lever').value);$('levDown').onclick=()=>setLev(form.lev-1);$('levUp').onclick=()=>setLev(form.lev+1);
 $('tpsl').onchange=()=>{form.tpsl=$('tpsl').checked;$('levels').hidden=!form.tpsl;calculate()};
