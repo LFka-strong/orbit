@@ -20,7 +20,7 @@ function look(){const a=ts.logicalToCoordinate(0),b=ts.logicalToCoordinate(1),s=
 function toLogical(t){const n=bars.length,d=span();if(!n)return 0;const i=Math.max(0,indexAt(t));return i+(t-bars[i].t)/d}
 function toTime(l){const n=bars.length,i=Math.min(n-1,Math.max(0,Math.floor(l)));return bars[i].t+(l-i)*span()}
 const xOf=t=>view.x0+toLogical(t)*view.dx,yOf=p=>candles.priceToCoordinate(p)??NaN;
-const grid=p=>+(Math.round(p/(meta.tick||10**-meta.dec))*(meta.tick||10**-meta.dec)).toFixed(meta.dec);
+const grid=p=>levelPrice(p,meta);
 const pointAt=q=>({t:toTime(Math.round((q.x-view.x0)/view.dx)),p:grid(candles.coordinateToPrice(q.y))});
 const near=(q,[a,b,c,d])=>{const L=(c-a)**2+(d-b)**2,k=L?Math.min(1,Math.max(0,((q.x-a)*(c-a)+(q.y-b)*(d-b))/L)):0;return Math.hypot(q.x-a-k*(c-a),q.y-b-k*(d-b))};
 const inside=(q,[x,y,w,hh],pad=0)=>q.x>=Math.min(x,x+w)-pad&&q.x<=Math.max(x,x+w)+pad&&q.y>=Math.min(y,y+hh)-pad&&q.y<=Math.max(y,y+hh)+pad;
@@ -83,7 +83,7 @@ function tradeLines(){                             // уровни текуще�
   for(const k of ['tp','sl']){
    const active=moving(k),x=active?drag.price:p[k];if(!x)continue;const c=k==='tp'?green:red;
    const note=active?(levelError(drag,x)?' · Недопустимо':drag.snapped?' · ТВХ':''):'';
-   out.push({price:x,color:c,active,grab:{kind:'level',acc:a,pos:p,which:k},parts:[{text:k.toUpperCase()+' '+x.toFixed(meta.dec)+' '+est(x)+note,bg:c,grab:{kind:'level',acc:a,pos:p,which:k}},{text:'×',bg:'#223044',fg:'#edf4ff',run:act(()=>setLevels(a,p,k==='tp'?0:p.tp,k==='sl'?0:p.sl),k==='tp'?'Тейк-профит снят':'Стоп-лосс снят')}]});
+   out.push({price:x,color:c,active,grab:{kind:'level',acc:a,pos:p,which:k},parts:[{text:k.toUpperCase()+' '+x.toFixed(meta.dec)+' '+est(x)+note,bg:c,grab:{kind:'level',acc:a,pos:p,which:k}},{text:'×',bg:'#223044',fg:'#edf4ff',run:act(()=>setLevels(a,p,k==='tp'?0:p.tp,k==='sl'?0:p.sl,meta),k==='tp'?'Тейк-профит снят':'Стоп-лосс снят')}]});
   }
   out.push({price:p.liq,color:warn,parts:[{text:'Ликвидация',bg:warn}]});
  }
@@ -265,7 +265,7 @@ function release(e){
  else if(x.kind==='level'){
   if(current()!==x.acc||pair.value!==x.pos.sym||!x.acc.positions.includes(x.pos))return redraw();
   if(!x.moved)editLevels(x.acc,x.pos);
-  else act(()=>levelError(x,x.price)||setLevels(x.acc,x.pos,x.which==='tp'?x.price:x.pos.tp,x.which==='sl'?x.price:x.pos.sl),(x.which==='tp'?'Тейк-профит ':'Стоп-лосс ')+x.price.toFixed(meta.dec))();
+  else act(()=>levelError(x,x.price)||setLevels(x.acc,x.pos,x.which==='tp'?x.price:x.pos.tp,x.which==='sl'?x.price:x.pos.sl,meta),(x.which==='tp'?'Тейк-профит ':'Стоп-лосс ')+x.price.toFixed(meta.dec))();
  }else if(JSON.stringify(list())!==x.before)commit(x.before);
  redraw();
 }

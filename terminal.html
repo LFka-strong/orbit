@@ -151,6 +151,17 @@ details{border-top:1px solid var(--edge);padding:8px 18px;font-size:12px;color:v
 #tabs{display:flex;align-items:center;gap:4px;padding:6px 14px;border-bottom:1px solid var(--edge);flex-wrap:wrap}#tabs [data-tab]{background:none;border-color:transparent;color:var(--dim)}#tabs .on{color:var(--text);box-shadow:inset 0 -2px var(--a);border-radius:0}#tabs i{flex:1}#tabs label{font-size:12px;color:var(--dim);display:flex;gap:6px;align-items:center}#tabs sup{color:var(--a);margin-left:4px}
 #rows{padding:4px 18px 14px}.nothing{color:var(--dim);text-align:center;padding:34px 0}
 dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border-radius:18px;padding:22px;max-width:min(400px,92vw)}dialog::backdrop{background:#000a}dialog p{color:var(--dim)}dialog>*+*{margin-top:12px}dialog label{display:grid;gap:5px;font-size:12px;color:var(--dim)}dialog input{font-size:16px;color:var(--text)}
+.levelEditor{width:min(354px,92vw - 46px);display:grid;gap:14px}
+.levelEditor h3,.levelRR{display:flex;align-items:center;justify-content:space-between;margin:0}
+.levelEditor h3 span{font-size:13px}.levelEditor .line{align-items:center;flex-wrap:wrap}
+.levelField{min-width:0;border-top:1px solid var(--edge);padding-top:12px}
+.levelField label{margin-right:auto;font-size:14px;color:var(--text);font-weight:600}
+.levelField b{font-size:15px}.levelField input{width:100%;margin:6px 0 0}
+.levelField input[type=range]{display:block;height:34px;margin:0;padding:0;border:0;background:none;accent-color:var(--g);touch-action:none;cursor:pointer}
+.levelField.sl input[type=range]{accent-color:var(--r)}.levelField small{color:var(--warn)}
+.levelRR{background:#111925;border-radius:10px;padding:10px 12px}.levelRR b{font-size:18px;color:var(--a)}
+.levelEditor p{font-size:12px}.levelEditor p:empty{display:none}.levelEditor .btns button{flex:1}
+@media(max-height:640px){.levelEditor{gap:8px}.levelField{padding-top:6px}.levelRR{padding:6px 10px}}
 #toast{position:fixed;left:50%;bottom:calc(84px + var(--sb));transform:translate(-50%,20px);opacity:0;pointer-events:none;background:#182434;border:1px solid #2c405b;border-radius:12px;padding:11px 16px;max-width:min(460px,92vw);transition:.18s;z-index:20}#toast.show{opacity:1;transform:translate(-50%,0)}#toast.bad{border-color:#7a3547}#toast.ok{border-color:#1f6a55}
 @media(max-width:1250px){.metrics{grid-template-columns:1fr 1fr}.strip{flex-wrap:wrap;gap:14px 18px}.strip .who{flex:1 0 100%}.strip .cell:nth-child(2){border-left:0;padding-left:0}}
 @media(max-width:1000px){.dash{grid-template-columns:minmax(0,1fr)}.dashmain{padding:0}.accs{grid-row:1;border:0;padding:20px 0 16px}.planet{right:-18px;top:60px}.acclist{display:flex;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.acclist::-webkit-scrollbar{display:none}.acc{flex:0 0 220px}.addacc{flex:0 0 150px;white-space:normal}.six{grid-template-columns:repeat(3,minmax(0,1fr))}.split,.split.even{grid-template-columns:minmax(0,1fr)}}
@@ -448,6 +459,12 @@ function route(m){
 }
 
 // ───────── график: контракт и интервал ─────────
+async function instrumentMeta(s,ctl){
+ const m=(await get('instruments-info?category=linear&symbol='+s,ctl)).result.list[0];
+ if(m.symbol!==s||m.contractType!=='LinearPerpetual'||m.settleCoin!=='USDT'||m.status!=='Trading')throw Error('Бессрочный контракт '+s+' сейчас не торгуется');
+ if(!(+m.priceFilter.tickSize>0))throw Error('Нет шага цены для '+s);
+ return {dec:decimals(m.priceFilter.tickSize),tick:+m.priceFilter.tickSize,step:+m.lotSizeFilter?.qtyStep||0,min:+m.lotSizeFilter?.minOrderQty||0,at:Date.now()};
+}
 // reset: сменили контракт или интервал. Без него (обрыв, возврат из фона) масштаб и загруженная история сохраняются
 async function openChart(reset=false){
  const id=++chartGen,s=pair.value,f=frame;ready=false;clearTimeout(chartTimer);chartAborter?.abort();chartAborter=new AbortController();
@@ -466,10 +483,9 @@ async function openChart(reset=false){
  chartTimer=setTimeout(()=>{if(id===chartGen)chartFail('Биржа не прислала свечи за 15 секунд')},15000);
  try{
   if(!META[s]||Date.now()-META[s].at>600000){
-   const m=(await get('instruments-info?category=linear&symbol='+s,chartAborter)).result.list[0];
+   const m=await instrumentMeta(s,chartAborter);
    if(id!==chartGen)return;
-   if(m.symbol!==s||m.contractType!=='LinearPerpetual'||m.settleCoin!=='USDT'||m.status!=='Trading')throw Error('Бессрочный контракт '+s+' сейчас не торгуется');
-   META[s]={dec:decimals(m.priceFilter.tickSize),tick:+m.priceFilter.tickSize,step:+m.lotSizeFilter?.qtyStep||0,min:+m.lotSizeFilter?.minOrderQty||0,at:Date.now()};
+   META[s]=m;
   }
  }catch(e){if(id===chartGen)chartFail(e.message);return}
  useMeta(META[s]);topics=['publicTrade.'+s,'kline.'+f+'.'+s];
@@ -622,7 +638,7 @@ function buy(id,size,o){
 }
 
 // ───────── исполнение ─────────
-function openPos(a,o,price){                       // o: {sym,side,margin,lev,tp,sl,dec,step,min}. Возвращает текст ошибки или null
+function openPos(a,o,price){                       // o: {sym,side,margin,lev,tp,sl,dec,tick,step,min}. Возвращает текст ошибки или null
  const fee=plan(a).fee,qty=floorTo(o.margin*o.lev/price,o.step);
  if(!qty||qty<o.min-1e-12)return 'Меньше минимального размера: '+o.min+' '+coinOf(o.sym);
  const cost=qty*price,margin=cost/o.lev,charge=cost*fee;
@@ -632,7 +648,7 @@ function openPos(a,o,price){                       // o: {sym,side,margin,lev,tp
  if(p){                                            // добор: объём складывается, цена входа усредняется
   p.entry=(p.entry*p.qty+cost)/(p.qty+qty);p.qty=+(p.qty+qty).toFixed(decimals(o.step));p.margin+=margin;p.fee+=charge;
   if(o.tp)p.tp=o.tp;if(o.sl)p.sl=o.sl;p.liq=liqPrice(p.side,p.entry,p.margin,p.qty);
- }else a.positions.push({id:S.seq++,sym:o.sym,side:o.side,qty,entry:price,margin,fee:charge,fund:0,tp:o.tp||0,sl:o.sl||0,dec:o.dec,step:o.step,min:o.min,liq:liqPrice(o.side,price,margin,qty),opened:tm()});
+ }else a.positions.push({id:S.seq++,sym:o.sym,side:o.side,qty,entry:price,margin,fee:charge,fund:0,tp:o.tp||0,sl:o.sl||0,dec:o.dec,tick:o.tick,step:o.step,min:o.min,liq:liqPrice(o.side,price,margin,qty),opened:tm()});
  return null;
 }
 function closePos(a,p,price,reason,qty=p.qty){
@@ -663,7 +679,7 @@ function submitOrder(a,o){                               // o.type: market | lim
  if(o.type==='stop'&&o.side*(at-q.last)<=0)return 'Стоп-заявка ставится '+(o.side>0?'выше':'ниже')+' текущей цены';
  const base=o.type==='market'?q.last:at,tp=o.tp?grid(+o.tp):0,sl=o.sl?grid(+o.sl):0,bad=checkLevels(o.side,base,tp,sl,at*(1-o.side*Math.min(.95,1/o.lev)));
  if(bad)return bad;
- const order={sym:o.sym,side:o.side,margin:+o.margin,lev:o.lev,tp,sl,dec:m.dec,step:m.step,min:m.min};
+ const order={sym:o.sym,side:o.side,margin:+o.margin,lev:o.lev,tp,sl,dec:m.dec,tick:m.tick,step:m.step,min:m.min};
  if(o.type==='market'){const e=openPos(a,order,at);if(e)return e;curve(a);checkRisk(a)}
  else{
   const qty=floorTo(o.margin*o.lev/at,m.step);
@@ -674,18 +690,26 @@ function submitOrder(a,o){                               // o.type: market | lim
  }
  changed();return null;
 }
-function checkLevels(side,base,tp,sl,liq){
- if(tp&&side*(tp-base)<=0)return 'Тейк-профит должен быть '+(side>0?'выше':'ниже')+' цены';
- if(sl&&side*(base-sl)<=0)return 'Стоп-лосс должен быть '+(side>0?'ниже':'выше')+' цены';
+function checkLevels(side,base,tp,sl,liq,reference='цены'){
+ if(tp&&side*(tp-base)<=0)return 'Тейк-профит должен быть '+(side>0?'выше ':'ниже ')+reference;
+ if(sl&&side*(base-sl)<=0)return 'Стоп-лосс должен быть '+(side>0?'ниже ':'выше ')+reference;
  if(sl&&side*(sl-liq)<=0)return 'Стоп-лосс стоит за ценой ликвидации';
  return null;
 }
 
-function setLevels(a,p,tp,sl){                     // 0 снимает уровень
+// Шаг цены может быть, например, 0.05. У старых позиций хранится только точность.
+function levelPrice(price,meta){
+ const tick=meta.tick||10**-meta.dec,n=price/tick;
+ return +(Math.round(n+Number.EPSILON*n)*tick).toFixed(meta.dec);
+}
+function setLevels(a,p,tp,sl,meta=p){              // только явный 0 снимает уровень
  const w=tradeBlock(a,p.sym);if(w)return w;if(!a.positions.includes(p))return 'Позиция уже закрыта';
- const g=x=>+(+x||0).toFixed(p.dec);tp=g(tp);sl=g(sl);
- const e=checkLevels(p.side,PX[p.sym].last,tp,sl,p.liq);if(e)return e;
- p.tp=tp;p.sl=sl;changed();return null;
+ const last=PX[p.sym]?.last;
+ if(!Number.isFinite(last)||last<=0)return 'Нет актуальной котировки';
+ const valid=x=>x===0||Number.isFinite(x)&&x>0&&levelPrice(x,meta)===x;
+ if(!valid(tp)||!valid(sl))return 'Проверьте цену и шаг инструмента';
+ const e=checkLevels(p.side,last,tp,sl,p.liq,'текущей цены');if(e)return e;
+ p.tp=tp;p.sl=sl;p.tick=meta.tick;p.dec=meta.dec;changed();return null;
 }
 function cancelOrder(a,o){                         // без связи нельзя: заявка могла уже исполниться
  const w=tradeBlock(a);if(w&&!a?.paused)return w;if(!a.orders.includes(o))return 'Заявки уже нет';
@@ -1062,7 +1086,7 @@ const pageRules=()=>[h('h1',{},'Правила'),...[
 
 // ───────── торговля ─────────
 const form={side:1,type:'market',lev:2,tpsl:false};
-let tab='pos',rowsSig='',cells=[];
+let tab='pos',rowsSig='',cells=[],refreshLevels=null;
 const setText=(e,t,c)=>{if(e.textContent!==t)e.textContent=t;if(c!=null&&e.className!==c)e.className=c};
 for(const [k,t] of [['market','Рыночный'],['limit','Лимитный'],['stop','Стоп']])$('types').append(h('button',{'data-type':k,on:()=>{form.type=k;if(k!=='market'&&PX[pair.value])$('ordPrice').value=fmt(PX[pair.value].last);uiDirty=true;render();calculate()}},t));
 for(const id of ['long','short'])$(id).onclick=()=>{form.side=id==='long'?1:-1;uiDirty=true;render();calculate()};
@@ -1156,6 +1180,7 @@ function rows(a){
  $('rows').replaceChildren(el);
 }
 function liveRows(a){
+ refreshLevels?.();
  for(const c of cells){const x=exitPx(c.p.sym,c.p.side),u=upnl(c.p);setText(c.px,x==null?'—':x.toFixed(c.p.dec));setText(c.pnl,u==null?'—':usd(u,true)+' ('+pct(u/c.p.margin,true)+')',tone(u))}
  const e=a?equity(a):null;setText($('eq'),usd(e));setText($('eqDay'),a?usd(e==null?null:e-a.dayStart,true):'—',tone(e==null||!a?0:e-a.dayStart));
 }
@@ -1164,9 +1189,87 @@ function closeDialog(a,p){
   d.close();act(()=>{const w=tradeBlock(a,p.sym);if(w)return w;if(!a.positions.includes(p))return 'Позиция уже закрыта';const q=k===100?p.qty:floorTo(p.qty*k/100,p.step);if(!q||(k<100&&(q<p.min||p.qty-q<p.min)))return 'Часть меньше минимального размера';closePos(a,p,exitPx(p.sym,p.side),'Вручную',q);checkRisk(a);changed()},'Закрыто '+k+'%')();
  }},k+'%'))),h('div',{class:'btns'},h('button',{on:()=>d.close()},'Отмена')));d.showModal();
 }
+// У усреднённой позиции фактическое плечо определяется размером и маржой.
 function editLevels(a,p){
- const d=$('dialog'),tp=h('input',{type:'number',step:'any',inputMode:'decimal',value:p.tp||'','aria-label':'Тейк-профит'}),sl=h('input',{type:'number',step:'any',inputMode:'decimal',value:p.sl||'','aria-label':'Стоп-лосс'});
- d.replaceChildren(h('h3',{},'TP / SL: '+coinOf(p.sym)),h('label',{},'Тейк-профит',tp),h('label',{},'Стоп-лосс',sl),h('p',{},'Пустое поле снимает уровень. Уровни действуют на всю позицию.'),h('div',{class:'btns'},h('button',{on:()=>d.close()},'Отмена'),h('button',{class:'main',on:()=>act(()=>{const e=setLevels(a,p,tp.value,sl.value);if(!e||!a.positions.includes(p))d.close();return e},'Сохранено')()},'Сохранить')));d.showModal();
+ const d=$('dialog'),entry=h('b'),last=h('b'),rr=h('b'),error=h('p',{class:'bad',role:'alert'});
+ const meta=()=>META[p.sym]||p,number=x=>x.toFixed(2).replace('.',',');
+ function field(key,title){
+  const isTP=key==='tp',dir=isTP?p.side:-p.side;
+  const price=h('input',{id:'edit-'+key,type:'number',step:'any',inputMode:'decimal',value:p[key]||'',placeholder:'Не задан','aria-label':title});
+  const slider=h('input',{type:'range',min:0,max:100,step:1,value:0,'aria-label':title+' в процентах от маржи'});
+  const percent=h('b'),amount=h('span'),hint=h('small');
+  function fromSlider(){
+   const m=meta(),x=p.entry+dir*(+slider.value/100)*p.margin/p.qty;
+   price.value=levelPrice(x,m).toFixed(m.dec);
+   update();
+  }
+  slider.oninput=fromSlider;
+  slider.onclick=()=>{if(price.value===''&&!price.validity.badInput)fromSlider()};
+  price.oninput=update;
+  function read(){
+   if(price.validity.badInput)return NaN;
+   if(price.value==='')return 0;
+   const x=levelPrice(+price.value,meta());
+   return Number.isFinite(x)&&x>0?x:NaN;
+  }
+  function sync(){
+   const x=read(),pnl=x?p.side*(x-p.entry)*p.qty:0;
+   const value=isTP?pnl:-pnl,ratio=value/p.margin*100;
+   const prefix=ratio<0?(isTP?'Убыток ':'Прибыль '):'';
+   const label=x?prefix+number(Math.abs(ratio))+'%':'—';
+   percent.textContent=label;
+   amount.textContent=x?usd(pnl,true):'';
+   amount.className=tone(pnl);
+   slider.value=Math.max(0,Math.min(100,Math.round(ratio)));
+   slider.setAttribute('aria-valuetext',x?label:'Не задан');
+   if(Number.isNaN(x))hint.textContent='Недопустимая цена';
+   else if(x&&x!==+price.value)hint.textContent='По шагу → '+x.toFixed(meta().dec);
+   else hint.textContent=ratio>100+1e-9||ratio<0?'Вне шкалы':'';
+   return value;
+  }
+  const el=h('div',{class:'levelField '+key},
+   h('div',{class:'line'},h('label',{htmlFor:price.id},title),amount,percent),
+   price,slider,
+   h('div',{class:'line'},h('button',{class:'link',on:()=>{slider.value=0;fromSlider()}},'0% · Вход'),hint,'100%'));
+  return {el,read,sync};
+ }
+ const tp=field('tp','Тейк-профит'),sl=field('sl','Стоп-лосс');
+ function update(){
+  error.textContent='';
+  const profit=tp.sync(),risk=sl.sync();
+  rr.textContent=profit>0&&risk>0&&Number.isFinite(profit/risk)?number(profit/risk):'—';
+ }
+ function commit(){
+  const t=tp.read(),s=sl.read();
+  if(current()!==a){error.textContent='Счёт уже недоступен';return}
+  if(!meta().tick){error.textContent='Нет шага цены. Откройте график инструмента и повторите попытку.';return}
+  if(Number.isNaN(t)||Number.isNaN(s)){error.textContent='Введите положительную цену не меньше шага или очистите поле.';return}
+  const reason=setLevels(a,p,t,s,meta());
+  if(reason){error.textContent=reason;return}
+  d.close();toast('Сохранено','ok');render();
+ }
+ const title=h('h3',{tabIndex:-1,autofocus:true},'TP / SL · '+coinOf(p.sym),h('span',{class:p.side>0?'ok':'bad'},p.side>0?'Лонг':'Шорт'));
+ d.replaceChildren(h('section',{class:'levelEditor'},title,
+  h('div',{class:'line'},h('span',{},'Вход ',entry),h('span',{},'Текущая цена ',last)),
+  tp.el,sl.el,h('div',{class:'levelRR'},'Прибыль / риск (RR)',rr),
+  h('p',{},'Проценты от маржи с учётом плеча, до комиссий, спреда и фандинга. Пустое поле снимает уровень для всей позиции.'),
+  error,h('div',{class:'btns'},h('button',{on:()=>d.close()},'Отмена'),h('button',{class:'main',on:commit},'Сохранить'))));
+ // При доборе меняются вход, размер и маржа. Оставляем введённые цены на месте.
+ let qty,margin,at,grid;
+ refreshLevels=()=>{
+  const m=meta(),q=PX[p.sym]?.last;
+  setText(last,q>0&&fresh(p.sym)?q.toFixed(m.dec):'—');
+  if(at===p.entry&&qty===p.qty&&margin===p.margin&&grid===m)return;
+  at=p.entry;qty=p.qty;margin=p.margin;grid=m;
+  entry.textContent=at.toFixed(m.dec);update();
+ };
+ d.addEventListener('close',()=>{refreshLevels=null},{once:true});
+ refreshLevels();d.showModal();
+ // Для старой позиции на другом инструменте график мог ещё не загрузить шаг.
+ if(!meta().tick){
+  error.textContent='Уточняем шаг цены…';
+  instrumentMeta(p.sym).then(m=>{META[p.sym]??=m;refreshLevels?.()},e=>{error.textContent=e.message});
+ }
 }
 // ═════════ СТРАНИЦА «СЧЕТА» ═════════
 let showHist=false;
@@ -1653,7 +1756,7 @@ function look(){const a=ts.logicalToCoordinate(0),b=ts.logicalToCoordinate(1),s=
 function toLogical(t){const n=bars.length,d=span();if(!n)return 0;const i=Math.max(0,indexAt(t));return i+(t-bars[i].t)/d}
 function toTime(l){const n=bars.length,i=Math.min(n-1,Math.max(0,Math.floor(l)));return bars[i].t+(l-i)*span()}
 const xOf=t=>view.x0+toLogical(t)*view.dx,yOf=p=>candles.priceToCoordinate(p)??NaN;
-const grid=p=>+(Math.round(p/(meta.tick||10**-meta.dec))*(meta.tick||10**-meta.dec)).toFixed(meta.dec);
+const grid=p=>levelPrice(p,meta);
 const pointAt=q=>({t:toTime(Math.round((q.x-view.x0)/view.dx)),p:grid(candles.coordinateToPrice(q.y))});
 const near=(q,[a,b,c,d])=>{const L=(c-a)**2+(d-b)**2,k=L?Math.min(1,Math.max(0,((q.x-a)*(c-a)+(q.y-b)*(d-b))/L)):0;return Math.hypot(q.x-a-k*(c-a),q.y-b-k*(d-b))};
 const inside=(q,[x,y,w,hh],pad=0)=>q.x>=Math.min(x,x+w)-pad&&q.x<=Math.max(x,x+w)+pad&&q.y>=Math.min(y,y+hh)-pad&&q.y<=Math.max(y,y+hh)+pad;
@@ -1716,7 +1819,7 @@ function tradeLines(){                             // уровни текуще�
   for(const k of ['tp','sl']){
    const active=moving(k),x=active?drag.price:p[k];if(!x)continue;const c=k==='tp'?green:red;
    const note=active?(levelError(drag,x)?' · Недопустимо':drag.snapped?' · ТВХ':''):'';
-   out.push({price:x,color:c,active,grab:{kind:'level',acc:a,pos:p,which:k},parts:[{text:k.toUpperCase()+' '+x.toFixed(meta.dec)+' '+est(x)+note,bg:c,grab:{kind:'level',acc:a,pos:p,which:k}},{text:'×',bg:'#223044',fg:'#edf4ff',run:act(()=>setLevels(a,p,k==='tp'?0:p.tp,k==='sl'?0:p.sl),k==='tp'?'Тейк-профит снят':'Стоп-лосс снят')}]});
+   out.push({price:x,color:c,active,grab:{kind:'level',acc:a,pos:p,which:k},parts:[{text:k.toUpperCase()+' '+x.toFixed(meta.dec)+' '+est(x)+note,bg:c,grab:{kind:'level',acc:a,pos:p,which:k}},{text:'×',bg:'#223044',fg:'#edf4ff',run:act(()=>setLevels(a,p,k==='tp'?0:p.tp,k==='sl'?0:p.sl,meta),k==='tp'?'Тейк-профит снят':'Стоп-лосс снят')}]});
   }
   out.push({price:p.liq,color:warn,parts:[{text:'Ликвидация',bg:warn}]});
  }
@@ -1898,7 +2001,7 @@ function release(e){
  else if(x.kind==='level'){
   if(current()!==x.acc||pair.value!==x.pos.sym||!x.acc.positions.includes(x.pos))return redraw();
   if(!x.moved)editLevels(x.acc,x.pos);
-  else act(()=>levelError(x,x.price)||setLevels(x.acc,x.pos,x.which==='tp'?x.price:x.pos.tp,x.which==='sl'?x.price:x.pos.sl),(x.which==='tp'?'Тейк-профит ':'Стоп-лосс ')+x.price.toFixed(meta.dec))();
+  else act(()=>levelError(x,x.price)||setLevels(x.acc,x.pos,x.which==='tp'?x.price:x.pos.tp,x.which==='sl'?x.price:x.pos.sl,meta),(x.which==='tp'?'Тейк-профит ':'Стоп-лосс ')+x.price.toFixed(meta.dec))();
  }else if(JSON.stringify(list())!==x.before)commit(x.before);
  redraw();
 }
