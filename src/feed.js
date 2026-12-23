@@ -217,6 +217,12 @@ function route(m){
 }
 
 // ───────── график: контракт и интервал ─────────
+async function instrumentMeta(s,ctl){
+ const m=(await get('instruments-info?category=linear&symbol='+s,ctl)).result.list[0];
+ if(m.symbol!==s||m.contractType!=='LinearPerpetual'||m.settleCoin!=='USDT'||m.status!=='Trading')throw Error('Бессрочный контракт '+s+' сейчас не торгуется');
+ if(!(+m.priceFilter.tickSize>0))throw Error('Нет шага цены для '+s);
+ return {dec:decimals(m.priceFilter.tickSize),tick:+m.priceFilter.tickSize,step:+m.lotSizeFilter?.qtyStep||0,min:+m.lotSizeFilter?.minOrderQty||0,at:Date.now()};
+}
 // reset: сменили контракт или интервал. Без него (обрыв, возврат из фона) масштаб и загруженная история сохраняются
 async function openChart(reset=false){
  const id=++chartGen,s=pair.value,f=frame;ready=false;clearTimeout(chartTimer);chartAborter?.abort();chartAborter=new AbortController();
@@ -235,10 +241,9 @@ async function openChart(reset=false){
  chartTimer=setTimeout(()=>{if(id===chartGen)chartFail('Биржа не прислала свечи за 15 секунд')},15000);
  try{
   if(!META[s]||Date.now()-META[s].at>600000){
-   const m=(await get('instruments-info?category=linear&symbol='+s,chartAborter)).result.list[0];
+   const m=await instrumentMeta(s,chartAborter);
    if(id!==chartGen)return;
-   if(m.symbol!==s||m.contractType!=='LinearPerpetual'||m.settleCoin!=='USDT'||m.status!=='Trading')throw Error('Бессрочный контракт '+s+' сейчас не торгуется');
-   META[s]={dec:decimals(m.priceFilter.tickSize),tick:+m.priceFilter.tickSize,step:+m.lotSizeFilter?.qtyStep||0,min:+m.lotSizeFilter?.minOrderQty||0,at:Date.now()};
+   META[s]=m;
   }
  }catch(e){if(id===chartGen)chartFail(e.message);return}
  useMeta(META[s]);topics=['publicTrade.'+s,'kline.'+f+'.'+s];

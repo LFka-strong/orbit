@@ -205,7 +205,7 @@ const pageRules=()=>[h('h1',{},'Правила'),...[
 
 // ───────── торговля ─────────
 const form={side:1,type:'market',lev:2,tpsl:false};
-let tab='pos',rowsSig='',cells=[];
+let tab='pos',rowsSig='',cells=[],refreshLevels=null;
 const setText=(e,t,c)=>{if(e.textContent!==t)e.textContent=t;if(c!=null&&e.className!==c)e.className=c};
 for(const [k,t] of [['market','Рыночный'],['limit','Лимитный'],['stop','Стоп']])$('types').append(h('button',{'data-type':k,on:()=>{form.type=k;if(k!=='market'&&PX[pair.value])$('ordPrice').value=fmt(PX[pair.value].last);uiDirty=true;render();calculate()}},t));
 for(const id of ['long','short'])$(id).onclick=()=>{form.side=id==='long'?1:-1;uiDirty=true;render();calculate()};
@@ -299,6 +299,7 @@ function rows(a){
  $('rows').replaceChildren(el);
 }
 function liveRows(a){
+ refreshLevels?.();
  for(const c of cells){const x=exitPx(c.p.sym,c.p.side),u=upnl(c.p);setText(c.px,x==null?'—':x.toFixed(c.p.dec));setText(c.pnl,u==null?'—':usd(u,true)+' ('+pct(u/c.p.margin,true)+')',tone(u))}
  const e=a?equity(a):null;setText($('eq'),usd(e));setText($('eqDay'),a?usd(e==null?null:e-a.dayStart,true):'—',tone(e==null||!a?0:e-a.dayStart));
 }
@@ -307,7 +308,85 @@ function closeDialog(a,p){
   d.close();act(()=>{const w=tradeBlock(a,p.sym);if(w)return w;if(!a.positions.includes(p))return 'Позиция уже закрыта';const q=k===100?p.qty:floorTo(p.qty*k/100,p.step);if(!q||(k<100&&(q<p.min||p.qty-q<p.min)))return 'Часть меньше минимального размера';closePos(a,p,exitPx(p.sym,p.side),'Вручную',q);checkRisk(a);changed()},'Закрыто '+k+'%')();
  }},k+'%'))),h('div',{class:'btns'},h('button',{on:()=>d.close()},'Отмена')));d.showModal();
 }
+// У усреднённой позиции фактическое плечо определяется размером и маржой.
 function editLevels(a,p){
- const d=$('dialog'),tp=h('input',{type:'number',step:'any',inputMode:'decimal',value:p.tp||'','aria-label':'Тейк-профит'}),sl=h('input',{type:'number',step:'any',inputMode:'decimal',value:p.sl||'','aria-label':'Стоп-лосс'});
- d.replaceChildren(h('h3',{},'TP / SL: '+coinOf(p.sym)),h('label',{},'Тейк-профит',tp),h('label',{},'Стоп-лосс',sl),h('p',{},'Пустое поле снимает уровень. Уровни действуют на всю позицию.'),h('div',{class:'btns'},h('button',{on:()=>d.close()},'Отмена'),h('button',{class:'main',on:()=>act(()=>{const e=setLevels(a,p,tp.value,sl.value);if(!e||!a.positions.includes(p))d.close();return e},'Сохранено')()},'Сохранить')));d.showModal();
+ const d=$('dialog'),entry=h('b'),last=h('b'),rr=h('b'),error=h('p',{class:'bad',role:'alert'});
+ const meta=()=>META[p.sym]||p,number=x=>x.toFixed(2).replace('.',',');
+ function field(key,title){
+  const isTP=key==='tp',dir=isTP?p.side:-p.side;
+  const price=h('input',{id:'edit-'+key,type:'number',step:'any',inputMode:'decimal',value:p[key]||'',placeholder:'Не задан','aria-label':title});
+  const slider=h('input',{type:'range',min:0,max:100,step:1,value:0,'aria-label':title+' в процентах от маржи'});
+  const percent=h('b'),amount=h('span'),hint=h('small');
+  function fromSlider(){
+   const m=meta(),x=p.entry+dir*(+slider.value/100)*p.margin/p.qty;
+   price.value=levelPrice(x,m).toFixed(m.dec);
+   update();
+  }
+  slider.oninput=fromSlider;
+  slider.onclick=()=>{if(price.value===''&&!price.validity.badInput)fromSlider()};
+  price.oninput=update;
+  function read(){
+   if(price.validity.badInput)return NaN;
+   if(price.value==='')return 0;
+   const x=levelPrice(+price.value,meta());
+   return Number.isFinite(x)&&x>0?x:NaN;
+  }
+  function sync(){
+   const x=read(),pnl=x?p.side*(x-p.entry)*p.qty:0;
+   const value=isTP?pnl:-pnl,ratio=value/p.margin*100;
+   const prefix=ratio<0?(isTP?'Убыток ':'Прибыль '):'';
+   const label=x?prefix+number(Math.abs(ratio))+'%':'—';
+   percent.textContent=label;
+   amount.textContent=x?usd(pnl,true):'';
+   amount.className=tone(pnl);
+   slider.value=Math.max(0,Math.min(100,Math.round(ratio)));
+   slider.setAttribute('aria-valuetext',x?label:'Не задан');
+   if(Number.isNaN(x))hint.textContent='Недопустимая цена';
+   else if(x&&x!==+price.value)hint.textContent='По шагу → '+x.toFixed(meta().dec);
+   else hint.textContent=ratio>100+1e-9||ratio<0?'Вне шкалы':'';
+   return value;
+  }
+  const el=h('div',{class:'levelField '+key},
+   h('div',{class:'line'},h('label',{htmlFor:price.id},title),amount,percent),
+   price,slider,
+   h('div',{class:'line'},h('button',{class:'link',on:()=>{slider.value=0;fromSlider()}},'0% · Вход'),hint,'100%'));
+  return {el,read,sync};
+ }
+ const tp=field('tp','Тейк-профит'),sl=field('sl','Стоп-лосс');
+ function update(){
+  error.textContent='';
+  const profit=tp.sync(),risk=sl.sync();
+  rr.textContent=profit>0&&risk>0&&Number.isFinite(profit/risk)?number(profit/risk):'—';
+ }
+ function commit(){
+  const t=tp.read(),s=sl.read();
+  if(current()!==a){error.textContent='Счёт уже недоступен';return}
+  if(!meta().tick){error.textContent='Нет шага цены. Откройте график инструмента и повторите попытку.';return}
+  if(Number.isNaN(t)||Number.isNaN(s)){error.textContent='Введите положительную цену не меньше шага или очистите поле.';return}
+  const reason=setLevels(a,p,t,s,meta());
+  if(reason){error.textContent=reason;return}
+  d.close();toast('Сохранено','ok');render();
+ }
+ const title=h('h3',{tabIndex:-1,autofocus:true},'TP / SL · '+coinOf(p.sym),h('span',{class:p.side>0?'ok':'bad'},p.side>0?'Лонг':'Шорт'));
+ d.replaceChildren(h('section',{class:'levelEditor'},title,
+  h('div',{class:'line'},h('span',{},'Вход ',entry),h('span',{},'Текущая цена ',last)),
+  tp.el,sl.el,h('div',{class:'levelRR'},'Прибыль / риск (RR)',rr),
+  h('p',{},'Проценты от маржи с учётом плеча, до комиссий, спреда и фандинга. Пустое поле снимает уровень для всей позиции.'),
+  error,h('div',{class:'btns'},h('button',{on:()=>d.close()},'Отмена'),h('button',{class:'main',on:commit},'Сохранить'))));
+ // При доборе меняются вход, размер и маржа. Оставляем введённые цены на месте.
+ let qty,margin,at,grid;
+ refreshLevels=()=>{
+  const m=meta(),q=PX[p.sym]?.last;
+  setText(last,q>0&&fresh(p.sym)?q.toFixed(m.dec):'—');
+  if(at===p.entry&&qty===p.qty&&margin===p.margin&&grid===m)return;
+  at=p.entry;qty=p.qty;margin=p.margin;grid=m;
+  entry.textContent=at.toFixed(m.dec);update();
+ };
+ d.addEventListener('close',()=>{refreshLevels=null},{once:true});
+ refreshLevels();d.showModal();
+ // Для старой позиции на другом инструменте график мог ещё не загрузить шаг.
+ if(!meta().tick){
+  error.textContent='Уточняем шаг цены…';
+  instrumentMeta(p.sym).then(m=>{META[p.sym]??=m;refreshLevels?.()},e=>{error.textContent=e.message});
+ }
 }

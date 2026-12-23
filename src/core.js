@@ -58,7 +58,7 @@ function buy(id,size,o){
 }
 
 // ───────── исполнение ─────────
-function openPos(a,o,price){                       // o: {sym,side,margin,lev,tp,sl,dec,step,min}. Возвращает текст ошибки или null
+function openPos(a,o,price){                       // o: {sym,side,margin,lev,tp,sl,dec,tick,step,min}. Возвращает текст ошибки или null
  const fee=plan(a).fee,qty=floorTo(o.margin*o.lev/price,o.step);
  if(!qty||qty<o.min-1e-12)return 'Меньше минимального размера: '+o.min+' '+coinOf(o.sym);
  const cost=qty*price,margin=cost/o.lev,charge=cost*fee;
@@ -68,7 +68,7 @@ function openPos(a,o,price){                       // o: {sym,side,margin,lev,tp
  if(p){                                            // добор: объём складывается, цена входа усредняется
   p.entry=(p.entry*p.qty+cost)/(p.qty+qty);p.qty=+(p.qty+qty).toFixed(decimals(o.step));p.margin+=margin;p.fee+=charge;
   if(o.tp)p.tp=o.tp;if(o.sl)p.sl=o.sl;p.liq=liqPrice(p.side,p.entry,p.margin,p.qty);
- }else a.positions.push({id:S.seq++,sym:o.sym,side:o.side,qty,entry:price,margin,fee:charge,fund:0,tp:o.tp||0,sl:o.sl||0,dec:o.dec,step:o.step,min:o.min,liq:liqPrice(o.side,price,margin,qty),opened:tm()});
+ }else a.positions.push({id:S.seq++,sym:o.sym,side:o.side,qty,entry:price,margin,fee:charge,fund:0,tp:o.tp||0,sl:o.sl||0,dec:o.dec,tick:o.tick,step:o.step,min:o.min,liq:liqPrice(o.side,price,margin,qty),opened:tm()});
  return null;
 }
 function closePos(a,p,price,reason,qty=p.qty){
@@ -99,7 +99,7 @@ function submitOrder(a,o){                               // o.type: market | lim
  if(o.type==='stop'&&o.side*(at-q.last)<=0)return 'Стоп-заявка ставится '+(o.side>0?'выше':'ниже')+' текущей цены';
  const base=o.type==='market'?q.last:at,tp=o.tp?grid(+o.tp):0,sl=o.sl?grid(+o.sl):0,bad=checkLevels(o.side,base,tp,sl,at*(1-o.side*Math.min(.95,1/o.lev)));
  if(bad)return bad;
- const order={sym:o.sym,side:o.side,margin:+o.margin,lev:o.lev,tp,sl,dec:m.dec,step:m.step,min:m.min};
+ const order={sym:o.sym,side:o.side,margin:+o.margin,lev:o.lev,tp,sl,dec:m.dec,tick:m.tick,step:m.step,min:m.min};
  if(o.type==='market'){const e=openPos(a,order,at);if(e)return e;curve(a);checkRisk(a)}
  else{
   const qty=floorTo(o.margin*o.lev/at,m.step);
@@ -110,18 +110,26 @@ function submitOrder(a,o){                               // o.type: market | lim
  }
  changed();return null;
 }
-function checkLevels(side,base,tp,sl,liq){
- if(tp&&side*(tp-base)<=0)return 'Тейк-профит должен быть '+(side>0?'выше':'ниже')+' цены';
- if(sl&&side*(base-sl)<=0)return 'Стоп-лосс должен быть '+(side>0?'ниже':'выше')+' цены';
+function checkLevels(side,base,tp,sl,liq,reference='цены'){
+ if(tp&&side*(tp-base)<=0)return 'Тейк-профит должен быть '+(side>0?'выше ':'ниже ')+reference;
+ if(sl&&side*(base-sl)<=0)return 'Стоп-лосс должен быть '+(side>0?'ниже ':'выше ')+reference;
  if(sl&&side*(sl-liq)<=0)return 'Стоп-лосс стоит за ценой ликвидации';
  return null;
 }
 
-function setLevels(a,p,tp,sl){                     // 0 снимает уровень
+// Шаг цены может быть, например, 0.05. У старых позиций хранится только точность.
+function levelPrice(price,meta){
+ const tick=meta.tick||10**-meta.dec,n=price/tick;
+ return +(Math.round(n+Number.EPSILON*n)*tick).toFixed(meta.dec);
+}
+function setLevels(a,p,tp,sl,meta=p){              // только явный 0 снимает уровень
  const w=tradeBlock(a,p.sym);if(w)return w;if(!a.positions.includes(p))return 'Позиция уже закрыта';
- const g=x=>+(+x||0).toFixed(p.dec);tp=g(tp);sl=g(sl);
- const e=checkLevels(p.side,PX[p.sym].last,tp,sl,p.liq);if(e)return e;
- p.tp=tp;p.sl=sl;changed();return null;
+ const last=PX[p.sym]?.last;
+ if(!Number.isFinite(last)||last<=0)return 'Нет актуальной котировки';
+ const valid=x=>x===0||Number.isFinite(x)&&x>0&&levelPrice(x,meta)===x;
+ if(!valid(tp)||!valid(sl))return 'Проверьте цену и шаг инструмента';
+ const e=checkLevels(p.side,last,tp,sl,p.liq,'текущей цены');if(e)return e;
+ p.tp=tp;p.sl=sl;p.tick=meta.tick;p.dec=meta.dec;changed();return null;
 }
 function cancelOrder(a,o){                         // без связи нельзя: заявка могла уже исполниться
  const w=tradeBlock(a);if(w&&!a?.paused)return w;if(!a.orders.includes(o))return 'Заявки уже нет';
