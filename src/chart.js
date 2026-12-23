@@ -87,6 +87,7 @@ function glide(time){
  candles.update(cv(disp));
 }
 function reset(){                                  // другой контракт или интервал: старые свечи с новыми не смешиваем
+ cancelTradeDrag();
  cancelAnimationFrame(anim);anim=0;disp=goal=null;fitted=false;fedLast=0;hoverT=null;
  if(nowLine){candles.removePriceLine(nowLine);nowLine=null}
  for(const r of runs){for(const s of r.series)s.setData([]);r.calc=null}

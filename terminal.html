@@ -122,7 +122,7 @@ aside.panel{grid-column:2;grid-row:1/3;border-left:1px solid var(--edge);backgro
 #tools::-webkit-scrollbar{display:none}
 #tools button{flex:none;width:32px;height:30px;padding:0;display:grid;place-content:center;background:none;border-color:transparent;border-radius:8px;color:var(--dim)}#tools button:hover{color:var(--text)}#tools .on{background:#1b3349;color:var(--a)}#tools hr{width:22px;border:0;border-top:1px solid #223044;margin:3px 0}.ic{display:grid}
 #stage{position:relative;flex:1;min-width:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#chart{height:calc(max(440px,100dvh - 330px) + var(--osc,0px));transition:opacity .15s}#chart.stale{opacity:.45}
+#chart{height:calc(max(440px,100dvh - 330px) + var(--osc,0px));transition:opacity .15s;touch-action:none}#chart.stale{opacity:.45}
 #chart.drawing,#chart.drawing *{cursor:crosshair!important}#chart.hot,#chart.hot *{cursor:pointer!important}#chart.ns,#chart.ns *{cursor:ns-resize!important}
 #legend{position:absolute;inset:0 70px auto 0;pointer-events:none;z-index:3;font:11px/1.5 ui-monospace,Consolas,monospace;color:var(--dim);padding:4px 0 0 8px}
 .lg{display:flex;flex-wrap:wrap;gap:0 9px;align-items:center;min-height:20px;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}.lg.pane{position:absolute;left:8px}.lg.off{opacity:.5}.lg b{font-weight:500}.lg .num{color:#c5d2e2}
@@ -1486,6 +1486,7 @@ function glide(time){
  candles.update(cv(disp));
 }
 function reset(){                                  // другой контракт или интервал: старые свечи с новыми не смешиваем
+ cancelTradeDrag();
  cancelAnimationFrame(anim);anim=0;disp=goal=null;fitted=false;fedLast=0;hoverT=null;
  if(nowLine){candles.removePriceLine(nowLine);nowLine=null}
  for(const r of runs){for(const s of r.series)s.setData([]);r.calc=null}
@@ -1699,8 +1700,9 @@ function tradeLines(){                             // уровни текуще�
   const add=k=>({text:k.toUpperCase(),bg:'#223044',fg:k==='tp'?green:red,title:k,grab:{kind:'level',acc:a,pos:p,which:k}});
   out.push({price:p.entry,color:'#76ccff',parts:[{text:(p.side>0?'Лонг ':'Шорт ')+p.qty,bg:'#76ccff'},{text:u==null?'—':usd(u,true),bg:u>=0?green:red},...(p.tp||moving('tp')?[]:[add('tp')]),...(p.sl||moving('sl')?[]:[add('sl')]),{text:'×',bg:'#223044',fg:'#edf4ff',run:()=>closeDialog(a,p)}]});
   for(const k of ['tp','sl']){
-   const x=moving(k)?drag.price:p[k];if(!x)continue;const c=k==='tp'?green:red;
-   out.push({price:x,color:c,grab:{kind:'level',acc:a,pos:p,which:k},parts:[{text:k.toUpperCase()+' '+est(x),bg:c,grab:{kind:'level',acc:a,pos:p,which:k}},{text:'×',bg:'#223044',fg:'#edf4ff',run:act(()=>setLevels(a,p,k==='tp'?0:p.tp,k==='sl'?0:p.sl),k==='tp'?'Тейк-профит снят':'Стоп-лосс снят')}]});
+   const active=moving(k),x=active?drag.price:p[k];if(!x)continue;const c=k==='tp'?green:red;
+   const note=active?(levelError(drag,x)?' · Недопустимо':drag.snapped?' · ТВХ':''):'';
+   out.push({price:x,color:c,active,grab:{kind:'level',acc:a,pos:p,which:k},parts:[{text:k.toUpperCase()+' '+x.toFixed(meta.dec)+' '+est(x)+note,bg:c,grab:{kind:'level',acc:a,pos:p,which:k}},{text:'×',bg:'#223044',fg:'#edf4ff',run:act(()=>setLevels(a,p,k==='tp'?0:p.tp,k==='sl'?0:p.sl),k==='tp'?'Тейк-профит снят':'Стоп-лосс снят')}]});
   }
   out.push({price:p.liq,color:warn,parts:[{text:'Ликвидация',bg:warn}]});
  }
@@ -1713,7 +1715,7 @@ function paintTrades(g){
  for(let i=items.length-1,max=H-11;i>=0;i--){items[i].cy=Math.min(items[i].cy,max);max=items[i].cy-20}
  g.save();g.font=MONO;
  for(const x of items){
-  g.strokeStyle=x.color;g.lineWidth=1;g.setLineDash([6,4]);seg(g,[0,x.y,w,x.y]);g.setLineDash([]);
+  g.strokeStyle=x.color;g.lineWidth=x.active?2:1;g.setLineDash(x.active?[]:[6,4]);seg(g,[0,x.y,w,x.y]);g.setLineDash([]);
   if(x.grab)hits.push({line:[0,x.y,w,x.y],...x.grab});
   let px=w-6-x.parts.reduce((s,p)=>s+g.measureText(p.text).width+12,0);
   for(const p of x.parts){const pw=tag(g,px,x.cy,p.text,p.bg,p.fg);if(p.run||p.grab)hits.push({box:[px,x.cy-9,pw,18],...(p.grab||{kind:'run',run:p.run})});px+=pw+2}
@@ -1798,15 +1800,36 @@ function moveHandle(d,i,q){
  for(const x of d.p)x.p=grid(x.p);
 }
 function hitTest(q,pad){
+ // Уровни сделки поверх рисунков; широкая зона захвата для пальца.
+ for(let k=hits.length-1;k>=0;k--)if(hits[k].box&&inside(q,hits[k].box,pad>8?5:1))return hits[k];
+ const level=hits.filter(x=>x.line).map(x=>({x,d:near(q,x.line)})).sort((a,b)=>a.d-b.d)[0];
+ if(level&&level.d<=(pad>8?12:5))return level.x;
  const d0=selected();
  if(d0)for(const [x,y,i] of shape(d0).handles)if(Math.hypot(q.x-x,q.y-y)<=pad+5)return {kind:'handle',d:d0,i};
- for(let k=hits.length-1;k>=0;k--)if(hits[k].box&&inside(q,hits[k].box,pad>8?5:1))return hits[k];
  for(let k=list().length-1;k>=0;k--){
   const d=list()[k],o=shape(d);
   if(o.lines.some(l=>near(q,l)<=pad)||o.area&&(isPos(d)||d.type==='text'||d.type==='measure'||d.id===sel)&&inside(q,o.area))return {kind:'body',d};
  }
- if(pad<=8)for(const x of hits)if(x.line&&near(q,x.line)<=4)return x;   // саму линию TP/SL берут только мышью: пальцем за подпись
  return null;
+}
+function levelError(d,price){
+ if(current()!==d.acc||pair.value!==d.pos.sym||!d.acc.positions.includes(d.pos))return 'Позиция уже недоступна';
+ const last=PX[d.pos.sym]?.last;
+ if(!(last>0)||!Number.isFinite(price)||!(price>0))return 'Нет допустимой цены';
+ return checkLevels(d.pos.side,last,d.which==='tp'?price:0,d.which==='sl'?price:0,d.pos.liq);
+}
+function moveLevel(d,y){
+ const entry=grid(d.pos.entry),entryY=yOf(entry),distance=Math.abs(y-entryY);
+ const radius=d.touch?18:10;
+ // Гистерезис: удерживаем ТВХ чуть дольше, чем захватываем её.
+ d.snapped=!levelError(d,entry)&&distance<=(d.snapped?radius+8:radius);
+ d.price=d.snapped?entry:grid(candles.coordinateToPrice(y));
+}
+function cancelTradeDrag(){
+ if(drag?.kind!=='level')return;
+ const id=drag.id;drag=null;held=false;box.classList.remove('ns','hot');
+ if(box.hasPointerCapture(id))box.releasePointerCapture(id);
+ redraw();
 }
 const spot=e=>{const r=box.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
 const inMain=q=>q.x>=0&&q.x<view.w&&q.y>=0&&q.y<view.h;
@@ -1824,7 +1847,11 @@ box.addEventListener('pointerdown',e=>{
  if(!x){if(sel){sel=null;objBar();toolState();redraw()}return}
  grab();
  if(x.kind==='run'){drag={kind:'run',id:e.pointerId,run:x.run,box:x.box};return}
- if(x.kind==='level'){drag={...x,id:e.pointerId,from:q,price:x.pos[x.which]||grid(candles.coordinateToPrice(q.y)),moved:false};return}
+ if(x.kind==='level'){
+  const price=x.pos[x.which]||grid(candles.coordinateToPrice(q.y));
+  drag={...x,id:e.pointerId,from:q,price,moved:false,snapped:false,touch:e.pointerType!=='mouse',offset:q.y-yOf(price)};
+  box.classList.add('ns');return redraw();
+ }
  sel=x.d.id;drag={kind:x.kind,id:e.pointerId,d:x.d,i:x.i,from:q,at:JSON.parse(JSON.stringify(x.d.p)),before:JSON.stringify(list())};objBar();toolState();redraw();
 },true);
 box.addEventListener('pointermove',e=>{
@@ -1845,24 +1872,29 @@ box.addEventListener('pointermove',e=>{
  else if(drag.kind==='body'&&drag.moved){
   const dl=Math.round((q.x-drag.from.x)/view.dx),dp=candles.coordinateToPrice(q.y)-candles.coordinateToPrice(drag.from.y);
   drag.d.p=drag.at.map(o=>({t:toTime(toLogical(o.t)+dl),p:grid(Math.max(meta.tick,o.p+dp))}));
- }else if(drag.kind==='level'&&drag.moved)drag.price=grid(candles.coordinateToPrice(q.y));
+ }else if(drag.kind==='level'&&drag.moved)moveLevel(drag,q.y-drag.offset);
  redraw();
 });
 function release(e){
  if(!drag||e.pointerId!==drag.id)return;const x=drag;drag=null;held=false;
- if(e.type==='pointercancel'){if(x.at)x.d.p=x.at;if(x.kind==='draft')draft=null;return redraw()}
+ box.classList.remove('ns','hot');if(box.hasPointerCapture(e.pointerId))box.releasePointerCapture(e.pointerId);
+ if(e.type==='pointercancel'||e.type==='lostpointercapture'){if(x.at)x.d.p=x.at;if(x.kind==='draft')draft=null;return redraw()}
  if(x.kind==='draft'){if(draft&&(one(draft.type)||x.second||x.moved)){if(draft.p.length>1&&!isPos(draft)&&draft.p[0].t===draft.p[1].t&&draft.p[0].p===draft.p[1].p)return redraw();finish()}}
  else if(x.kind==='run'){if(inside(spot(e),x.box,6))x.run()}
  else if(x.kind==='level'){
+  if(current()!==x.acc||pair.value!==x.pos.sym||!x.acc.positions.includes(x.pos))return redraw();
   if(!x.moved)editLevels(x.acc,x.pos);
-  else act(()=>setLevels(x.acc,x.pos,x.which==='tp'?x.price:x.pos.tp,x.which==='sl'?x.price:x.pos.sl),(x.which==='tp'?'Тейк-профит ':'Стоп-лосс ')+x.price.toFixed(meta.dec))();
+  else act(()=>levelError(x,x.price)||setLevels(x.acc,x.pos,x.which==='tp'?x.price:x.pos.tp,x.which==='sl'?x.price:x.pos.sl),(x.which==='tp'?'Тейк-профит ':'Стоп-лосс ')+x.price.toFixed(meta.dec))();
  }else if(JSON.stringify(list())!==x.before)commit(x.before);
  redraw();
 }
-for(const n of ['pointerup','pointercancel'])box.addEventListener(n,release);
+for(const n of ['pointerup','pointercancel','lostpointercapture'])box.addEventListener(n,release);
+addEventListener('blur',cancelTradeDrag);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelTradeDrag()});
 // пока тянем объект, библиотека не должна двигать график, а телефон листать страницу
 for(const n of ['mousedown','touchstart','touchmove'])box.addEventListener(n,e=>{if(held||tool!=='cursor'&&n==='touchstart'&&inMain(spot(e.touches[0]))){if(e.cancelable)e.preventDefault();e.stopImmediatePropagation()}},{capture:true,passive:false});
 addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&drag?.kind==='level'){e.preventDefault();cancelTradeDrag();return}
  if(S.view!=='trade'||$('dialog').open||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)||menuBtn)return;
  const ctrl=e.ctrlKey||e.metaKey,z=e.code==='KeyZ',y=e.code==='KeyY';
  if(ctrl&&z&&!e.shiftKey){e.preventDefault();undo()}else if(ctrl&&(y||z)){e.preventDefault();redo()}
