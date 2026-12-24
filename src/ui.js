@@ -151,7 +151,7 @@ function pageStats(){
   ...stats.warnings.map(text=>h('small',{class:'dim'},text)),
   h('div',{class:'six'},kp('Средний PnL',H.length?usd(sum(H,t=>t.net)/H.length,true):'—',H.length?tone(sum(H,t=>t.net)):'','Средний итог сделки после комиссий и фандинга'),kp('Прибыль к убытку',avgL&&avgW?(avgW/avgL).toFixed(2):'—','','Средняя прибыльная сделка к средней убыточной'),kp('Прибыльных',H.length?pct(w.length/H.length,false,1):'—'),kp('Профит-фактор',gl?(gw/gl).toFixed(2):'—','','Сумма прибылей к сумме убытков'),kp('Лучший день',usd(best,true),tone(best)),kp('Среднее удержание',H.length?dur(sum(H,t=>t.closed-t.opened)/H.length):'—')),
   h('div',{class:'split even'},curveCard(stats),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
-  calendar(daily,dayKey(mskWall(stats.until)).slice(0,7)),
+  calendar(a,daily,stats.until),
   H.length>0&&card('Закрытые сделки',histTable(H.slice(0,100),statsWhen))].filter(Boolean);
 }
 function gauge(a,b,la,lb,mid,sub){
@@ -175,23 +175,70 @@ function curveCard({start,until,points,capital,change}){
   h('div',{class:'legend dim'},h('span',{},statsWhen(start)),h('span',{},statsWhen(until))),
   first&&h('div',{class:'legend dim'},h('span',{},'Мин. '+usd(lo)),h('span',{},'Макс. '+usd(hi))));
 }
-function calendar(daily,currentMonth){
+function daySpark(day,key){
+ const {path,fill}=balanceSpark(day),id='fade-'+key;
+ const chart=svg(160,42,'<defs><linearGradient id="'+id+'" x1="0" x2="0" y1="0" y2="1">'+
+  '<stop stop-color="currentColor" stop-opacity=".45"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>'+
+  '<g fill="url(#'+id+')">'+fill+'</g><path d="'+path+'" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>','spark');
+ chart.firstChild.setAttribute('preserveAspectRatio','none');
+ chart.setAttribute('aria-hidden','true');
+ return chart;
+}
+function compactPnl(v){
+ const n=Math.abs(v),sign=v>0?'+':v<0?'−':'';
+ if(n>=999.5)return sign+n.toLocaleString('ru-RU',{notation:'compact',maximumFractionDigits:n<10000?1:0}).replace(/\s/g,'').replace('тыс.','к').replace('млн','М');
+ return sign+n.toFixed(n<10?2:n<100?1:0).replace('.',',');
+}
+let selectedDay=null;
+function calendar(a,daily,until){
+ const currentMonth=dayKey(mskWall(until)).slice(0,7);
  const months=[...new Set(Object.keys(daily).map(date=>date.slice(0,7)))].sort();
  const shown=months.includes(month)?month:months.at(-1)||currentMonth,index=months.indexOf(shown);
  const [y,m]=shown.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),off=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7;
  const vals=Object.entries(daily).filter(([k])=>k.startsWith(shown)).map(([,v])=>v);
- const top=Math.max(1,...vals.map(Math.abs)),total=vals.length&&!vals.includes(null)?vals.reduce((s,v)=>s+v,0):null;
+ const total=vals.length&&!vals.includes(null)?vals.reduce((s,v)=>s+v,0):null;
  const move=d=>{month=months[index+d]===currentMonth?null:months[index+d];render()};
- const cells=[...Array(off)].map(()=>h('div',{class:'day none'}));
+ // Пока пропущенные исполнения не обработаны, баланс известен лишь до остановки часов счёта.
+ const pending=(a.positions.length||a.orders.length)&&(catching||!leader||!fresh());
+ const observed=pending?Math.min(until,Math.max(S.clock,a.balanceLog?.at(-1)?.[0]??0)):until;
+ const days=balanceDays(a,shown,observed);
+ const emptyCell=()=>h('div',{class:'day none','aria-hidden':'true'});
+ const cells=Array.from({length:off},emptyCell);
+ const detail=h('div',{class:'dayDetail','aria-live':'polite'});
+ let active=null;
  for(let i=1;i<=n;i++){
-  const day=String(i).padStart(2,'0'),v=daily[shown+'-'+day];
-  const title=day+'.'+String(m).padStart(2,'0')+'.'+y+' МСК · '+(v===undefined?'Вне периода':v===null?'Неполные данные':usd(v,true));
-  cells.push(h('div',{class:'day',title},h('small',{},day),h('b',{class:tone(v)},v==null?'—':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(Math.abs(v)<1000?1:0)),!!v&&bar(Math.abs(v)/top,v>0?'good':'red')));
+  const day=String(i).padStart(2,'0'),key=shown+'-'+day,v=daily[key],data=days[key];
+  const date=day+'.'+shown.slice(-2)+'.'+y+' МСК';
+  if(v===undefined){
+   cells.push(h('div',{class:'day outside',title:date+' · Вне периода'},h('small',{},day),'—'));
+   continue;
+  }
+  const points=data?.points,first=points?.[0],last=points?.at(-1);
+  const title=date+' · PnL '+(v==null?'неизвестен':usd(v,true))+' · '+(data?
+   'Баланс '+usd(first[1])+' → '+usd(last[1])+
+   (first[0]>data.start?' · История с '+statsWhen(first[0]):'')+
+   (last[0]<data.stop?' · Данные до '+statsWhen(last[0]):'')+
+   (data.replay?' · Есть расчёты по пропущенным свечам':''):
+   'Нет внутридневной истории баланса');
+  const id=a.id+'/'+key;
+  const cell=h('button',{class:'day '+tone(v),title,'aria-label':title,'aria-pressed':'false',on:()=>{
+   const select=active!==cell;
+   if(active)active.setAttribute('aria-pressed','false');
+   active=select?cell:null;selectedDay=select?id:null;
+   cell.setAttribute('aria-pressed',String(select));detail.textContent=select?title:'';
+  }},h('small',{},day,data?.replay?' ≈':''),
+   v==null?h('b',{},'—'):h('b',{},h('span',{class:'fullPnl'},usd(v,true)),h('span',{class:'shortPnl'},compactPnl(v))),
+   data?daySpark(data,key):h('span',{class:'noBalance'},'н/д'));
+  if(id===selectedDay){active=cell;cell.setAttribute('aria-pressed','true');detail.textContent=title}
+  cells.push(cell);
  }
+ while(cells.length%7)cells.push(emptyCell());
  const name=new Date(mskMidnight(Date.UTC(y,m-1,1))).toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'Europe/Moscow'});
  return card(null,h('div',{class:'head'},h('div',{},h('span',{class:'dim'},'PnL по дням, МСК · выбрано дней '+vals.length),h('b',{class:'big '+tone(total)},usd(total,true))),
   h('div',{class:'seg'},h('button',{'aria-label':'Прошлый месяц',disabled:index<=0,on:()=>move(-1)},'‹'),h('span',{},name),h('button',{'aria-label':'Следующий месяц',disabled:index>=months.length-1,on:()=>move(1)},'›'))),
-  h('div',{class:'cal'},...['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>h('small',{class:'dim'},d)),...cells));
+  h('div',{class:'cal'},...['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>h('small',{class:'weekday'},d)),...cells),
+  detail,h('small',{class:'calNote'},'Сумма и цвет показывают дневной PnL. Линия — баланс без плавающего PnL. н/д — нет истории баланса.'+
+   (Object.values(days).some(d=>d.replay)?' ≈ — есть расчёты по пропущенным свечам.':'')+' Выберите день, чтобы увидеть подробности.'));
 }
 const histTable=(list,format=when)=>table(['Пара','Сторона','Размер','Вход','Выход','PnL','Комиссия','Фандинг','Итог','Причина','Закрыта'],list.map(t=>[coinOf(t.sym),[t.side>0?'Лонг':'Шорт',t.side>0?'ok':'bad'],String(t.qty),t.entry.toFixed(t.dec),t.exit.toFixed(t.dec),[usd(t.pnl,true),tone(t.pnl)],usd(-t.fee),usd(-t.fund),[usd(t.net,true),tone(t.net)],t.reason,format(t.closed)]));
 

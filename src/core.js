@@ -49,6 +49,18 @@ function curve(a){
  if(a.curve.length>1500)a.curve=a.curve.filter((_,i)=>i%2===0||i>1000);
 }
 
+// Баланс меняется только при расчётах. Не берём для календаря точки equity:
+// в них есть плавающий PnL и прибыль прошлых этапов.
+function recordBalance(a,t=tm()){
+ const log=a.balanceLog??=[],prev=log.at(-1);
+ if(prev?.[1]===a.bal)return;
+ // Сверка часов или запоздалый фандинг не должны менять порядок проводок.
+ const point=[Math.max(t,a.created,prev?.[0]??0),a.bal];
+ if(replayT)point.push('replay');
+ log.push(point);
+ if(log.length>4096)log.splice(0,512);
+}
+
 // Только для статистики. Календарные поля МСК храним отдельно от времени событий.
 const mskFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 function mskWall(t){
@@ -81,6 +93,7 @@ function recordMskOpen(t){
 
 function createAccount(planId,size,opt={}){
  const t=now(),a={id:'A'+S.seq++,plan:planId,size,stage:0,status:'active',bal:size,dayStart:size,hwm:size,days:0,banked:0,paused:false,warned:'',shield:!!opt.shield,shieldUsed:false,boost:!!opt.boost,demo:!!opt.demo,tour:opt.tour||null,ends:opt.ends||0,positions:[],orders:[],hist:[],curve:[[Math.round(t),0]],daily:{},period:{},created:t};
+ recordBalance(a,t);
  S.accounts.push(a);S.active=a.id;if(!S.clock)S.clock=t;changed();return a;
 }
 const priceOf=(id,size,o)=>{const p=PLANS[id].price[size];return Math.round(p*(1+(o.boost?BOOST:0)+(o.shield&&PLANS[id].daily?SHIELD:0)))};
@@ -140,7 +153,7 @@ function openPos(a,o,price,trigger=PX[o.sym]?.last){
  }
  if(p?.sl&&!sl&&o.side*(p.sl-liq)<=0)return 'После добора стоп-лосс окажется за ценой ликвидации';
  recordMskOpen(tm());
- a.bal-=charge;
+ a.bal-=charge;recordBalance(a);
  if(p){                                            // добор: объём складывается, цена входа усредняется
   p.entry=entry;p.qty=size;p.margin+=margin;p.fee+=charge;p.liq=liq;p.tick=meta.tick;p.dec=meta.dec;
   if(tp)p.tp=tp;if(sl)p.sl=sl;
@@ -153,6 +166,7 @@ function closePos(a,p,price,reason,qty=p.qty){
  const part=qty/p.qty,pnl=p.side*qty*(price-p.entry),charge=qty*price*plan(a).fee,openFee=p.fee*part,fund=p.fund*part;
  a.bal+=pnl-charge;
  a.hist.unshift({sym:p.sym,side:p.side,qty,entry:p.entry,exit:price,dec:p.dec,step:p.step,pnl,fee:openFee+charge,fund,net:pnl-openFee-charge-fund,opened:p.opened,closed:tm(),reason});
+ recordBalance(a,a.hist[0].closed);
  a.hist.length=Math.min(a.hist.length,1000);
  if(part>=1-1e-9)a.positions=a.positions.filter(x=>x!==p);
  else{p.qty=+(p.qty-qty).toFixed(decimals(p.step));p.margin*=1-part;p.fee-=openFee;p.fund-=fund}
@@ -272,19 +286,22 @@ function finish(a,status,reason){
 // ───────── время: фандинг и полночь UTC ─────────
 function clock(t){
  recordMskOpen(t);
- if(!S.clock){S.clock=t;return true}
+ if(!S.clock)S.clock=t;
  for(let b=(Math.floor(S.clock/H8)+1)*H8;b<=t;b+=H8){
   if(live().some(a=>equity(a)==null))return false;  // без цены полночь не считаем, ждём
-  for(const a of live()){funding(a);if(a.status==='active'&&b%DAY===0)midnight(a,b)}
+  for(const a of live()){funding(a,b);if(a.status==='active'&&b%DAY===0)midnight(a,b)}
   S.clock=b;changed();
  }
+ // Для старых счетов начинаем с первого известного баланса после сверки.
+ if(!catching)for(const a of live())if(!a.balanceLog?.length){recordBalance(a,t);uiDirty=true}
  if(t>S.clock)S.clock=t;return true;
 }
-function funding(a){
+function funding(a,t){
  for(const p of a.positions){                      // платящая сторона платит ставку биржи, но не меньше минимума; вторая только минимум
   const r=PX[p.sym].rate||0,rate=r*p.side>0?Math.max(Math.abs(r),MIN_FUND):MIN_FUND,sum=p.qty*PX[p.sym].mark*rate;
   a.bal-=sum;p.fund+=sum;
  }
+ if(a.positions.length)recordBalance(a,t);
  checkRisk(a);
 }
 function midnight(a,b){
@@ -294,7 +311,7 @@ function midnight(a,b){
  if(res>=a.size*WIN_DAY-1e-6)a.days++;
  if(st.goal&&a.days>=st.days&&e-a.size-closeCost(a)>=a.size*st.goal-1e-6){
   closeAll(a,'Переход этапа');a.banked+=a.bal-a.size;S.certs.unshift({t:b,title:st.name+' пройден',acc:label(a),sum:a.bal-a.size});
-  a.stage++;a.bal=a.hwm=a.size;a.days=0;a.period={};note(label(a)+': '+st.name+' пройден, открыт '+stage(a).name,'ok');
+  a.stage++;a.bal=a.hwm=a.size;recordBalance(a,b);a.days=0;a.period={};note(label(a)+': '+st.name+' пройден, открыт '+stage(a).name,'ok');
  }
  a.dayStart=equity(a);
 }
@@ -311,6 +328,7 @@ function payout(a){
  const why=tradeBlock(a)||payoutState(a);if(why)return why;
  const profit=a.bal-a.size,sum=+(profit*(a.boost?.9:.8)).toFixed(2);
  add(a.daily,dayKey(now()),a.bal-a.dayStart);curve(a);a.banked+=profit;a.bal=a.dayStart=a.hwm=a.size;a.days=0;a.period={};
+ recordBalance(a);
  S.wallet+=sum;S.payouts.unshift({t:now(),sum,acc:label(a)});S.certs.unshift({t:now(),title:'Выплата',acc:label(a),sum});note('Выплата '+cash(sum)+' зачислена на баланс','ok');changed();return null;
 }
 

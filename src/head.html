@@ -76,7 +76,20 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .seg{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.seg button{padding:5px 11px;border-radius:20px;font-size:12px}.seg .on{background:#1b3349;border-color:#375d7f}
 .legend{display:flex;justify-content:space-between;gap:10px;font-size:12px;flex-wrap:wrap;margin-top:8px}
 .inner{border:1px solid var(--edge);border-radius:14px;padding:12px;margin-top:12px}.gauge{position:relative}.mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center}.mid b{font-size:21px}
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px}.day{border-top:1px solid var(--edge);min-height:66px;padding:7px 6px 7px 0;overflow:hidden}.day b{display:block;font-size:14px}.day.none{border-color:transparent}
+.cal{--grid:#35465c;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;margin-top:16px;background:var(--grid);border:1px solid var(--grid);border-radius:12px;overflow:hidden}
+.weekday{color:#bdcada;background:#131f2e;text-align:center;padding:8px 0;font-weight:600}
+.day{display:grid;grid-template-rows:auto auto 1fr;gap:4px;padding:8px 10px 4px;min-width:0;min-height:98px;border:0;border-radius:0;text-align:left;background:#0c1420;white-space:nowrap;container-type:inline-size}
+.day small,.noBalance,.calNote{color:var(--dim);font-size:12px}
+.day b{font-size:14px}.shortPnl{display:none}
+.day.none,.day.outside{background:#080f18;color:#63768d}
+.day.outside small{color:#798da7}
+button.day:hover{background:#132237}
+button.day[aria-pressed=true],button.day:focus-visible{background:#152940;box-shadow:inset 0 0 0 2px var(--a);outline-offset:-2px}
+.spark,.noBalance{align-self:end;height:40px;min-width:0}
+.spark svg{display:block;height:100%}.noBalance{display:grid;place-items:center}
+.dayDetail:not(:empty){margin-top:12px;padding:10px 12px;border-radius:8px;background:#142338;font-size:13px}
+.calNote{display:block;margin-top:10px}
+@container (max-width:108px){.day .fullPnl{display:none}.day .shortPnl{display:inline}}
 .note{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #141c28}.note small{white-space:nowrap}.note.bad>span{color:var(--r)}
 .cert{display:grid;gap:8px;border-color:#2f5a7c;background:linear-gradient(135deg,#0e1c2a,var(--panel))}
 ul{margin:0;padding-left:18px;display:grid;gap:7px;color:#c5d2e2;line-height:1.5}
@@ -215,7 +228,10 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
  #page{padding:16px 12px 26px;gap:12px}h1{font-size:25px}h2{font-size:25px}.six{grid-template-columns:1fr 1fr;gap:8px}.card{padding:14px;border-radius:15px}.empty{padding:22px 18px}
  #trade{display:block}aside.panel{border-left:0;border-top:1px solid var(--edge)}
  .stats{padding:10px 12px;gap:8px 18px}#price{font-size:23px}#frames{padding:0 8px 4px;gap:0}#frames button{padding:7px 8px}#frames i{display:none}#frames{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#frames::-webkit-scrollbar{display:none}#frames button{flex:none}#tools{width:36px}#chart,#tools{height:calc(max(340px,52dvh) + var(--osc,0px))}.lg{gap:0 7px}#legend{font-size:10px;right:62px}#objbar{top:74px}#toNow{right:74px}#full2{display:block}details{padding:8px 12px}#rows{padding:4px 12px 14px}
-  .day{min-height:52px}.day b{font-size:11px}
+ .cal{margin:12px -6px 0;border-radius:8px}
+ .day{min-height:76px;padding:5px 2px 3px;text-align:center;gap:2px}
+ .day b{font-size:clamp(10px,2.9vw,13px)}
+ .spark,.noBalance{height:30px}
  .planet{right:-12px}.planet::before{width:900px;height:900px;left:-520px}.eqcard .seg{flex-wrap:nowrap}.eqcard .seg button{padding:5px 9px}.dashmain{gap:12px}.metrics{gap:8px}.mval b{font-size:19px}.mval small{font-size:12px}.metric .row,.metric p{font-size:11px}.mhead{font-size:12px}.strip .btns{width:100%}.strip .btns button:not(.more3){flex:1}.strip .cell{padding-left:12px}.strip{gap:12px}.cell b{font-size:14px}
  .step span{width:42px;height:42px;font-size:18px}.track{top:20px}.eqwrap{grid-template-columns:minmax(0,1fr) 46px;gap:8px}.xlab,.brush,.btimes{margin-right:54px}.xlab{font-size:11px}.xlab,.ylab{font-size:11px}.eqarea{height:200px}
 }

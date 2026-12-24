@@ -12,6 +12,51 @@ function statsWhen(t){
  return s.slice(8,10)+'.'+s.slice(5,7)+'.'+s.slice(0,4)+' '+s.slice(11,16)+' МСК';
 }
 
+// Один проход по журналу для видимого месяца. На границе суток переносим
+// последний известный баланс, а проводка ровно в 00:00 относится к новому дню.
+function balanceDays(a,month,until){
+ const log=a.balanceLog,days={};
+ if(!log?.length)return days;
+ const [y,m]=month.split('-').map(Number),end=Math.min(until,a.closed??until);
+ let date=Date.UTC(y,m-1,1),start=mskMidnight(date),i=0;
+ while(i<log.length&&log[i][0]<start)i++;
+ for(;date<Date.UTC(y,m,1)&&start<end;date+=DAY){
+  const stop=mskMidnight(date+DAY),to=Math.min(end,stop),points=[];
+  if(i)points.push([start,log[i-1][1]]);
+  let replay=false;
+  while(i<log.length&&log[i][0]<stop&&log[i][0]<=to){
+   const [time,balance,source]=log[i++];
+   points.push([time,balance]);
+   if(source==='replay')replay=true;
+  }
+  if(points.length&&points[0][0]<to){
+   const tail=points.at(-1);
+   if(tail[0]<to)points.push([to,tail[1]]);
+   days[dayKey(date)]={start,stop,points,replay};
+  }
+  start=stop;
+ }
+ return days;
+}
+
+// Между проводками баланс постоянен. Каждая ступень получает собственную
+// заливку от уровня линии, в том числе в нижней части графика.
+function balanceSpark({start,stop,points}){
+ const values=points.map(p=>p[1]),low=Math.min(...values),high=Math.max(...values);
+ const X=t=>160*(t-start)/(stop-start),Y=v=>high===low?18:3+25*(high-v)/(high-low);
+ let x=X(points[0][0]),y=Y(points[0][1]),path='M'+x+' '+y,fill='';
+ for(let i=1;i<points.length;i++){
+  const [time,balance]=points[i],next=X(time),level=Y(balance);
+  if(next>x){
+   fill+='<rect x="'+x+'" y="'+y+'" width="'+(next-x)+'" height="14"/>';
+   path+='H'+next;
+  }
+  if(level!==y)path+='V'+level;
+  x=next;y=level;
+ }
+ return {path,fill};
+}
+
 function accountStats(a,range,t){
  const start=statsStart(range,t,a.created),from=Math.max(start,a.created);
  const end=Math.min(t,a.closed??t),until=range==='all'?end:t;

@@ -76,7 +76,20 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .seg{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.seg button{padding:5px 11px;border-radius:20px;font-size:12px}.seg .on{background:#1b3349;border-color:#375d7f}
 .legend{display:flex;justify-content:space-between;gap:10px;font-size:12px;flex-wrap:wrap;margin-top:8px}
 .inner{border:1px solid var(--edge);border-radius:14px;padding:12px;margin-top:12px}.gauge{position:relative}.mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center}.mid b{font-size:21px}
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px}.day{border-top:1px solid var(--edge);min-height:66px;padding:7px 6px 7px 0;overflow:hidden}.day b{display:block;font-size:14px}.day.none{border-color:transparent}
+.cal{--grid:#35465c;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;margin-top:16px;background:var(--grid);border:1px solid var(--grid);border-radius:12px;overflow:hidden}
+.weekday{color:#bdcada;background:#131f2e;text-align:center;padding:8px 0;font-weight:600}
+.day{display:grid;grid-template-rows:auto auto 1fr;gap:4px;padding:8px 10px 4px;min-width:0;min-height:98px;border:0;border-radius:0;text-align:left;background:#0c1420;white-space:nowrap;container-type:inline-size}
+.day small,.noBalance,.calNote{color:var(--dim);font-size:12px}
+.day b{font-size:14px}.shortPnl{display:none}
+.day.none,.day.outside{background:#080f18;color:#63768d}
+.day.outside small{color:#798da7}
+button.day:hover{background:#132237}
+button.day[aria-pressed=true],button.day:focus-visible{background:#152940;box-shadow:inset 0 0 0 2px var(--a);outline-offset:-2px}
+.spark,.noBalance{align-self:end;height:40px;min-width:0}
+.spark svg{display:block;height:100%}.noBalance{display:grid;place-items:center}
+.dayDetail:not(:empty){margin-top:12px;padding:10px 12px;border-radius:8px;background:#142338;font-size:13px}
+.calNote{display:block;margin-top:10px}
+@container (max-width:108px){.day .fullPnl{display:none}.day .shortPnl{display:inline}}
 .note{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #141c28}.note small{white-space:nowrap}.note.bad>span{color:var(--r)}
 .cert{display:grid;gap:8px;border-color:#2f5a7c;background:linear-gradient(135deg,#0e1c2a,var(--panel))}
 ul{margin:0;padding-left:18px;display:grid;gap:7px;color:#c5d2e2;line-height:1.5}
@@ -215,7 +228,10 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
  #page{padding:16px 12px 26px;gap:12px}h1{font-size:25px}h2{font-size:25px}.six{grid-template-columns:1fr 1fr;gap:8px}.card{padding:14px;border-radius:15px}.empty{padding:22px 18px}
  #trade{display:block}aside.panel{border-left:0;border-top:1px solid var(--edge)}
  .stats{padding:10px 12px;gap:8px 18px}#price{font-size:23px}#frames{padding:0 8px 4px;gap:0}#frames button{padding:7px 8px}#frames i{display:none}#frames{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#frames::-webkit-scrollbar{display:none}#frames button{flex:none}#tools{width:36px}#chart,#tools{height:calc(max(340px,52dvh) + var(--osc,0px))}.lg{gap:0 7px}#legend{font-size:10px;right:62px}#objbar{top:74px}#toNow{right:74px}#full2{display:block}details{padding:8px 12px}#rows{padding:4px 12px 14px}
-  .day{min-height:52px}.day b{font-size:11px}
+ .cal{margin:12px -6px 0;border-radius:8px}
+ .day{min-height:76px;padding:5px 2px 3px;text-align:center;gap:2px}
+ .day b{font-size:clamp(10px,2.9vw,13px)}
+ .spark,.noBalance{height:30px}
  .planet{right:-12px}.planet::before{width:900px;height:900px;left:-520px}.eqcard .seg{flex-wrap:nowrap}.eqcard .seg button{padding:5px 9px}.dashmain{gap:12px}.metrics{gap:8px}.mval b{font-size:19px}.mval small{font-size:12px}.metric .row,.metric p{font-size:11px}.mhead{font-size:12px}.strip .btns{width:100%}.strip .btns button:not(.more3){flex:1}.strip .cell{padding-left:12px}.strip{gap:12px}.cell b{font-size:14px}
  .step span{width:42px;height:42px;font-size:18px}.track{top:20px}.eqwrap{grid-template-columns:minmax(0,1fr) 46px;gap:8px}.xlab,.brush,.btimes{margin-right:54px}.xlab{font-size:11px}.xlab,.ylab{font-size:11px}.eqarea{height:200px}
 }
@@ -849,6 +865,18 @@ function curve(a){
  if(a.curve.length>1500)a.curve=a.curve.filter((_,i)=>i%2===0||i>1000);
 }
 
+// Баланс меняется только при расчётах. Не берём для календаря точки equity:
+// в них есть плавающий PnL и прибыль прошлых этапов.
+function recordBalance(a,t=tm()){
+ const log=a.balanceLog??=[],prev=log.at(-1);
+ if(prev?.[1]===a.bal)return;
+ // Сверка часов или запоздалый фандинг не должны менять порядок проводок.
+ const point=[Math.max(t,a.created,prev?.[0]??0),a.bal];
+ if(replayT)point.push('replay');
+ log.push(point);
+ if(log.length>4096)log.splice(0,512);
+}
+
 // Только для статистики. Календарные поля МСК храним отдельно от времени событий.
 const mskFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 function mskWall(t){
@@ -881,6 +909,7 @@ function recordMskOpen(t){
 
 function createAccount(planId,size,opt={}){
  const t=now(),a={id:'A'+S.seq++,plan:planId,size,stage:0,status:'active',bal:size,dayStart:size,hwm:size,days:0,banked:0,paused:false,warned:'',shield:!!opt.shield,shieldUsed:false,boost:!!opt.boost,demo:!!opt.demo,tour:opt.tour||null,ends:opt.ends||0,positions:[],orders:[],hist:[],curve:[[Math.round(t),0]],daily:{},period:{},created:t};
+ recordBalance(a,t);
  S.accounts.push(a);S.active=a.id;if(!S.clock)S.clock=t;changed();return a;
 }
 const priceOf=(id,size,o)=>{const p=PLANS[id].price[size];return Math.round(p*(1+(o.boost?BOOST:0)+(o.shield&&PLANS[id].daily?SHIELD:0)))};
@@ -940,7 +969,7 @@ function openPos(a,o,price,trigger=PX[o.sym]?.last){
  }
  if(p?.sl&&!sl&&o.side*(p.sl-liq)<=0)return 'После добора стоп-лосс окажется за ценой ликвидации';
  recordMskOpen(tm());
- a.bal-=charge;
+ a.bal-=charge;recordBalance(a);
  if(p){                                            // добор: объём складывается, цена входа усредняется
   p.entry=entry;p.qty=size;p.margin+=margin;p.fee+=charge;p.liq=liq;p.tick=meta.tick;p.dec=meta.dec;
   if(tp)p.tp=tp;if(sl)p.sl=sl;
@@ -953,6 +982,7 @@ function closePos(a,p,price,reason,qty=p.qty){
  const part=qty/p.qty,pnl=p.side*qty*(price-p.entry),charge=qty*price*plan(a).fee,openFee=p.fee*part,fund=p.fund*part;
  a.bal+=pnl-charge;
  a.hist.unshift({sym:p.sym,side:p.side,qty,entry:p.entry,exit:price,dec:p.dec,step:p.step,pnl,fee:openFee+charge,fund,net:pnl-openFee-charge-fund,opened:p.opened,closed:tm(),reason});
+ recordBalance(a,a.hist[0].closed);
  a.hist.length=Math.min(a.hist.length,1000);
  if(part>=1-1e-9)a.positions=a.positions.filter(x=>x!==p);
  else{p.qty=+(p.qty-qty).toFixed(decimals(p.step));p.margin*=1-part;p.fee-=openFee;p.fund-=fund}
@@ -1072,19 +1102,22 @@ function finish(a,status,reason){
 // ───────── время: фандинг и полночь UTC ─────────
 function clock(t){
  recordMskOpen(t);
- if(!S.clock){S.clock=t;return true}
+ if(!S.clock)S.clock=t;
  for(let b=(Math.floor(S.clock/H8)+1)*H8;b<=t;b+=H8){
   if(live().some(a=>equity(a)==null))return false;  // без цены полночь не считаем, ждём
-  for(const a of live()){funding(a);if(a.status==='active'&&b%DAY===0)midnight(a,b)}
+  for(const a of live()){funding(a,b);if(a.status==='active'&&b%DAY===0)midnight(a,b)}
   S.clock=b;changed();
  }
+ // Для старых счетов начинаем с первого известного баланса после сверки.
+ if(!catching)for(const a of live())if(!a.balanceLog?.length){recordBalance(a,t);uiDirty=true}
  if(t>S.clock)S.clock=t;return true;
 }
-function funding(a){
+function funding(a,t){
  for(const p of a.positions){                      // платящая сторона платит ставку биржи, но не меньше минимума; вторая только минимум
   const r=PX[p.sym].rate||0,rate=r*p.side>0?Math.max(Math.abs(r),MIN_FUND):MIN_FUND,sum=p.qty*PX[p.sym].mark*rate;
   a.bal-=sum;p.fund+=sum;
  }
+ if(a.positions.length)recordBalance(a,t);
  checkRisk(a);
 }
 function midnight(a,b){
@@ -1094,7 +1127,7 @@ function midnight(a,b){
  if(res>=a.size*WIN_DAY-1e-6)a.days++;
  if(st.goal&&a.days>=st.days&&e-a.size-closeCost(a)>=a.size*st.goal-1e-6){
   closeAll(a,'Переход этапа');a.banked+=a.bal-a.size;S.certs.unshift({t:b,title:st.name+' пройден',acc:label(a),sum:a.bal-a.size});
-  a.stage++;a.bal=a.hwm=a.size;a.days=0;a.period={};note(label(a)+': '+st.name+' пройден, открыт '+stage(a).name,'ok');
+  a.stage++;a.bal=a.hwm=a.size;recordBalance(a,b);a.days=0;a.period={};note(label(a)+': '+st.name+' пройден, открыт '+stage(a).name,'ok');
  }
  a.dayStart=equity(a);
 }
@@ -1111,6 +1144,7 @@ function payout(a){
  const why=tradeBlock(a)||payoutState(a);if(why)return why;
  const profit=a.bal-a.size,sum=+(profit*(a.boost?.9:.8)).toFixed(2);
  add(a.daily,dayKey(now()),a.bal-a.dayStart);curve(a);a.banked+=profit;a.bal=a.dayStart=a.hwm=a.size;a.days=0;a.period={};
+ recordBalance(a);
  S.wallet+=sum;S.payouts.unshift({t:now(),sum,acc:label(a)});S.certs.unshift({t:now(),title:'Выплата',acc:label(a),sum});note('Выплата '+cash(sum)+' зачислена на баланс','ok');changed();return null;
 }
 
@@ -1188,6 +1222,51 @@ function statsStart(range,t,created){
 function statsWhen(t){
  const s=new Date(mskWall(t)).toISOString();
  return s.slice(8,10)+'.'+s.slice(5,7)+'.'+s.slice(0,4)+' '+s.slice(11,16)+' МСК';
+}
+
+// Один проход по журналу для видимого месяца. На границе суток переносим
+// последний известный баланс, а проводка ровно в 00:00 относится к новому дню.
+function balanceDays(a,month,until){
+ const log=a.balanceLog,days={};
+ if(!log?.length)return days;
+ const [y,m]=month.split('-').map(Number),end=Math.min(until,a.closed??until);
+ let date=Date.UTC(y,m-1,1),start=mskMidnight(date),i=0;
+ while(i<log.length&&log[i][0]<start)i++;
+ for(;date<Date.UTC(y,m,1)&&start<end;date+=DAY){
+  const stop=mskMidnight(date+DAY),to=Math.min(end,stop),points=[];
+  if(i)points.push([start,log[i-1][1]]);
+  let replay=false;
+  while(i<log.length&&log[i][0]<stop&&log[i][0]<=to){
+   const [time,balance,source]=log[i++];
+   points.push([time,balance]);
+   if(source==='replay')replay=true;
+  }
+  if(points.length&&points[0][0]<to){
+   const tail=points.at(-1);
+   if(tail[0]<to)points.push([to,tail[1]]);
+   days[dayKey(date)]={start,stop,points,replay};
+  }
+  start=stop;
+ }
+ return days;
+}
+
+// Между проводками баланс постоянен. Каждая ступень получает собственную
+// заливку от уровня линии, в том числе в нижней части графика.
+function balanceSpark({start,stop,points}){
+ const values=points.map(p=>p[1]),low=Math.min(...values),high=Math.max(...values);
+ const X=t=>160*(t-start)/(stop-start),Y=v=>high===low?18:3+25*(high-v)/(high-low);
+ let x=X(points[0][0]),y=Y(points[0][1]),path='M'+x+' '+y,fill='';
+ for(let i=1;i<points.length;i++){
+  const [time,balance]=points[i],next=X(time),level=Y(balance);
+  if(next>x){
+   fill+='<rect x="'+x+'" y="'+y+'" width="'+(next-x)+'" height="14"/>';
+   path+='H'+next;
+  }
+  if(level!==y)path+='V'+level;
+  x=next;y=level;
+ }
+ return {path,fill};
 }
 
 function accountStats(a,range,t){
@@ -1406,7 +1485,7 @@ function pageStats(){
   ...stats.warnings.map(text=>h('small',{class:'dim'},text)),
   h('div',{class:'six'},kp('Средний PnL',H.length?usd(sum(H,t=>t.net)/H.length,true):'—',H.length?tone(sum(H,t=>t.net)):'','Средний итог сделки после комиссий и фандинга'),kp('Прибыль к убытку',avgL&&avgW?(avgW/avgL).toFixed(2):'—','','Средняя прибыльная сделка к средней убыточной'),kp('Прибыльных',H.length?pct(w.length/H.length,false,1):'—'),kp('Профит-фактор',gl?(gw/gl).toFixed(2):'—','','Сумма прибылей к сумме убытков'),kp('Лучший день',usd(best,true),tone(best)),kp('Среднее удержание',H.length?dur(sum(H,t=>t.closed-t.opened)/H.length):'—')),
   h('div',{class:'split even'},curveCard(stats),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
-  calendar(daily,dayKey(mskWall(stats.until)).slice(0,7)),
+  calendar(a,daily,stats.until),
   H.length>0&&card('Закрытые сделки',histTable(H.slice(0,100),statsWhen))].filter(Boolean);
 }
 function gauge(a,b,la,lb,mid,sub){
@@ -1430,23 +1509,70 @@ function curveCard({start,until,points,capital,change}){
   h('div',{class:'legend dim'},h('span',{},statsWhen(start)),h('span',{},statsWhen(until))),
   first&&h('div',{class:'legend dim'},h('span',{},'Мин. '+usd(lo)),h('span',{},'Макс. '+usd(hi))));
 }
-function calendar(daily,currentMonth){
+function daySpark(day,key){
+ const {path,fill}=balanceSpark(day),id='fade-'+key;
+ const chart=svg(160,42,'<defs><linearGradient id="'+id+'" x1="0" x2="0" y1="0" y2="1">'+
+  '<stop stop-color="currentColor" stop-opacity=".45"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>'+
+  '<g fill="url(#'+id+')">'+fill+'</g><path d="'+path+'" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>','spark');
+ chart.firstChild.setAttribute('preserveAspectRatio','none');
+ chart.setAttribute('aria-hidden','true');
+ return chart;
+}
+function compactPnl(v){
+ const n=Math.abs(v),sign=v>0?'+':v<0?'−':'';
+ if(n>=999.5)return sign+n.toLocaleString('ru-RU',{notation:'compact',maximumFractionDigits:n<10000?1:0}).replace(/\s/g,'').replace('тыс.','к').replace('млн','М');
+ return sign+n.toFixed(n<10?2:n<100?1:0).replace('.',',');
+}
+let selectedDay=null;
+function calendar(a,daily,until){
+ const currentMonth=dayKey(mskWall(until)).slice(0,7);
  const months=[...new Set(Object.keys(daily).map(date=>date.slice(0,7)))].sort();
  const shown=months.includes(month)?month:months.at(-1)||currentMonth,index=months.indexOf(shown);
  const [y,m]=shown.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),off=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7;
  const vals=Object.entries(daily).filter(([k])=>k.startsWith(shown)).map(([,v])=>v);
- const top=Math.max(1,...vals.map(Math.abs)),total=vals.length&&!vals.includes(null)?vals.reduce((s,v)=>s+v,0):null;
+ const total=vals.length&&!vals.includes(null)?vals.reduce((s,v)=>s+v,0):null;
  const move=d=>{month=months[index+d]===currentMonth?null:months[index+d];render()};
- const cells=[...Array(off)].map(()=>h('div',{class:'day none'}));
+ // Пока пропущенные исполнения не обработаны, баланс известен лишь до остановки часов счёта.
+ const pending=(a.positions.length||a.orders.length)&&(catching||!leader||!fresh());
+ const observed=pending?Math.min(until,Math.max(S.clock,a.balanceLog?.at(-1)?.[0]??0)):until;
+ const days=balanceDays(a,shown,observed);
+ const emptyCell=()=>h('div',{class:'day none','aria-hidden':'true'});
+ const cells=Array.from({length:off},emptyCell);
+ const detail=h('div',{class:'dayDetail','aria-live':'polite'});
+ let active=null;
  for(let i=1;i<=n;i++){
-  const day=String(i).padStart(2,'0'),v=daily[shown+'-'+day];
-  const title=day+'.'+String(m).padStart(2,'0')+'.'+y+' МСК · '+(v===undefined?'Вне периода':v===null?'Неполные данные':usd(v,true));
-  cells.push(h('div',{class:'day',title},h('small',{},day),h('b',{class:tone(v)},v==null?'—':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(Math.abs(v)<1000?1:0)),!!v&&bar(Math.abs(v)/top,v>0?'good':'red')));
+  const day=String(i).padStart(2,'0'),key=shown+'-'+day,v=daily[key],data=days[key];
+  const date=day+'.'+shown.slice(-2)+'.'+y+' МСК';
+  if(v===undefined){
+   cells.push(h('div',{class:'day outside',title:date+' · Вне периода'},h('small',{},day),'—'));
+   continue;
+  }
+  const points=data?.points,first=points?.[0],last=points?.at(-1);
+  const title=date+' · PnL '+(v==null?'неизвестен':usd(v,true))+' · '+(data?
+   'Баланс '+usd(first[1])+' → '+usd(last[1])+
+   (first[0]>data.start?' · История с '+statsWhen(first[0]):'')+
+   (last[0]<data.stop?' · Данные до '+statsWhen(last[0]):'')+
+   (data.replay?' · Есть расчёты по пропущенным свечам':''):
+   'Нет внутридневной истории баланса');
+  const id=a.id+'/'+key;
+  const cell=h('button',{class:'day '+tone(v),title,'aria-label':title,'aria-pressed':'false',on:()=>{
+   const select=active!==cell;
+   if(active)active.setAttribute('aria-pressed','false');
+   active=select?cell:null;selectedDay=select?id:null;
+   cell.setAttribute('aria-pressed',String(select));detail.textContent=select?title:'';
+  }},h('small',{},day,data?.replay?' ≈':''),
+   v==null?h('b',{},'—'):h('b',{},h('span',{class:'fullPnl'},usd(v,true)),h('span',{class:'shortPnl'},compactPnl(v))),
+   data?daySpark(data,key):h('span',{class:'noBalance'},'н/д'));
+  if(id===selectedDay){active=cell;cell.setAttribute('aria-pressed','true');detail.textContent=title}
+  cells.push(cell);
  }
+ while(cells.length%7)cells.push(emptyCell());
  const name=new Date(mskMidnight(Date.UTC(y,m-1,1))).toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'Europe/Moscow'});
  return card(null,h('div',{class:'head'},h('div',{},h('span',{class:'dim'},'PnL по дням, МСК · выбрано дней '+vals.length),h('b',{class:'big '+tone(total)},usd(total,true))),
   h('div',{class:'seg'},h('button',{'aria-label':'Прошлый месяц',disabled:index<=0,on:()=>move(-1)},'‹'),h('span',{},name),h('button',{'aria-label':'Следующий месяц',disabled:index>=months.length-1,on:()=>move(1)},'›'))),
-  h('div',{class:'cal'},...['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>h('small',{class:'dim'},d)),...cells));
+  h('div',{class:'cal'},...['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>h('small',{class:'weekday'},d)),...cells),
+  detail,h('small',{class:'calNote'},'Сумма и цвет показывают дневной PnL. Линия — баланс без плавающего PnL. н/д — нет истории баланса.'+
+   (Object.values(days).some(d=>d.replay)?' ≈ — есть расчёты по пропущенным свечам.':'')+' Выберите день, чтобы увидеть подробности.'));
 }
 const histTable=(list,format=when)=>table(['Пара','Сторона','Размер','Вход','Выход','PnL','Комиссия','Фандинг','Итог','Причина','Закрыта'],list.map(t=>[coinOf(t.sym),[t.side>0?'Лонг':'Шорт',t.side>0?'ok':'bad'],String(t.qty),t.entry.toFixed(t.dec),t.exit.toFixed(t.dec),[usd(t.pnl,true),tone(t.pnl)],usd(-t.fee),usd(-t.fund),[usd(t.net,true),tone(t.net)],t.reason,format(t.closed)]));
 
