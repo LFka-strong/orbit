@@ -39,13 +39,17 @@ test('today alone has intervals; switching changes only its preview, not totals 
  const daily={'2023-12-31':50,'2024-01-01':30};ctx.month='2024-01';
  const render=()=>ctx.api.calendar(a,daily,ctx.t),before=render(),today=nodes(before).find(n=>n.class==='dayToday');
  assert.ok(today);const controls=nodes(today).filter(n=>n.tag==='button'&&n['aria-label']?.startsWith('Последние'));
- assert.equal(controls.length,3);assert.equal(controls[1]['aria-pressed'],'true');
+ assert.equal(controls.length,3);assert.equal(nodes(today).find(n=>n['aria-label']==='Весь день')['aria-pressed'],'true');
  const oldChart=nodes(today).find(n=>n.body).body,total=before[0].kids[0].kids[1].kids[0];
  controls[0].on();assert.equal(ctx.renders,1);
  const after=render(),newToday=nodes(after).find(n=>n.class==='dayToday');
  assert.equal(after[0].kids[0].kids[1].kids[0],total);
  assert.notEqual(nodes(newToday).find(n=>n.body).body,oldChart);
  assert.equal(nodes(newToday).find(n=>n['aria-label']==='Последние 15 минут')['aria-pressed'],'true');
+ nodes(newToday).find(n=>n['aria-label']==='Весь день').on();
+ const restored=render();
+ assert.equal(nodes(restored).find(n=>n.body).body,oldChart);
+ assert.equal(restored[0].kids[0].kids[1].kids[0],total);
  assert.equal(nodes(after).filter(n=>n.class==='dayRanges').length,1);
  assert.match(after[0].kids[1].kids[1].kids[0],/^Январь/);
  assert.doesNotMatch(after.at(-1).kids[0],/\* — база при активации/);
@@ -54,5 +58,5 @@ test('today alone has intervals; switching changes only its preview, not totals 
  ctx.month=null;ctx.t=start+day+hour;daily['2024-01-02']=0;
  const next=nodes(render()).find(n=>n.class==='dayToday');
  assert.ok(next);assert.match(next.kids[0].title,/02\.01\.2024/);
- assert.equal(nodes(next).find(n=>n['aria-label']==='Последние 60 минут')['aria-pressed'],'true');
+ assert.equal(nodes(next).find(n=>n['aria-label']==='Весь день')['aria-pressed'],'true');
 });

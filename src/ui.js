@@ -198,10 +198,10 @@ function compactPnl(v){
  if(n>=999.5)return sign+n.toLocaleString('ru-RU',{notation:'compact',maximumFractionDigits:n<10000?1:0}).replace(/\s/g,'').replace('тыс.','к').replace('млн','М');
  return sign+n.toFixed(n<10?2:n<100?1:0).replace('.',',');
 }
-let selectedDay=null,calendarInterval=60,calendarDate=null;
+let selectedDay=null,calendarInterval=0,calendarDate=null;
 function calendar(a,daily,until,history=[]){
  const today=dayKey(mskWall(now()));
- if(calendarDate!==today){calendarDate=today;calendarInterval=60}
+ if(calendarDate!==today){calendarDate=today;calendarInterval=0}
  const currentMonth=dayKey(mskWall(until)).slice(0,7);
  const months=[...new Set(Object.keys(daily).map(date=>date.slice(0,7)))].sort();
  const shown=months.includes(month)?month:months.at(-1)||currentMonth,index=months.indexOf(shown);
@@ -256,7 +256,7 @@ function calendar(a,daily,until,history=[]){
   info.push('PnL с учётом открытых позиций '+usd(pnl,true));
   const title=info.join(' · ');
   const id=a.id+'/'+key;
-  const preview=key===today&&data?balanceWindow(data,calendarInterval,until):data;
+  const preview=key===today&&data&&calendarInterval?balanceWindow(data,calendarInterval,until):data;
   const chart=preview?daySpark(preview,key):'н/д';
   const amount=data?.change==null?h('b',{class:interval?'fragment':''},interval||'—'):
    h('b',{},h('span',{class:'fullPnl'},balanceAmount(v)),h('span',{class:'shortPnl'},compactPnl(v)));
@@ -270,9 +270,9 @@ function calendar(a,daily,until,history=[]){
   if(id===selectedDay){active=cell;cell.setAttribute('aria-pressed','true');detail.textContent=title}
   if(key===today){
    const ranges=h('div',{class:'dayRanges',role:'group','aria-label':'Интервал графика за сегодня'},
-    ...[[15,'15м'],[60,'1ч'],[240,'4ч']].map(([minutes,label])=>h('button',{
+    ...[[15,'15м'],[60,'1ч'],[240,'4ч'],[0,'День']].map(([minutes,label])=>h('button',{
      class:calendarInterval===minutes?'on':'','aria-pressed':String(calendarInterval===minutes),
-     'aria-label':'Последние '+minutes+' минут',title:'Последние '+minutes+' минут в пределах дня',
+     'aria-label':minutes?'Последние '+minutes+' минут':'Весь день',title:minutes?'Последние '+minutes+' минут в пределах дня':'Весь день по МСК',
      on:()=>{calendarInterval=minutes;render()}
     },label)));
    cells.push(h('div',{class:'dayToday'},cell,ranges));
