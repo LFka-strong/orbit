@@ -902,14 +902,39 @@ function note(text,kind='info'){S.notes.unshift({t:tm(),text,kind,read:false});S
 const label=a=>(a.demo?'Демо':plan(a).name)+' · $'+(a.size/1000)+'K';
 function curve(a){
  const e=equity(a);if(e==null)return;
- const point=[Math.round(tm()),+(a.banked+e-a.size).toFixed(2)];
- if(replayT)point.push('replay'); // цена внутри пропущенной свечи восстановлена
- a.curve.push(point);
- if(a.curve.length>1500)a.curve=a.curve.filter((_,i)=>i%2===0||i>1000);
+ const t=Math.round(tm()),value=+(a.banked+e-a.size).toFixed(8);
+ if(!replayT&&(!leader||!online||catching||a.positions.some(p=>!fresh(p.sym))))return;
+ const points=a.curve??=[],prev=points.at(-1);
+ // Восстановленные свечи не являются наблюдениями внутрисделочного PnL.
+ if(replayT){if(prev?.[2]==='replay')points[points.length-1]=[t,value,'replay'];else points.push([t,value,'replay']);return}
+ a.equitySince??=t;
+ const gap=prev&&(prev[2]==='replay'||t-prev[0]>5000)&&a.positions.length>0;
+ const point=[Math.max(t,prev?.[0]??t),value,...(gap?['gap']:[])];
+ // На спокойном участке достаточно начала и конца горизонтальной линии.
+ // Обновление последней точки не удаляет поворотные точки движения.
+ if(!gap&&prev?.[1]===value&&points.length>1&&points.at(-2)[1]===value&&!prev[2])points[points.length-1]=point;
+ else points.push(point);
+ // Ограничиваем localStorage: старую половину прореживаем по экстремумам,
+ // недавние тики сохраняем полностью. Разрывы остаются границами сегментов.
+ if(points.length>16000){
+  const old=points.splice(0,8000).filter(p=>p[2]!=='replay'),kept=[];
+  for(let i=0;i<old.length;i+=8){
+   const group=old.slice(i,i+8),indices=new Set([0,group.length-1]);
+   let min=0,max=0;
+   group.forEach((p,j)=>{if(p[1]<group[min][1])min=j;if(p[1]>group[max][1])max=j});
+   indices.add(min);indices.add(max);
+   let previous=-1;
+   for(const j of [...indices].sort((a,b)=>a-b)){
+    const p=[...group[j]];
+    if(group.slice(previous+1,j+1).some(q=>q[2]==='gap'))p[2]='gap';
+    kept.push(p);previous=j;
+   }
+  }
+  points.unshift(...kept);
+ }
 }
 
-// Баланс меняется только при расчётах. Не берём для календаря точки equity:
-// в них есть плавающий PnL и прибыль прошлых этапов.
+// Отдельный журнал расчётов баланса; графики статистики используют капитал.
 function recordBalance(a,t=tm()){
  const log=a.balanceLog??=[],prev=log.at(-1);
  if(prev?.[1]===a.bal)return;
@@ -951,7 +976,7 @@ function recordMskOpen(t){
 }
 
 function createAccount(planId,size,opt={}){
- const t=now(),a={id:'A'+S.seq++,plan:planId,size,stage:0,status:'active',bal:size,dayStart:size,hwm:size,days:0,banked:0,paused:false,warned:'',shield:!!opt.shield,shieldUsed:false,boost:!!opt.boost,demo:!!opt.demo,tour:opt.tour||null,ends:opt.ends||0,positions:[],orders:[],hist:[],curve:[[Math.round(t),0]],daily:{},period:{},created:t};
+ const t=now(),a={id:'A'+S.seq++,plan:planId,size,stage:0,status:'active',bal:size,dayStart:size,hwm:size,days:0,banked:0,paused:false,warned:'',shield:!!opt.shield,shieldUsed:false,boost:!!opt.boost,demo:!!opt.demo,tour:opt.tour||null,ends:opt.ends||0,positions:[],orders:[],hist:[],curve:[[Math.round(t),0]],equitySince:t,daily:{},period:{},created:t};
  recordBalance(a,t);
  S.accounts.push(a);S.active=a.id;if(!S.clock)S.clock=t;changed();return a;
 }
@@ -1011,17 +1036,18 @@ function openPos(a,o,price,trigger=PX[o.sym]?.last){
   const bad=checkLevels(o.side,price,tp,sl,liq,'цены исполнения');if(bad)return bad;
  }
  if(p?.sl&&!sl&&o.side*(p.sl-liq)<=0)return 'После добора стоп-лосс окажется за ценой ликвидации';
- recordMskOpen(tm());
+ recordMskOpen(tm());curve(a);
  a.bal-=charge;recordBalance(a);
  if(p){                                            // добор: объём складывается, цена входа усредняется
   p.entry=entry;p.qty=size;p.margin+=margin;p.fee+=charge;p.liq=liq;p.tick=meta.tick;p.dec=meta.dec;
   if(tp)p.tp=tp;if(sl)p.sl=sl;
  }else a.positions.push({id:S.seq++,sym:o.sym,side:o.side,qty,entry,margin,fee:charge,fund:0,tp,sl,dec:meta.dec,tick:meta.tick,step:o.step,min:o.min,liq,opened:tm()});
+ curve(a);
  return null;
 }
 function closePos(a,p,price,reason,qty=p.qty){
  if(!(price>0))throw Error('Нет цены для закрытия '+p.sym);   // без настоящей цены сделка не исполняется
- recordMskOpen(tm());
+ recordMskOpen(tm());curve(a);
  const part=qty/p.qty,pnl=p.side*qty*(price-p.entry),charge=qty*price*plan(a).fee,openFee=p.fee*part,fund=p.fund*part;
  a.bal+=pnl-charge;
  a.hist.unshift({sym:p.sym,side:p.side,qty,entry:p.entry,exit:price,dec:p.dec,step:p.step,pnl,fee:openFee+charge,fund,net:pnl-openFee-charge-fund,opened:p.opened,closed:tm(),reason});
@@ -1205,7 +1231,7 @@ function readTicker(sym,t,ts){
  recordMskOpen(now());
  const old=PX[sym],trade=sym===pair.value&&old?.tradeAt&&ts-old.tradeAt<1000;   // лента точнее тикера, пока она идёт
  PX[sym]={last:trade?old.last:last,mark:+t.markPrice||last,bid:+t.bid1Price||last,ask:+t.ask1Price||last,rate:+t.fundingRate||0,chg:+t.price24hPcnt||0,at:performance.now(),tradeAt:old?.tradeAt||0};
- if(online&&!catching&&leader)onPrice(sym,PX[sym].last);
+ if(online&&!catching&&leader){onPrice(sym,PX[sym].last);for(const a of live())if(a.positions.some(p=>p.sym===sym))curve(a)}
 }
 function readTrade(sym,price,T){
  const q=PX[sym];if(!q||now()-T>3000)return;        // давняя сделка из снимка не должна исполнять уровни
@@ -1245,11 +1271,10 @@ async function catchUp(){
 function onReady(){
  if(S.clock>now()+60000)S.clock=now();               // время счёта ушло вперёд биржи: иначе пропуски никогда бы не досчитались
  catchUp().then(()=>{if(online&&!catching&&leader)clock(now());uiDirty=true})}
-let lastCurve=0;
 setInterval(()=>{
  if(!online||catching||!leader||!fresh())return;   // на устаревших данных время счёта стоит, пропуск досчитает catchUp
  clock(now());
- if(performance.now()-lastCurve>300000){lastCurve=performance.now();for(const a of live())if(a.positions.length)curve(a)}
+ for(const a of live())curve(a);
  save();
 },1000);
 addEventListener('pagehide',save);
@@ -1270,6 +1295,53 @@ function statsWhen(t){
 // Вычитаем до округления, чтобы на графике оставались комиссии меньше цента.
 const balanceChange=(value,base)=>+(value-base).toFixed(8);
 
+// Одна наблюдаемая история капитала для основной кривой и календаря.
+// Старые редкие точки сохраняем; внутрисделочную историю не выдумываем.
+function equitySeries(a,until){
+ const end=Math.min(until,a.closed??until);
+ const points=(a.curve||[]).filter(p=>p[0]<=end&&p[2]!=='replay').map(([t,v,source])=>[t,a.size+v,...(source==='gap'?['gap']:[])]);
+ if(!catching&&until>=Math.min(now(),a.closed??now())&&!a.positions.some(p=>!fresh(p.sym))){
+  const e=equity(a),prev=points.at(-1);
+  if(e!=null&&end>=(prev?.[0]??a.created))points.push([end,a.banked+e,...(prev&&end-prev[0]>5000&&a.positions.length?['gap']:[])]);
+ }
+ return points;
+}
+function equityDays(a,month,until,observed=until){
+ const days=balanceDays({...a,balanceLog:equitySeries(a,Math.min(until,observed))},month,until,observed);
+ for(const d of Object.values(days)){
+  d.linear=true;
+  d.gaps=d.points.some(p=>p[2]==='gap');
+  if(a.mskOpen?.[d.start]!=null){
+   d.base=a.mskOpen[d.start];d.points[0]=[d.start,d.base];
+   d.plotChange=balanceChange(d.points.at(-1)[1],d.base);
+   d.change=d.pending?null:d.plotChange;
+  }else if(d.points[1]?.[2]==='gap'&&d.points[0][0]===d.start){
+   // Первая котировка после разрыва не подтверждает капитал в полночь.
+   d.points.shift();d.base=null;d.opened=false;
+   d.plotChange=balanceChange(d.points.at(-1)[1],d.points[0][1]);d.change=null;
+  }
+ }
+ return days;
+}
+
+// Для отрисовки сохраняем первый/последний отсчёт и экстремумы в каждом
+// пикселе по времени. Историю не меняем; разрывы никогда не склеиваем.
+function chartSamples(points,width,start,stop){
+ const out=[];let group=[],column=null;
+ function flush(){
+  if(!group.length)return;
+  let min=0,max=0;const indices=new Set([0,group.length-1]);
+  group.forEach((p,i)=>{if(p[1]<group[min][1])min=i;if(p[1]>group[max][1])max=i;if(p[2]==='gap'){indices.add(i);if(i)indices.add(i-1)}});
+  indices.add(min);indices.add(max);
+  for(const i of [...indices].sort((a,b)=>a-b))out.push(group[i]);
+ }
+ for(const p of points){
+  const x=Math.floor(width*(p[0]-start)/Math.max(1,stop-start));
+  if(x!==column){flush();group=[];column=x}group.push(p);
+ }
+ flush();return out;
+}
+
 // Один проход по журналу для видимого месяца. На границе суток переносим
 // последний известный баланс, а проводка ровно в 00:00 относится к новому дню.
 function balanceDays(a,month,until,observed=until){
@@ -1286,7 +1358,7 @@ function balanceDays(a,month,until,observed=until){
   let replay=false;
   while(i<log.length&&log[i][0]<stop&&log[i][0]<=to){
    const [time,balance,source]=log[i++];
-   points.push([time,balance]);
+   points.push([time,balance,...(source==='gap'?['gap']:[])]);
    if(source==='replay')replay=true;
   }
   if(points.length){
@@ -1312,11 +1384,15 @@ function balanceWindow(day,minutes,until){
  if(stop<=start||day.points.at(-1)[0]<start)return null;
  const points=day.points.filter(p=>p[0]>=start&&p[0]<=stop).map(p=>[...p]);
  const previous=day.points.filter(p=>p[0]<start).at(-1);
- if(previous)points.unshift([start,previous[1]]);
+ if(previous&&!(day.linear&&points[0]?.[2]==='gap')){
+  const next=points[0];
+  const value=day.linear&&next&&next[0]>start?previous[1]+(next[1]-previous[1])*(start-previous[0])/(next[0]-previous[0]):previous[1];
+  points.unshift([start,value]);
+ }
  return points.length?{...day,base:day.base??day.points[0][1],start,stop,points}:null;
 }
 // Между проводками баланс постоянен. Заливка затухает к дневной базе.
-function balanceSpark({start,stop,points},base){
+function balanceSpark({start,stop,points,linear=false},base){
  // Для неполного дня нулём служит первая точка доступного интервала.
  if(base===null)base=points[0][1];
  const values=points.map(p=>base==null?p[1]:balanceChange(p[1],base));
@@ -1327,6 +1403,19 @@ function balanceSpark({start,stop,points},base){
  let x=X(points[0][0]),y=Y(values[0]),path='M'+x+' '+y,fill='';
  for(let i=1;i<points.length;i++){
   const next=X(points[i][0]),level=Y(values[i]);
+  if(linear){
+   if(points[i][2]==='gap'){path+='M'+next+' '+level}
+   else{
+    const add=(a,b,c,d)=>{
+     const below=(b+d)/2>zero,k=below?-1:1;
+     fill+='<path d="M'+a+' '+b*k+'L'+c+' '+d*k+'V'+zero*k+'H'+a+'Z"'+(below?' transform="scale(1 -1)"':'')+'/>';
+    };
+    if((y-zero)*(level-zero)<0){const cross=x+(next-x)*(zero-y)/(level-y);add(x,y,cross,zero);add(cross,zero,next,level)}
+    else add(x,y,next,level);
+    path+='L'+next+' '+level;
+   }
+   x=next;y=level;continue;
+  }
   if(next>x){
    const depth=zero==null?14:zero-y;
    if(depth)fill+='<rect x="'+x+'" y="'+(depth<0?-y:y)+'" width="'+(next-x)+'" height="'+Math.abs(depth)+'"'+
@@ -1347,9 +1436,10 @@ function accountStats(a,range,t){
  const result={start,until,history,daily,points,warnings,capital:null,change:null,best:null};
  if(end<from){warnings.push('Счёт закрыт до начала периода.');return result}
  if(from>start)warnings.push('Счёт открыт '+statsWhen(from)+'. История начинается с этого момента.');
+ if(a.equitySince==null||from<a.equitySince)warnings.push('Старая история содержит редкие замеры капитала. Не записанные движения внутри сделок восстановить нельзя.');
 
  // Кривая хранит изменение с открытия счёта, включая прошлые этапы и выплаты.
- const samples=a.curve.filter(([at,,source])=>at>=from&&at<=end&&source!=='replay').map(([at,v])=>[at,a.size+v]);
+ const samples=equitySeries(a,end).filter(([at])=>at>=from&&at<=end);
  const measured=new Map(samples);
  const e=a.positions.some(p=>!fresh(p.sym))?null:equity(a),last=e==null?null:a.banked+e;
  result.capital=last;
@@ -1488,7 +1578,7 @@ function render(){
 }
 setInterval(()=>{
  if(pressing||$('dialog').open)return;
- if(uiDirty||S.view==='accounts'||S.view==='tours'||S.view==='stats'&&pageSig!==Math.floor(now()/60000))render();
+ if(uiDirty||S.view==='accounts'||S.view==='tours'||S.view==='stats'&&pageSig!==Math.floor(now()/1000))render();
 },1000);
 
 // ───────── счета ─────────
@@ -1539,7 +1629,7 @@ function pageStats(){
  const t=now();
  // Таймер экрана может опередить ближайший тик счёта на границе суток.
  if(t>=nextMskDay)recordMskOpen(t);
- pageSig=Math.floor(t/60000);
+ pageSig=Math.floor(t/1000);
  const all=S.accounts,a=all.find(x=>x.id===statAcc)||current()||all[all.length-1];
  if(!a)return [h('h1',{},'Статистика'),empty('Считать пока нечего','Откройте счёт и закройте первую сделку.',h('button',{class:'main',on:()=>go('new')},'＋ Новый челлендж'))];
  const stats=accountStats(a,statRange,t),{history:H,daily,best}=stats;
@@ -1564,13 +1654,18 @@ function gauge(a,b,la,lb,mid,sub){
  g.append(h('div',{class:'mid'},h('b',{},mid),h('small',{},sub)));
  return h('div',{class:'inner'},g,h('div',{class:'legend'},h('span',{class:'ok'},la+' '+a),h('span',{class:'bad'},lb+' '+b)));
 }
-function curveCard({start,until,points,capital,change}){
+function curveCard({start,until,points:history,capital,change}){
+ const points=chartSamples(history,640,start,until);
  const W=640,H=190,ys=points.map(p=>p[1]),lo=ys.length?Math.min(...ys):0,hi=ys.length?Math.max(...ys):0,pad=(hi-lo)*.1||1;
  const X=t=>((t-start)/Math.max(1,until-start)*W).toFixed(1),Y=y=>(H-(y-lo+pad)/(hi-lo+2*pad)*H).toFixed(1);
  const col=change==null?'#76ccff':change>=0?'#3dd9aa':'#ff7189';
- const line=points.map(([t,y],i)=>(i?'L':'M')+X(t)+' '+Y(y)).join('');
+ const line=points.map(([t,y,source],i)=>(i&&source!=='gap'?'L':'M')+X(t)+' '+Y(y)).join('');
  const first=points[0],last=points.at(-1);
- const path=first?'<path d="'+line+'V'+H+'H'+X(first[0])+'Z" fill="'+col+'22"/><path d="'+line+'" fill="none" stroke="'+col+'" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="'+X(last[0])+'" cy="'+Y(last[1])+'" r="3" fill="'+col+'"/>':'';
+ const segments=[];for(const p of points){if(!segments.length||p[2]==='gap')segments.push([]);segments.at(-1).push(p)}
+ const fill=segments.map(s=>'<path d="'+s.map(([t,y],i)=>(i?'L':'M')+X(t)+' '+Y(y)).join('')+'V'+H+'H'+X(s[0][0])+'Z" fill="url(#equityCurveFade)"/>').join('');
+ const path=first?'<defs><linearGradient id="equityCurveFade" x1="0" x2="0" y1="0" y2="1"><stop stop-color="'+col+'" stop-opacity=".35"/><stop offset="1" stop-color="'+col+'" stop-opacity="0"/></linearGradient></defs>'+fill+
+  '<line x1="0" x2="'+W+'" y1="'+Y(first[1])+'" y2="'+Y(first[1])+'" stroke="#849ab6" stroke-dasharray="4 3"/>'+
+  '<path d="'+line+'" fill="none" stroke="'+col+'" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="'+X(last[0])+'" cy="'+Y(last[1])+'" r="3" fill="'+col+'"/>':'';
  const g=svg(W,H,path,'curve');
  g.firstChild.setAttribute('preserveAspectRatio','none');
  if(first)g.title=statsWhen(first[0])+' · '+usd(first[1])+' → '+statsWhen(last[0])+' · '+usd(last[1]);
@@ -1580,7 +1675,7 @@ function curveCard({start,until,points,capital,change}){
   first&&h('div',{class:'legend dim'},h('span',{},'Мин. '+usd(lo)),h('span',{},'Макс. '+usd(hi))));
 }
 function daySpark(day,key){
- const {path,fill,zero,x,y}=balanceSpark(day,day.base),id='fade-'+key;
+ const {path,fill,zero,x,y}=balanceSpark({...day,points:chartSamples(day.points,160,day.start,day.stop)},day.base),id='fade-'+key;
  // В момент открытия и сразу после синхронизации линия может быть короче пикселя.
  const dot=day.points.at(-1)[0]-day.points[0][0]<(day.stop-day.start)/48?
   '<circle cx="'+x+'" cy="'+y+'" r="2" fill="currentColor" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>':'';
@@ -1613,8 +1708,8 @@ function calendar(a,daily,until,history=[]){
  const move=d=>{month=months[index+d]===currentMonth?null:months[index+d];render()};
  // Пока пропущенные исполнения не обработаны, баланс известен лишь до остановки часов счёта.
  const pending=(a.positions.length||a.orders.length)&&(catching||!leader||!fresh());
- const observed=pending?Math.min(until,Math.max(S.clock,a.balanceLog?.at(-1)?.[0]??0)):until;
- const days=balanceDays(a,shown,until,observed);
+ const observed=pending?Math.min(until,Math.max(S.clock,a.curve?.at(-1)?.[0]??0)):until;
+ const days=equityDays(a,shown,until,observed);
  const shownDays=Object.keys(daily).filter(k=>k.startsWith(shown)).map(k=>days[k]);
  const vals=shownDays.map(d=>d?.change??null);
  const total=vals.length&&!vals.includes(null)?+vals.reduce((s,v)=>s+v,0).toFixed(8):null;
@@ -1637,7 +1732,7 @@ function calendar(a,daily,until,history=[]){
   }
   const info=[date];
   let interval='';
-  if(!data)info.push('Нет внутридневной истории баланса');
+  if(!data)info.push('Нет внутридневной истории капитала');
   else{
    const first=data.points[0],last=data.points.at(-1);
    const from=time(first[0]),to=time(last[0]);
@@ -1649,12 +1744,13 @@ function calendar(a,daily,until,history=[]){
     interval||='до '+to.slice(0,5);
     info.push('Ожидается синхронизация');
    }
-   if(interval)info.push('Итог дня по балансу неизвестен');
+   if(interval)info.push('Итог дня по капиталу неизвестен');
    const digits=v&&Math.abs(v)<.01?8:2;
-   const label=interval?'Баланс за фрагмент':data.opened?'Баланс с открытия':'Баланс';
+   const label=interval?'Капитал за фрагмент':data.opened?'Капитал с открытия':'Капитал';
    info.push(label+' '+usd(first[1],false,digits)+' → '+usd(last[1],false,digits)+' ('+balanceAmount(v)+')');
    if(last[0]<data.stop)info.push('Данные до '+to+' МСК');
    if(data.replay)info.push('Есть расчёты по пропущенным свечам');
+   if(data.gaps)info.push('Есть разрывы наблюдений; движение внутри них неизвестно');
   }
   if(trades[key])info.push('Закрыто сделок за день — '+trades[key].count+', итог сделок '+balanceAmount(trades[key].net));
   info.push('PnL с учётом открытых позиций '+usd(pnl,true));
@@ -1684,13 +1780,13 @@ function calendar(a,daily,until,history=[]){
  }
  while(cells.length%7)cells.push(emptyCell());
  const name=new Date(mskMidnight(Date.UTC(y,m-1,1))).toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'Europe/Moscow'});
- return card(null,h('div',{class:'head'},h('div',{},h('span',{class:'dim'},'Изменение баланса по дням, МСК · выбрано дней '+vals.length),h('b',{class:'big '+tone(total)},balanceAmount(total))),
+ return card(null,h('div',{class:'head'},h('div',{},h('span',{class:'dim'},'Изменение капитала по дням, МСК · выбрано дней '+vals.length),h('b',{class:'big '+tone(total)},balanceAmount(total))),
   h('div',{class:'seg'},h('button',{'aria-label':'Прошлый месяц',disabled:index<=0,on:()=>move(-1)},'‹'),h('span',{},name.charAt(0).toLocaleUpperCase('ru-RU')+name.slice(1)),h('button',{'aria-label':'Следующий месяц',disabled:index>=months.length-1,on:()=>move(1)},'›'))),
   h('div',{class:'cal'},...['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>h('small',{class:'weekday'},d)),...cells),
-  detail,h('small',{class:'calNote'},'Пунктир — начальный баланс, обычно на 00:00 МСК. Цвет показывает изменение без плавающего PnL.'+
+  detail,h('small',{class:'calNote'},'Пунктир — начальный капитал, обычно на 00:00 МСК. График включает плавающий PnL всех позиций. Старые редкие точки не восстанавливают движение внутри сделки.'+
    (shownDays.some(d=>d&&d.base==null)?' «С» указывает на первую доступную точку. Она служит базой фрагмента.':'')+
    (shownDays.some(d=>d?.pending)?' «До» отмечает конец синхронизированной истории.':'')+
-   (shownDays.includes(undefined)?' н/д — нет истории баланса.':'')+
+   (shownDays.includes(undefined)?' н/д — нет истории капитала.':'')+
    (total==null&&vals.length?' Итог за выбранные дни неизвестен.':'')+
    (shownDays.some(d=>d?.replay)?' ≈ — есть расчёты по пропущенным свечам.':'')+' Выберите день, чтобы увидеть подробности.'));
 }

@@ -274,25 +274,25 @@ test('sub-cent moves and a return to the opening balance remain visible',()=>{
  assert.equal(d.change,0);assert.equal(balanceSpark(d,d.base).path,'M0 3H40V28H80V3H160');
 });
 
-test('calendar cell and total use the ledger even when equity moves in the opposite direction',()=>{
+test('calendar cell and total use equity instead of the balance ledger',()=>{
  const ui=fs.readFileSync('src/ui.js','utf8');
  const h=(tag,props,...kids)=>({tag,...props,kids,setAttribute(k,v){this[k]=v}});
  const ctx={pair:{options:[]},addEventListener(){},setInterval(){},localStorage:{getItem:()=>null},
   h,card:(title,...kids)=>kids,svg:(w,height,body)=>({...h('div'),firstChild:h('svg'),body}),month:null,now:()=>start+day};
  const calendar=vm.runInNewContext(source+ui.slice(ui.indexOf('const usd='),ui.indexOf('function h('))+
   ui.slice(ui.indexOf('function daySpark('),ui.indexOf('const histTable='))+'\ncalendar',ctx);
- const a={positions:[],orders:[],balanceLog:[[start-1,10000],[start+hour,9960]]};
+ const a={size:10000,banked:0,bal:10135,created:start-day,positions:[],orders:[],curve:[[start-1,0],[start+hour,135]],balanceLog:[[start-1,10000],[start+hour,9960]]};
  const render=()=>calendar(a,{'2024-01-01':135},start+12*hour);
  const [head,grid]=render(),cell=grid.kids.find(e=>e.tag==='button');
- assert.equal(head.kids[0].kids[1].kids[0],'−$40,00');
- assert.equal(cell.class,'day bad');
- assert.equal(cell.kids[1].kids[0].kids[0],'−$40,00');
+ assert.equal(head.kids[0].kids[1].kids[0],'+$135,00');
+ assert.equal(cell.class,'day ok');
+ assert.equal(cell.kids[1].kids[0].kids[0],'+$135,00');
  assert.match(cell.title,/PnL.*\+\$135,00/);
  const {body}=cell.kids[2];
- assert.match(body,/<line x1="0" x2="160" y1="3" y2="3"/);
+ assert.match(body,/<line x1="0" x2="160" y1="28" y2="28"/);
  assert.ok(body.indexOf('<line ')>body.indexOf('<path '));
  assert.match(body,/stop-opacity="0"/);
- a.balanceLog.shift();
+ a.curve.shift();
  const [incomplete,partial]=render();
  assert.equal(incomplete.kids[0].kids[1].kids[0],'—');
  assert.equal(partial.kids.find(e=>e.tag==='button').kids[2].class,'noBalance');
@@ -305,7 +305,7 @@ test('calendar separates a known trade from an incomplete balance and labels all
   h,card:(title,...kids)=>kids,svg:(w,height,body)=>({...h('div'),firstChild:h('svg'),body}),month:null,now:()=>start+day};
  const calendar=vm.runInNewContext(source+ui.slice(ui.indexOf('const usd='),ui.indexOf('function h('))+
   ui.slice(ui.indexOf('function daySpark('),ui.indexOf('const histTable='))+'\ncalendar',ctx);
- const a={positions:[],orders:[],created:start+6*hour,balanceLog:[]};
+ const a={size:10000,banked:0,bal:10205.83,positions:[],orders:[],created:start+6*hour,curve:[]};
  const trade={sym:'ZECUSDT',closed:start+7*hour,net:205.83};
  const render=until=>{
   const [head,grid,detail]=calendar(a,{'2024-01-01':null},until,[trade]);
@@ -317,19 +317,19 @@ test('calendar separates a known trade from an incomplete balance and labels all
   return {cell,total:head.kids[0].kids[1].kids[0],title:cell.title};
  };
  assert.match(render(trade.closed).title,/итог сделок \+\$205,83/);
- a.balanceLog.push([start+9*hour,10205.83]);
+ a.curve.push([start+9*hour,205.83]);
  const first=render(start+9*hour);
  assert.match(first.cell.kids[2].kids[0].body,/<circle cx="60" cy="18"/);
- a.balanceLog.push([start+12*hour,10195.83]);
+ a.curve.push([start+12*hour,195.83]);
  const part=render(start+15*hour);
  assert.equal(part.total,'—');
  assert.match(part.title,/первая доступная точка в 09:00:00 МСК/);
  assert.match(part.title,/фрагмент.*−\$10,00.*итог сделок \+\$205,83/);
  assert.equal(part.cell.kids[1].kids[0],'с 09:00');
  assert.equal(part.cell.class,'day bad');
- assert.match(part.cell.kids[2].kids[0].body,/M60 3H80V28H100/);
- a.balanceLog.unshift([a.created,10000]);
+ assert.match(part.cell.kids[2].kids[0].body,/M60 3L80 28L100 28/);
+ a.curve.unshift([a.created,0]);
  assert.match(render(start+15*hour).title,/при активации счёта в 06:00:00/);
- a.created=start-day;a.balanceLog[0][0]=a.created;
+ a.created=start-day;a.curve[0][0]=a.created;
  assert.match(render(start+15*hour).title,/База на 00:00 МСК/);
 });

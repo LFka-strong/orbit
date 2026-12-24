@@ -36,6 +36,7 @@ test('windows respect midnight, activation and the end of observed data',()=>{
 
 test('today alone has intervals; switching changes only its preview, not totals or other days',()=>{
  const ctx=setup(),a={id:'a',positions:[],orders:[],created:start-day,balanceLog:[[start-day,10000],[start-day+hour,10050],[start+hour,10020],[start+11.5*hour,10100],[start+11.9*hour,10080]]};
+ a.size=10000;a.banked=0;a.bal=10080;a.curve=a.balanceLog.map(([t,v])=>[t,v-10000]);
  const daily={'2023-12-31':50,'2024-01-01':30};ctx.month='2024-01';
  const render=()=>ctx.api.calendar(a,daily,ctx.t),before=render(),today=nodes(before).find(n=>n.class==='dayToday');
  assert.ok(today);const controls=nodes(today).filter(n=>n.tag==='button'&&n['aria-label']?.startsWith('Последние'));

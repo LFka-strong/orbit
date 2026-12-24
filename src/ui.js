@@ -84,7 +84,7 @@ function render(){
 }
 setInterval(()=>{
  if(pressing||$('dialog').open)return;
- if(uiDirty||S.view==='accounts'||S.view==='tours'||S.view==='stats'&&pageSig!==Math.floor(now()/60000))render();
+ if(uiDirty||S.view==='accounts'||S.view==='tours'||S.view==='stats'&&pageSig!==Math.floor(now()/1000))render();
 },1000);
 
 // ───────── счета ─────────
@@ -135,7 +135,7 @@ function pageStats(){
  const t=now();
  // Таймер экрана может опередить ближайший тик счёта на границе суток.
  if(t>=nextMskDay)recordMskOpen(t);
- pageSig=Math.floor(t/60000);
+ pageSig=Math.floor(t/1000);
  const all=S.accounts,a=all.find(x=>x.id===statAcc)||current()||all[all.length-1];
  if(!a)return [h('h1',{},'Статистика'),empty('Считать пока нечего','Откройте счёт и закройте первую сделку.',h('button',{class:'main',on:()=>go('new')},'＋ Новый челлендж'))];
  const stats=accountStats(a,statRange,t),{history:H,daily,best}=stats;
@@ -160,13 +160,18 @@ function gauge(a,b,la,lb,mid,sub){
  g.append(h('div',{class:'mid'},h('b',{},mid),h('small',{},sub)));
  return h('div',{class:'inner'},g,h('div',{class:'legend'},h('span',{class:'ok'},la+' '+a),h('span',{class:'bad'},lb+' '+b)));
 }
-function curveCard({start,until,points,capital,change}){
+function curveCard({start,until,points:history,capital,change}){
+ const points=chartSamples(history,640,start,until);
  const W=640,H=190,ys=points.map(p=>p[1]),lo=ys.length?Math.min(...ys):0,hi=ys.length?Math.max(...ys):0,pad=(hi-lo)*.1||1;
  const X=t=>((t-start)/Math.max(1,until-start)*W).toFixed(1),Y=y=>(H-(y-lo+pad)/(hi-lo+2*pad)*H).toFixed(1);
  const col=change==null?'#76ccff':change>=0?'#3dd9aa':'#ff7189';
- const line=points.map(([t,y],i)=>(i?'L':'M')+X(t)+' '+Y(y)).join('');
+ const line=points.map(([t,y,source],i)=>(i&&source!=='gap'?'L':'M')+X(t)+' '+Y(y)).join('');
  const first=points[0],last=points.at(-1);
- const path=first?'<path d="'+line+'V'+H+'H'+X(first[0])+'Z" fill="'+col+'22"/><path d="'+line+'" fill="none" stroke="'+col+'" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="'+X(last[0])+'" cy="'+Y(last[1])+'" r="3" fill="'+col+'"/>':'';
+ const segments=[];for(const p of points){if(!segments.length||p[2]==='gap')segments.push([]);segments.at(-1).push(p)}
+ const fill=segments.map(s=>'<path d="'+s.map(([t,y],i)=>(i?'L':'M')+X(t)+' '+Y(y)).join('')+'V'+H+'H'+X(s[0][0])+'Z" fill="url(#equityCurveFade)"/>').join('');
+ const path=first?'<defs><linearGradient id="equityCurveFade" x1="0" x2="0" y1="0" y2="1"><stop stop-color="'+col+'" stop-opacity=".35"/><stop offset="1" stop-color="'+col+'" stop-opacity="0"/></linearGradient></defs>'+fill+
+  '<line x1="0" x2="'+W+'" y1="'+Y(first[1])+'" y2="'+Y(first[1])+'" stroke="#849ab6" stroke-dasharray="4 3"/>'+
+  '<path d="'+line+'" fill="none" stroke="'+col+'" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="'+X(last[0])+'" cy="'+Y(last[1])+'" r="3" fill="'+col+'"/>':'';
  const g=svg(W,H,path,'curve');
  g.firstChild.setAttribute('preserveAspectRatio','none');
  if(first)g.title=statsWhen(first[0])+' · '+usd(first[1])+' → '+statsWhen(last[0])+' · '+usd(last[1]);
@@ -176,7 +181,7 @@ function curveCard({start,until,points,capital,change}){
   first&&h('div',{class:'legend dim'},h('span',{},'Мин. '+usd(lo)),h('span',{},'Макс. '+usd(hi))));
 }
 function daySpark(day,key){
- const {path,fill,zero,x,y}=balanceSpark(day,day.base),id='fade-'+key;
+ const {path,fill,zero,x,y}=balanceSpark({...day,points:chartSamples(day.points,160,day.start,day.stop)},day.base),id='fade-'+key;
  // В момент открытия и сразу после синхронизации линия может быть короче пикселя.
  const dot=day.points.at(-1)[0]-day.points[0][0]<(day.stop-day.start)/48?
   '<circle cx="'+x+'" cy="'+y+'" r="2" fill="currentColor" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>':'';
@@ -209,8 +214,8 @@ function calendar(a,daily,until,history=[]){
  const move=d=>{month=months[index+d]===currentMonth?null:months[index+d];render()};
  // Пока пропущенные исполнения не обработаны, баланс известен лишь до остановки часов счёта.
  const pending=(a.positions.length||a.orders.length)&&(catching||!leader||!fresh());
- const observed=pending?Math.min(until,Math.max(S.clock,a.balanceLog?.at(-1)?.[0]??0)):until;
- const days=balanceDays(a,shown,until,observed);
+ const observed=pending?Math.min(until,Math.max(S.clock,a.curve?.at(-1)?.[0]??0)):until;
+ const days=equityDays(a,shown,until,observed);
  const shownDays=Object.keys(daily).filter(k=>k.startsWith(shown)).map(k=>days[k]);
  const vals=shownDays.map(d=>d?.change??null);
  const total=vals.length&&!vals.includes(null)?+vals.reduce((s,v)=>s+v,0).toFixed(8):null;
@@ -233,7 +238,7 @@ function calendar(a,daily,until,history=[]){
   }
   const info=[date];
   let interval='';
-  if(!data)info.push('Нет внутридневной истории баланса');
+  if(!data)info.push('Нет внутридневной истории капитала');
   else{
    const first=data.points[0],last=data.points.at(-1);
    const from=time(first[0]),to=time(last[0]);
@@ -245,12 +250,13 @@ function calendar(a,daily,until,history=[]){
     interval||='до '+to.slice(0,5);
     info.push('Ожидается синхронизация');
    }
-   if(interval)info.push('Итог дня по балансу неизвестен');
+   if(interval)info.push('Итог дня по капиталу неизвестен');
    const digits=v&&Math.abs(v)<.01?8:2;
-   const label=interval?'Баланс за фрагмент':data.opened?'Баланс с открытия':'Баланс';
+   const label=interval?'Капитал за фрагмент':data.opened?'Капитал с открытия':'Капитал';
    info.push(label+' '+usd(first[1],false,digits)+' → '+usd(last[1],false,digits)+' ('+balanceAmount(v)+')');
    if(last[0]<data.stop)info.push('Данные до '+to+' МСК');
    if(data.replay)info.push('Есть расчёты по пропущенным свечам');
+   if(data.gaps)info.push('Есть разрывы наблюдений; движение внутри них неизвестно');
   }
   if(trades[key])info.push('Закрыто сделок за день — '+trades[key].count+', итог сделок '+balanceAmount(trades[key].net));
   info.push('PnL с учётом открытых позиций '+usd(pnl,true));
@@ -280,13 +286,13 @@ function calendar(a,daily,until,history=[]){
  }
  while(cells.length%7)cells.push(emptyCell());
  const name=new Date(mskMidnight(Date.UTC(y,m-1,1))).toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'Europe/Moscow'});
- return card(null,h('div',{class:'head'},h('div',{},h('span',{class:'dim'},'Изменение баланса по дням, МСК · выбрано дней '+vals.length),h('b',{class:'big '+tone(total)},balanceAmount(total))),
+ return card(null,h('div',{class:'head'},h('div',{},h('span',{class:'dim'},'Изменение капитала по дням, МСК · выбрано дней '+vals.length),h('b',{class:'big '+tone(total)},balanceAmount(total))),
   h('div',{class:'seg'},h('button',{'aria-label':'Прошлый месяц',disabled:index<=0,on:()=>move(-1)},'‹'),h('span',{},name.charAt(0).toLocaleUpperCase('ru-RU')+name.slice(1)),h('button',{'aria-label':'Следующий месяц',disabled:index>=months.length-1,on:()=>move(1)},'›'))),
   h('div',{class:'cal'},...['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>h('small',{class:'weekday'},d)),...cells),
-  detail,h('small',{class:'calNote'},'Пунктир — начальный баланс, обычно на 00:00 МСК. Цвет показывает изменение без плавающего PnL.'+
+  detail,h('small',{class:'calNote'},'Пунктир — начальный капитал, обычно на 00:00 МСК. График включает плавающий PnL всех позиций. Старые редкие точки не восстанавливают движение внутри сделки.'+
    (shownDays.some(d=>d&&d.base==null)?' «С» указывает на первую доступную точку. Она служит базой фрагмента.':'')+
    (shownDays.some(d=>d?.pending)?' «До» отмечает конец синхронизированной истории.':'')+
-   (shownDays.includes(undefined)?' н/д — нет истории баланса.':'')+
+   (shownDays.includes(undefined)?' н/д — нет истории капитала.':'')+
    (total==null&&vals.length?' Итог за выбранные дни неизвестен.':'')+
    (shownDays.some(d=>d?.replay)?' ≈ — есть расчёты по пропущенным свечам.':'')+' Выберите день, чтобы увидеть подробности.'));
 }
