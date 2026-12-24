@@ -24,6 +24,7 @@ button:disabled,select:disabled{opacity:.5;cursor:default}
 button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--a);outline-offset:1px}
 .main{background:var(--a);border-color:var(--a);color:#04121d;font-weight:650}.main:hover{border-color:#fff}
 .main.sell{background:var(--r);border-color:var(--r)}
+#submit.buy{background:var(--g);border-color:var(--g);color:#04150f}
 .danger{color:var(--r);border-color:#5b2a38}.wide{width:100%;padding:12px}
 .link{background:none;border:0;padding:2px 0;text-decoration:underline;text-decoration-color:#3b5573;text-underline-offset:3px}
 .ghost{background:none;border-color:transparent;font-size:20px;line-height:1;padding:4px 10px;color:var(--dim)}
@@ -1878,7 +1879,7 @@ function renderTrade(){
  const max=a?plan(a).lev:5;form.lev=Math.min(form.lev,max);$('lever').max=max;setSlider($('lever'),form.lev);$('lev').textContent=form.lev+'×';$('levMax').textContent='Макс. '+max+'×';
  for(const b of $('types').children)b.classList.toggle('on',b.dataset.type===form.type);$('priceRow').hidden=form.type==='market';
  $('long').classList.toggle('on',form.side>0);$('short').classList.toggle('on',form.side<0);
- const s=$('submit');s.className='main wide '+(form.side>0?'':'sell');s.textContent=a?(form.type==='market'?'Открыть ':'Поставить ')+(form.side>0?'лонг':'шорт'):'Открыть счёт';
+ const s=$('submit');s.className='main wide'+(a?(form.side>0?' buy':' sell'):'');s.textContent=a?(form.type==='market'?'Открыть ':'Поставить ')+(form.side>0?'лонг':'шорт'):'Открыть счёт';
  for(const b of $('tabs').querySelectorAll('[data-tab]')){b.classList.toggle('on',b.dataset.tab===tab)}
  setText($('nPos'),a?.positions.length?String(a.positions.length):'');setText($('nOrd'),a?.orders.length?String(a.orders.length):'');
  rows(a);calculate();Chart.redraw();
