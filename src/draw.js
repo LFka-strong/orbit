@@ -21,7 +21,7 @@ function toLogical(t){const n=bars.length,d=span();if(!n)return 0;const i=Math.m
 function toTime(l){const n=bars.length,i=Math.min(n-1,Math.max(0,Math.floor(l)));return bars[i].t+(l-i)*span()}
 const xOf=t=>view.x0+toLogical(t)*view.dx,yOf=p=>candles.priceToCoordinate(p)??NaN;
 const grid=p=>levelPrice(p,meta);
-const pointAt=q=>({t:toTime(Math.round((q.x-view.x0)/view.dx)),p:grid(candles.coordinateToPrice(q.y))});
+const pointAt=q=>({t:toTime(ts.coordinateToLogical(q.x)),p:grid(candles.coordinateToPrice(q.y))});
 const near=(q,[a,b,c,d])=>{const L=(c-a)**2+(d-b)**2,k=L?Math.min(1,Math.max(0,((q.x-a)*(c-a)+(q.y-b)*(d-b))/L)):0;return Math.hypot(q.x-a-k*(c-a),q.y-b-k*(d-b))};
 const inside=(q,[x,y,w,hh],pad=0)=>q.x>=Math.min(x,x+w)-pad&&q.x<=Math.max(x,x+w)+pad&&q.y>=Math.min(y,y+hh)-pad&&q.y<=Math.max(y,y+hh)+pad;
 
@@ -68,7 +68,10 @@ function paintShape(g,d,on){
   (d.text||'').split('\n').forEach((t,i)=>g.fillText(t,a.x+6,a.y+fs+3+i*(fs+4)));if(on){g.lineWidth=1;g.strokeStyle='#3b5573';g.strokeRect(...o.area)}
  }else for(const l of o.lines)seg(g,l);
  if(d.type==='h'){g.fillStyle=d.color;g.fillText(d.p[0].p.toFixed(meta.dec),6,a.y-5)}
- if(d.type==='v'){g.fillStyle=d.color;g.fillText(stampOf(d.p[0].t),a.x+5,view.h-8)}
+ if(d.type==='v'&&a.x>=0&&a.x<=view.w){
+  const text=stampOf(d.p[0].t),w=g.measureText(text).width;
+  g.fillStyle=d.color;g.fillText(text,a.x+5+w<=view.w?a.x+5:Math.max(0,a.x-w-5),view.h-8);
+ }
  if(on)for(const [x,y] of o.handles){g.beginPath();g.arc(x,y,5,0,7);g.fillStyle='#0a0f17';g.fill();g.strokeStyle='#edf4ff';g.lineWidth=2;g.stroke()}
  g.restore();
 }

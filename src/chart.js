@@ -15,20 +15,38 @@ function saveCH(){if(!leader)return;try{localStorage.setItem(CHART_KEY,JSON.stri
 if(FRAMES.some(f=>f[0]===CH.frame))frame=CH.frame;
 
 const MONTHS=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
-const stampOf=t=>{const s=new Date(t).toISOString(),day=s.slice(8,10)+'.'+s.slice(5,7)+'.'+s.slice(2,4);return frame==='D'||frame==='W'?day:day+' '+s.slice(11,16)};
+const stampOf=t=>{const s=new Date(t).toISOString();return s.slice(8,10)+'.'+s.slice(5,7)+'.'+s.slice(2,4)+' '+s.slice(11,16)};
 const chart=LC.createChart(box,{
  autoSize:true,
  layout:{background:{type:'solid',color:'transparent'},textColor:'#849ab6',fontSize:11,fontFamily:'ui-monospace,Consolas,monospace',attributionLogo:false,panes:{separatorColor:'#223044',separatorHoverColor:'#3b557366',enableResize:true}},
  grid:{vertLines:{color:'#121c2a'},horzLines:{color:'#182334'}},
  crosshair:{mode:0,vertLine:{color:'#5b7391',style:2,labelBackgroundColor:'#2c405b'},horzLine:{color:'#5b7391',style:2,labelBackgroundColor:'#2c405b'}},
  rightPriceScale:{borderColor:'#1a2331',scaleMargins:{top:.12,bottom:.2}},
- timeScale:{borderColor:'#1a2331',timeVisible:true,secondsVisible:false,minBarSpacing:.4,rightOffset:6,tickMarkFormatter:(t,k)=>{const s=new Date(t*1000).toISOString();return k===0?s.slice(0,4):k===1?MONTHS[+s.slice(5,7)-1]:k===2?s.slice(8,10)+'.'+s.slice(5,7):s.slice(11,16)}},
+ timeScale:{borderColor:'#1a2331',timeVisible:true,secondsVisible:false,minBarSpacing:.4,rightOffset:6,
+  allowShiftVisibleRangeOnWhitespaceReplacement:true,tickMarkMaxCharacterLength:5,
+  tickMarkFormatter:(t,k)=>{const s=new Date(t*1000).toISOString();return k===0?s.slice(0,4):k===1?MONTHS[+s.slice(5,7)-1]:k===2?s.slice(8,10)+'.'+s.slice(5,7):s.slice(11,16)}},
  localization:{locale:'ru-RU',timeFormatter:t=>stampOf(t*1000)},
  handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},   // палец вверх-вниз листает страницу
  handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}}
 });
 const ts=chart.timeScale(),scale=()=>chart.priceScale('right',0);
 const candles=chart.addSeries(LC.CandlestickSeries,{upColor:green,downColor:red,wickUpColor:green,wickDownColor:red,borderVisible:false,lastValueVisible:false,priceLineVisible:false},0);
+// Только метки времени (WhitespaceData). В bars и расчёты индикаторов они не попадают.
+const future=chart.addSeries(LC.LineSeries,{lineVisible:false,lastValueVisible:false,priceLineVisible:false,crosshairMarkerVisible:false},0);
+const FUTURE_PAD=16;
+let futureBase=null,futureSize=0,futureFrame=0;
+function extendTime(){
+ cancelAnimationFrame(futureFrame);
+ futureFrame=0;
+ if(!bars.length)return;
+ const n=bars.length,base=bars[n-1].t,right=ts.getVisibleLogicalRange()?.to??n;
+ const need=Math.ceil(right)-(n-1)+FUTURE_PAD;
+ if(base===futureBase&&need<=futureSize)return;
+ // Запас справа позволяет прокручивать шкалу без перестройки на каждом движении.
+ futureSize=Math.max(128,Math.ceil(need/128)*128);
+ futureBase=base;
+ future.setData(Array.from({length:futureSize},(_,i)=>({time:toTime(n+i)/1000})));
+}
 let settled=false;                               // первый масштаб уже применён библиотекой
 let nowLine=null,meta={dec:2,tick:.01},runs=[],fitted=false,fedLast=0,hoverT=null;
 let disp=null,goal=null,anim=0,moved=0,glided=0;
@@ -73,6 +91,7 @@ function sync(){
    else if(!anim){glided=moved;anim=requestAnimationFrame(glide)}
   }
  }
+ if(futureBase!==b.t)extendTime();
  const line={price:b.c,color:b.c>=b.o?green:red};
  if(!nowLine)nowLine=candles.createPriceLine({...line,lineWidth:1,lineStyle:1,axisLabelVisible:true,title:'',axisLabelTextColor:'#07111c'});
  else if(nowLine.options().price!==line.price||nowLine.options().color!==line.color)nowLine.applyOptions(line);
@@ -88,6 +107,7 @@ function glide(time){
 }
 function reset(){                                  // другой контракт или интервал: старые свечи с новыми не смешиваем
  cancelTradeDrag();
+ cancelAnimationFrame(futureFrame);futureFrame=futureSize=0;futureBase=null;future.setData([]);
  cancelAnimationFrame(anim);anim=0;disp=goal=null;fitted=false;fedLast=0;hoverT=null;
  if(nowLine){candles.removePriceLine(nowLine);nowLine=null}
  for(const r of runs){for(const s of r.series)s.setData([]);r.calc=null}
@@ -98,13 +118,18 @@ function stale(){
  if(bars.length&&!online)box.classList.add('stale');
  $('staleNote').textContent=bars.length?'Нет связи · данные на '+utc(staleAt||now())+' UTC':'Нет данных биржи';$('staleNote').hidden=false;redraw();
 }
-function fit(){const n=bars.length,k=box.clientWidth<700?60:140;scale().setAutoScale(true);ts.setVisibleLogicalRange({from:n-k,to:n+Math.round(k/20)});settled=false;requestAnimationFrame(()=>requestAnimationFrame(()=>settled=true))}
+function fit(){const n=bars.length,k=box.clientWidth<700?60:140;scale().setAutoScale(true);ts.setVisibleLogicalRange({from:n-k,to:n+Math.round(k/6)});settled=false;requestAnimationFrame(()=>requestAnimationFrame(()=>settled=true))}
 function needMore(){                               // подгрузка истории: у левого края или если VWAP не хватает начала периода
  const r=ts.getVisibleLogicalRange(),n=bars.length;if(!n||older.busy)return;
  const vwap=runs.some(x=>x.calc?.anchored&&x.calc.v[0][n-1]===undefined);
  if(r&&r.from<150||vwap)loadOlder();
 }
-ts.subscribeVisibleLogicalRangeChange(r=>{if(r&&bars.length&&ready){if(r.from<150)loadOlder();buttons()}});
+ts.subscribeVisibleLogicalRangeChange(r=>{
+ if(!r||!bars.length||!ready)return;
+ if(r.from<150)loadOlder();
+ if(!futureFrame&&r.to>bars.length-1+futureSize-FUTURE_PAD)futureFrame=requestAnimationFrame(extendTime);
+ buttons();
+});
 setInterval(()=>{if(ready&&visible()&&bars.length)needMore()},1500);   // повтор, если порция не пришла
 chart.subscribeCrosshairMove(p=>{hoverT=p.time?p.time*1000:null;legendValues()});
 
@@ -147,8 +172,10 @@ function legendBuild(){
 }
 function legendValues(){
  if(!$('bars'))return;
- const i=hoverT!=null?indexAt(hoverT):bars.length-1,b=bars[i],head=$('bars');
- const text=b?[coinOf(pair.value)+' · '+FRAMES.find(f=>f[0]===frame)[1],stampOf(b.t)+' UTC','O '+fmt(b.o),'H '+fmt(b.h),'L '+fmt(b.l),'C '+fmt(b.c),pct(b.c/b.o-1,true),'V '+(b.approx?'≈':'')+b.v.toFixed(decimals(qtyStep))]:[];
+ const ahead=hoverT!=null&&bars.length&&hoverT>last(bars).t;
+ const i=ahead?-1:hoverT!=null?indexAt(hoverT):bars.length-1,b=bars[i],head=$('bars');
+ const text=b||ahead?[coinOf(pair.value)+' · '+FRAMES.find(f=>f[0]===frame)[1],stampOf(ahead?hoverT:b.t)+' UTC']:[];
+ if(b)text.push('O '+fmt(b.o),'H '+fmt(b.h),'L '+fmt(b.l),'C '+fmt(b.c),pct(b.c/b.o-1,true),'V '+(b.approx?'≈':'')+b.v.toFixed(decimals(qtyStep)));
  const key=text.join('|');if(head.dataset.key!==key){head.dataset.key=key;head.replaceChildren(...text.map((t,k)=>h('span',{class:k===6?tone(b.c-b.o):k>1&&k<6?'num':''},t)))}
  let top=0;const tops=chart.panes().map(p=>{const t=top;top+=p.getHeight()+1;return t});
  for(const l of legends){
