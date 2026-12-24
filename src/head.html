@@ -115,7 +115,13 @@ aside.panel{grid-column:2;grid-row:1/3;border-left:1px solid var(--edge);backgro
 .stats,nav.fr{display:flex;align-items:center;flex-wrap:wrap}
 .stats{gap:10px 26px;padding:12px 18px}.stats small{display:block}
 #price{font-size:27px;line-height:1.15}.stale{opacity:.45}#pairBtn{display:flex;align-items:center;gap:9px;padding:6px 12px 6px 8px;margin-top:3px;text-align:left}#pairBtn b,#coins b{display:block;font-size:15px;line-height:1.2}#pairBtn small,#coins small{display:block;font-size:11px;line-height:1.2;margin:0}.coin{width:28px;height:28px;border-radius:50%;display:grid;place-content:center;color:#0a0f17;font-weight:800;font-size:14px;flex:none}#coins{width:290px}#coins button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;border:0;border-radius:9px;padding:8px 10px}#coins .right{margin-left:auto;text-align:right}#coins small.ok{color:var(--g)}#coins small.bad{color:var(--r)}
-#frames{gap:3px;padding:0 14px 6px}#frames button{background:none;border-color:transparent;padding:6px 10px;color:var(--dim)}#frames i{flex:1}#frames .on{background:#152030;color:var(--text)}
+.chartControls{display:flex;align-items:center;flex:none;padding-bottom:6px}
+#exchangeClock{flex:none;min-width:145px;border-left:1px solid var(--edge);text-align:center;line-height:1.25;white-space:nowrap}
+#exchangeTime{font:600 16px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.03em}
+#exchangeClock b{font-size:11px;color:var(--a)}#clockStatus{display:block;font-size:11px}
+#exchangeClock.waiting small{color:var(--warn)}
+#frames{flex:1;min-width:0;gap:3px;padding:0 14px}#frames button{background:none;border-color:transparent;padding:6px 8px;color:var(--dim)}#frames i{flex:1}#frames .on{background:#152030;color:var(--text)}
+#frames .zoom{display:flex;flex:none;gap:inherit}
 #frames button.wideBtn{border-color:#223044;color:var(--text)}
 #work{display:flex;min-width:0;border-top:1px solid var(--edge)}
 #tools{flex:none;width:40px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 0;border-right:1px solid var(--edge);overflow-y:auto;scrollbar-width:none;height:calc(max(440px,100dvh - 330px) + var(--osc,0px))}
@@ -166,6 +172,7 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
 @media(max-width:1250px){.metrics{grid-template-columns:1fr 1fr}.strip{flex-wrap:wrap;gap:14px 18px}.strip .who{flex:1 0 100%}.strip .cell:nth-child(2){border-left:0;padding-left:0}}
 @media(max-width:1000px){.dash{grid-template-columns:minmax(0,1fr)}.dashmain{padding:0}.accs{grid-row:1;border:0;padding:20px 0 16px}.planet{right:-18px;top:60px}.acclist{display:flex;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.acclist::-webkit-scrollbar{display:none}.acc{flex:0 0 220px}.addacc{flex:0 0 150px;white-space:normal}.six{grid-template-columns:repeat(3,minmax(0,1fr))}.split,.split.even{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:850px){
+ .chartControls{padding-bottom:4px}#exchangeClock{min-width:123px}#exchangeTime{font-size:15px}
  body{padding-bottom:calc(58px + var(--sb))}
  #top{padding:calc(8px + var(--st)) 12px 8px;gap:8px}#topnav{display:none}#brand{flex:1;font-size:15px}#newBtn{display:none}
  #botnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--edge);padding:6px 4px calc(6px + var(--sb));z-index:6}#botnav button{padding:9px 2px;font-size:11.5px}
@@ -197,7 +204,10 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
   <div><small>Капитал счёта</small><b id="eq">—</b></div>
   <div><small>Сегодня</small><b id="eqDay">—</b></div>
  </div>
- <nav id="frames" class="fr" aria-label="Интервал и масштаб"></nav>
+ <div class="chartControls">
+  <nav id="frames" class="fr" aria-label="Интервал и масштаб"></nav>
+  <div id="exchangeClock" class="waiting"><span role="timer" aria-label="Время биржи"><span id="exchangeTime">--:--:--</span> <b>UTC</b></span><small id="clockStatus" role="status">Синхронизация…</small></div>
+ </div>
  <div id="work"><div id="tools" role="toolbar" aria-label="Инструменты рисования" aria-orientation="vertical"></div>
   <div id="stage"><div id="chart" role="img" aria-label="Свечи Last Price и объёмы"></div><div id="legend"></div><div id="objbar" hidden></div><div id="staleNote">Загружаем свечи…</div><div id="loadNote" hidden>Загружаем историю…</div><button id="full2" aria-label="На весь экран" title="На весь экран">⛶</button><button id="toNow" hidden>К текущей цене →</button></div></div>
  <div id="info"></div>

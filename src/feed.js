@@ -11,7 +11,7 @@ for(const coin of 'BTC ETH SOL ZEC TRX XRP BNB DOGE ADA LINK'.split(' '))pair.ad
 const FRAMES=[['1','1м'],['3','3м'],['5','5м'],['15','15м'],['30','30м'],['60','1ч'],['120','2ч'],['240','4ч'],['D','1Д'],['W','1Н']];
 
 let frame='1',precision=2,qtyStep=0,minQty=0;
-let link=0,socket=null,aborter=null,retryTimer=0,loadTimer=0,attempt=0,online=false,connecting=false,subscribed=false,skew=0,hiddenAt=0,dataAt=0;
+let link=0,socket=null,aborter=null,retryTimer=0,loadTimer=0,attempt=0,online=false,connecting=false,subscribed=false,hiddenAt=0,dataAt=0;
 let chartGen=0,ready=false,chartAborter=null,chartTimer=0,chartTries=0,topics=[],queue=[],full=true;   // full: график нужно отдать целиком, а не только хвост
 const TK={};                                      // полные данные tickers по всем парам
 let bars=[],lastTrade=0,seen=new Set(),seenOld=new Set(),gapless=true,staleAt=0;
@@ -20,13 +20,77 @@ let built=new Map(),audit=newAudit(),older={busy:false,done:false,wait:0};   // 
 let queued=0,painted=0;                           // queued: показ уже назначен
 
 const span=()=>frame==='W'?604800000:frame==='D'?86400000:+frame*60000;
-const now=()=>Date.now()+skew;                    // время биржи: часы устройства могут врать
+const candleStart=t=>frame==='W'?weekStart(t):Math.floor(t/span())*span();
 const fmt=x=>Number(x).toFixed(precision),decimals=s=>(String(s).split('.')[1]||'').replace(/0+$/,'').length;
 const utc=(t,a=11,b=19)=>new Date(t).toISOString().slice(a,b);
 const ohlcv=b=>({t:b.t,o:b.o,h:b.h,l:b.l,c:b.c,v:b.v,approx:!!b.approx});
 const row=([t,o,h,l,c,v])=>({t:+t,o:+o,h:+h,l:+l,c:+c,v:+v});
 const same=(a,b)=>['o','h','l','c'].every(k=>a[k]===b[k])&&Math.abs(a.v-b.v)<=Math.max(1e-9,b.v*1e-9);
-const fresh=sym=>online&&Date.now()-(sym?PX[sym]?.at||0:dataAt)<STALE;
+const fresh=sym=>online&&performance.now()-(sym?PX[sym]?.at??-Infinity:dataAt)<STALE;
+
+// ───────── часы биржи ─────────
+// До первой синхронизации календарю счетов нужно локальное время. На графике его не показываем.
+const SYNC_INTERVAL=60000,SYNC_TIMEOUT=3000;
+const exchange={offset:null,until:0,request:null,retry:0,timer:0,next:0,waiting:false};
+const now=()=>exchange.offset==null?Date.now():Math.floor(exchange.offset+performance.now());
+let chartFreshUntil=0;
+function clockStatus(t){
+ if(!online)return 'Подключение…';
+ if(!ready||!bars.length)return 'Загрузка свечей';
+ if(!fresh()||!fresh(pair.value)||t>=chartFreshUntil)return 'Задержка данных';
+ const expected=candleStart(t);
+ if(last(bars).t<expected)return t-last(bars).t-span()>=3000?'Задержка свечей':'Ждём свечу';
+ return '';
+}
+function showClock(t=now()){
+ const synced=performance.now()<exchange.until;
+ const note=synced?clockStatus(t):exchange.request?'Синхронизация…':'Нет синхронизации';
+ const value=synced?utc(t):'--:--:--',digits=$('exchangeTime'),status=$('clockStatus');
+ exchange.next=t+1000-t%1000;
+ exchange.waiting=synced&&!!note;
+ if(digits.textContent!==value)digits.textContent=value;
+ if(status.textContent!==(note||'Время биржи')){
+  status.textContent=note||'Время биржи';
+  $('exchangeClock').classList.toggle('waiting',!!note);
+ }
+}
+function tickClock(){
+ clearTimeout(exchange.timer);
+ const t=now();showClock(t);
+ // Даже после паузы вкладки следующая перерисовка привязана к границе секунды.
+ if(performance.now()<exchange.until)exchange.timer=setTimeout(tickClock,Math.max(1,exchange.next-now()));
+}
+function stopSync(){
+ clearTimeout(exchange.retry);clearTimeout(exchange.timer);
+ exchange.request?.abort();exchange.request=null;exchange.until=0;
+}
+async function syncTime(reset=false){
+ if(reset)stopSync();
+ const ctl=exchange.request=new AbortController();
+ if(reset)showClock();
+ const timeout=setTimeout(()=>ctl.abort(),SYNC_TIMEOUT);
+ let best=null;
+ try{
+  // Первый запрос может включать установку соединения. При большой задержке
+  // повторяем замер и берём середину самого короткого запроса.
+  for(let i=0;i<2;i++){
+   const sent=performance.now(),j=await get('time',ctl,true),received=performance.now();
+   if(exchange.request!==ctl)return;
+   const server=+j.time,rtt=received-sent;
+   if(ctl.signal.aborted||rtt>SYNC_TIMEOUT)throw Error('Биржа слишком долго отвечает');
+   if(!Number.isSafeInteger(server)||server<1e12||server>=1e13)throw Error('Биржа не вернула время в миллисекундах');
+   if(!best||rtt<best.rtt)best={rtt,offset:server-(sent+received)/2,at:received};
+   if(rtt<=200)break;
+  }
+ }catch(e){
+  if(exchange.request!==ctl)return;
+  if(!best&&connecting&&!socket){fail(e.name==='AbortError'?'Не удалось сверить время биржи':e.message);return}
+ }finally{clearTimeout(timeout)}
+ if(best)exchange.offset=best.offset;
+ exchange.until=best?best.at+SYNC_INTERVAL+30000:0;
+ exchange.request=null;tickClock();
+ exchange.retry=setTimeout(syncTime,best?SYNC_INTERVAL:10000);
+}
 
 // ───────── свечи ─────────
 // Незакрытый бар = снимок биржи (base) + только те сделки, которых в снимке нет (tape).
@@ -64,7 +128,7 @@ function onTrades(list){
   if(!(p>0)||x.BT||seen.has(x.i)||seenOld.has(x.i))continue;   // BT: блочная сделка, не из обычной ленты
   seen.add(x.i);if(seen.size>20000){seenOld=seen;seen=new Set()}
   if(T>=lastTrade)readTrade(pair.value,p,T);
-  const d=span(),end=last(bars),t=end.t+Math.floor((T-end.t)/d)*d;
+  const d=span(),end=last(bars),t=candleStart(T);
   if(t>end.t+d)askDeep();                          // бары пропущены: не выдумываем, запрашиваем у биржи
   if(t<end.t&&!bars.slice(-3).some(b=>b.t===t))continue;
   const b=place(t);if(b.final)continue;
@@ -139,7 +203,7 @@ async function loadOlder(){
 
 // ───────── сеть ─────────
 async function get(path,ctl=aborter,mayBeEmpty=false){
- const sent=Date.now();let r;
+ let r;
  try{r=await fetch(REST+path,{signal:ctl.signal,cache:'no-store'})}
  catch(e){
   if(e.name==='AbortError')throw e;
@@ -149,11 +213,11 @@ async function get(path,ctl=aborter,mayBeEmpty=false){
  if(!r.ok)throw Error('Биржа ответила HTTP '+r.status);
  const j=await r.json();
  if(j.retCode!==0||!mayBeEmpty&&!j.result?.list?.length)throw Error(j.retMsg&&j.retMsg!=='OK'?j.retMsg:'Биржа не вернула данных');
- skew=+j.time-(sent+Date.now())/2;
  return j;
 }
 const send=m=>{if(socket?.readyState===1)socket.send(JSON.stringify(m))};
 function drop(){                                  // разорвать связь: без неё цен нет и сделки невозможны
+ stopSync();
  link++;chartGen++;online=ready=connecting=subscribed=false;topics=[];queue=[];
  for(const t of [retryTimer,loadTimer,chartTimer])clearTimeout(t);
  aborter?.abort();chartAborter?.abort();
@@ -162,6 +226,7 @@ function drop(){                                  // разорвать связ
 }
 const FIELDS=['fund','timer','change','vol'];
 function showStatus(){
+ showClock();
  const [text,color]=online&&!fresh()?['● Данные устарели',warn]:online&&ready?['● Онлайн',green]:online||connecting?['Подключение…',warn]:['Нет связи',red];
  if($('status').textContent!==text){$('status').textContent=text;$('status').style.color=color;uiDirty=true}
  $('price').classList.toggle('stale',!ready||!fresh());
@@ -179,9 +244,9 @@ function fail(reason){
 async function connect(){
  drop();connecting=true;
  const id=link,guard=fn=>(...a)=>{if(id===link)return fn(...a)};
- aborter=new AbortController();dataAt=Date.now();showStatus();calculate();
+ aborter=new AbortController();dataAt=performance.now();showStatus();calculate();
  loadTimer=setTimeout(guard(()=>fail('Биржа не ответила за 15 секунд')),15000);
- try{await get('time',aborter,true)}catch(e){if(id===link)fail(e.message);return}   // заодно узнаём время биржи
+ await syncTime(true);
  if(id!==link)return;
  let ws;try{ws=socket=new WebSocket(STREAM)}catch{return fail('WebSocket недоступен')}
  ws.onopen=guard(()=>send({req_id:'feed',op:'subscribe',args:COIN_LIST.map(c=>'tickers.'+c)}));
@@ -192,7 +257,7 @@ async function connect(){
    // вкладка спала и получила старую очередь: по таким ценам торговать нельзя, пропуск досчитаем по свечам
    // смотрим только тикеры: первый снимок свечи у тихого контракта законно несёт старую отметку
    if(m.topic.startsWith('tickers.')&&+m.ts&&now()-m.ts>STALE)return fail('Данные пришли с опозданием');
-   dataAt=Date.now();
+   dataAt=performance.now();
    if(m.topic.startsWith('tickers.')){              // delta: отсутствующее поле значит «не изменилось»
     const c=m.topic.slice(8),d=TK[c]||(TK[c]={});
     if(m.type==='snapshot')for(const k in d)delete d[k];
@@ -212,6 +277,9 @@ async function connect(){
 const needed=()=>[...new Set(live().flatMap(a=>[...a.positions,...a.orders].map(x=>x.sym)))];
 function goOnline(){online=true;connecting=false;attempt=0;clearTimeout(loadTimer);showStatus();onReady()}
 function route(m){
+ // kline может приходить раз в минуту. ts — отправка пакета, timestamp — последняя сделка.
+ const sent=+m.ts||now();
+ chartFreshUntil=now()-sent>STALE?0:sent+60000+STALE;
  if(m.topic.startsWith('publicTrade.'))onTrades(m.data);else onKline(m.data);
  for(const b of bars.slice(-3))if(!b.audited)b.live=true;
 }
@@ -262,7 +330,7 @@ async function loadChart(){                        // историю берём 
   merge(j);for(const b of bars)b.audited=b.final;
   const head=old.filter(b=>b.t<bars[0].t&&b.final);   // ранее загруженная история остаётся, если примыкает без дыры
   if(head.length&&last(head).t+span()===bars[0].t)bars=head.concat(bars);else older.done=j.result.list.length<LIMIT;
-  queue.forEach(route);queue=[];
+  chartFreshUntil=+j.time+60000+STALE;queue.forEach(route);queue=[];
   ready=true;full=true;staleAt=0;chartTries=0;clearTimeout(chartTimer);
   audit.at=+j.time;audit.busy=false;audit.error='';if(!audit.deep)audit.next=nextAudit();
   info('');showStatus();paint();
@@ -283,17 +351,18 @@ function refresh(){
 setInterval(()=>{if(performance.now()-painted>=1000)paint()},250);
 setInterval(()=>{
  if(!online)return;
- if(Date.now()-dataAt>22000)return fail('Биржа молчит больше 20 секунд');
+ if(performance.now()-dataAt>22000)return fail('Биржа молчит больше 20 секунд');
  showStatus();
  if(ready&&now()>=audit.next)reconcile();
 },1000);
 setInterval(()=>send({op:'ping'}),10000);
 function wake(){
- if(document.hidden){hiddenAt=Date.now();return}
+ if(document.hidden){hiddenAt=performance.now();return}
  calculate();
- const away=hiddenAt?Date.now()-hiddenAt:0;hiddenAt=0;
- if(connecting&&Date.now()-dataAt<12000)return;
- if(!online||socket?.readyState!==1||Date.now()-dataAt>12000)return connect();
+ const away=hiddenAt?performance.now()-hiddenAt:0;hiddenAt=0;
+ if(connecting&&performance.now()-dataAt<12000)return;
+ if(!online||socket?.readyState!==1||performance.now()-dataAt>12000)return connect();
+ syncTime(true);
  if(away>3000){askDeep();reconcile()}
 }
 document.addEventListener('visibilitychange',wake);
@@ -303,6 +372,8 @@ addEventListener('online',()=>connect());
 
 function paint(){
  painted=performance.now();calculate();if(!ready||!bars.length)return;
+ // Кадр с новой свечой может опередить таймер часов.
+ if(now()>=exchange.next||exchange.waiting||!chartFreshUntil)showClock();
  const b=last(bars),t=TK[pair.value]||{},put=(id,text,color)=>{const e=$(id);if(e.textContent!==text)e.textContent=text;if(color)e.style.color=color};
  put('price',fmt(b.c),b.c>=b.o?green:red);
  if(t.price24hPcnt!=null)put('change',(+t.price24hPcnt>0?'+':'')+(100*t.price24hPcnt).toFixed(2)+'%',+t.price24hPcnt>=0?green:red);
