@@ -94,6 +94,10 @@ button.day[aria-pressed=true],button.day:focus-visible{background:#152940;box-sh
 .day .fragment{color:var(--a);font-size:clamp(9px,24cqi,13px)}
 .dayDetail:not(:empty){margin-top:12px;padding:10px 12px;border-radius:8px;background:#142338;font-size:13px}
 .calNote{display:block;margin-top:10px}
+.dayToday{position:relative;min-width:0;background:#0c1420}.dayToday>.day{width:100%;height:100%;padding-bottom:30px}
+.dayRanges{position:absolute;bottom:3px;left:3px;right:3px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+.dayRanges button{min-width:0;padding:3px 0;font-size:10px;line-height:1.2;border-radius:4px;color:var(--dim)}
+.dayRanges button.on{background:#1b3349;border-color:var(--a);color:var(--a)}
 @container (max-width:108px){.day .fullPnl{display:none}.day .shortPnl{display:inline}}
 .note{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #141c28}.note small{white-space:nowrap}.note.bad>span{color:var(--r)}
 .cert{display:grid;gap:8px;border-color:#2f5a7c;background:linear-gradient(135deg,#0e1c2a,var(--panel))}
@@ -1301,8 +1305,17 @@ function balanceDays(a,month,until,observed=until){
  return days;
 }
 
-// Между проводками баланс постоянен. При заданной базе каждая ступень
-// затухает в сторону нуля, без базы у заливки фиксированная глубина.
+// Окно для сегодняшней ячейки: переносим известный баланс на левую
+// границу, сохраняя исходную дневную базу и доступность истории.
+function balanceWindow(day,minutes,until){
+ const stop=Math.min(day.stop,until),start=Math.max(day.start,stop-minutes*60000);
+ if(stop<=start||day.points.at(-1)[0]<start)return null;
+ const points=day.points.filter(p=>p[0]>=start&&p[0]<=stop).map(p=>[...p]);
+ const previous=day.points.filter(p=>p[0]<start).at(-1);
+ if(previous)points.unshift([start,previous[1]]);
+ return points.length?{...day,base:day.base??day.points[0][1],start,stop,points}:null;
+}
+// Между проводками баланс постоянен. Заливка затухает к дневной базе.
 function balanceSpark({start,stop,points},base){
  // Для неполного дня нулём служит первая точка доступного интервала.
  if(base===null)base=points[0][1];
@@ -1589,8 +1602,10 @@ function compactPnl(v){
  if(n>=999.5)return sign+n.toLocaleString('ru-RU',{notation:'compact',maximumFractionDigits:n<10000?1:0}).replace(/\s/g,'').replace('тыс.','к').replace('млн','М');
  return sign+n.toFixed(n<10?2:n<100?1:0).replace('.',',');
 }
-let selectedDay=null;
+let selectedDay=null,calendarInterval=60,calendarDate=null;
 function calendar(a,daily,until,history=[]){
+ const today=dayKey(mskWall(now()));
+ if(calendarDate!==today){calendarDate=today;calendarInterval=60}
  const currentMonth=dayKey(mskWall(until)).slice(0,7);
  const months=[...new Set(Object.keys(daily).map(date=>date.slice(0,7)))].sort();
  const shown=months.includes(month)?month:months.at(-1)||currentMonth,index=months.indexOf(shown);
@@ -1645,7 +1660,8 @@ function calendar(a,daily,until,history=[]){
   info.push('PnL с учётом открытых позиций '+usd(pnl,true));
   const title=info.join(' · ');
   const id=a.id+'/'+key;
-  const chart=data?daySpark(data,key):'н/д';
+  const preview=key===today&&data?balanceWindow(data,calendarInterval,until):data;
+  const chart=preview?daySpark(preview,key):'н/д';
   const amount=data?.change==null?h('b',{class:interval?'fragment':''},interval||'—'):
    h('b',{},h('span',{class:'fullPnl'},balanceAmount(v)),h('span',{class:'shortPnl'},compactPnl(v)));
   const cell=h('button',{class:'day '+tone(v),title,'aria-label':title,'aria-pressed':'false',on:()=>{
@@ -1656,15 +1672,22 @@ function calendar(a,daily,until,history=[]){
   }},h('small',{},day,data?.opened?' *':'',data?.replay?' ≈':''),amount,
    data?.change==null?h('div',{class:'noBalance'},chart):chart);
   if(id===selectedDay){active=cell;cell.setAttribute('aria-pressed','true');detail.textContent=title}
-  cells.push(cell);
+  if(key===today){
+   const ranges=h('div',{class:'dayRanges',role:'group','aria-label':'Интервал графика за сегодня'},
+    ...[[15,'15м'],[60,'1ч'],[240,'4ч']].map(([minutes,label])=>h('button',{
+     class:calendarInterval===minutes?'on':'','aria-pressed':String(calendarInterval===minutes),
+     'aria-label':'Последние '+minutes+' минут',title:'Последние '+minutes+' минут в пределах дня',
+     on:()=>{calendarInterval=minutes;render()}
+    },label)));
+   cells.push(h('div',{class:'dayToday'},cell,ranges));
+  }else cells.push(cell);
  }
  while(cells.length%7)cells.push(emptyCell());
  const name=new Date(mskMidnight(Date.UTC(y,m-1,1))).toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'Europe/Moscow'});
  return card(null,h('div',{class:'head'},h('div',{},h('span',{class:'dim'},'Изменение баланса по дням, МСК · выбрано дней '+vals.length),h('b',{class:'big '+tone(total)},balanceAmount(total))),
-  h('div',{class:'seg'},h('button',{'aria-label':'Прошлый месяц',disabled:index<=0,on:()=>move(-1)},'‹'),h('span',{},name),h('button',{'aria-label':'Следующий месяц',disabled:index>=months.length-1,on:()=>move(1)},'›'))),
+  h('div',{class:'seg'},h('button',{'aria-label':'Прошлый месяц',disabled:index<=0,on:()=>move(-1)},'‹'),h('span',{},name.charAt(0).toLocaleUpperCase('ru-RU')+name.slice(1)),h('button',{'aria-label':'Следующий месяц',disabled:index>=months.length-1,on:()=>move(1)},'›'))),
   h('div',{class:'cal'},...['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>h('small',{class:'weekday'},d)),...cells),
   detail,h('small',{class:'calNote'},'Пунктир — начальный баланс, обычно на 00:00 МСК. Цвет показывает изменение без плавающего PnL.'+
-   (shownDays.some(d=>d?.opened)?' * — база при активации счёта.':'')+
    (shownDays.some(d=>d&&d.base==null)?' «С» указывает на первую доступную точку. Она служит базой фрагмента.':'')+
    (shownDays.some(d=>d?.pending)?' «До» отмечает конец синхронизированной истории.':'')+
    (shownDays.includes(undefined)?' н/д — нет истории баланса.':'')+
