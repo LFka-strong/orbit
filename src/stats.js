@@ -12,6 +12,9 @@ function statsWhen(t){
  return s.slice(8,10)+'.'+s.slice(5,7)+'.'+s.slice(0,4)+' '+s.slice(11,16)+' МСК';
 }
 
+// Вычитаем до округления, чтобы на графике оставались комиссии меньше цента.
+const balanceChange=(value,base)=>+(value-base).toFixed(8);
+
 // Один проход по журналу для видимого месяца. На границе суток переносим
 // последний известный баланс, а проводка ровно в 00:00 относится к новому дню.
 function balanceDays(a,month,until){
@@ -20,41 +23,51 @@ function balanceDays(a,month,until){
  const [y,m]=month.split('-').map(Number),end=Math.min(until,a.closed??until);
  let date=Date.UTC(y,m-1,1),start=mskMidnight(date),i=0;
  while(i<log.length&&log[i][0]<start)i++;
- for(;date<Date.UTC(y,m,1)&&start<end;date+=DAY){
+ for(;date<Date.UTC(y,m,1)&&start<=end;date+=DAY){
   const stop=mskMidnight(date+DAY),to=Math.min(end,stop),points=[];
-  if(i)points.push([start,log[i-1][1]]);
+  const previous=log[i-1];
+  if(previous)points.push([start,previous[1]]);
   let replay=false;
   while(i<log.length&&log[i][0]<stop&&log[i][0]<=to){
    const [time,balance,source]=log[i++];
    points.push([time,balance]);
    if(source==='replay')replay=true;
   }
-  if(points.length&&points[0][0]<to){
-   const tail=points.at(-1);
+  if(points.length){
+   const first=points[0],tail=points.at(-1);
+   // Первая запись после обрезки журнала или обновления старого счёта
+   // может уже включать сделку. Только открытие счёта даёт точную базу.
+   const opened=!previous&&first[0]===a.created&&first[1]===a.size;
+   const base=previous?previous[1]:opened?a.size:null;
    if(tail[0]<to)points.push([to,tail[1]]);
-   days[dayKey(date)]={start,stop,points,replay};
+   days[dayKey(date)]={start,stop,points,replay,base,opened,change:base==null?null:balanceChange(tail[1],base)};
   }
   start=stop;
  }
  return days;
 }
 
-// Между проводками баланс постоянен. Каждая ступень получает собственную
-// заливку от уровня линии, в том числе в нижней части графика.
-function balanceSpark({start,stop,points}){
- const values=points.map(p=>p[1]),low=Math.min(...values),high=Math.max(...values);
+// Между проводками баланс постоянен. При заданной базе каждая ступень
+// затухает в сторону нуля, без базы у заливки фиксированная глубина.
+function balanceSpark({start,stop,points},base){
+ const values=points.map(p=>base==null?p[1]:balanceChange(p[1],base));
+ const reference=base==null?values[0]:0;
+ const low=Math.min(reference,...values),high=Math.max(reference,...values);
  const X=t=>160*(t-start)/(stop-start),Y=v=>high===low?18:3+25*(high-v)/(high-low);
- let x=X(points[0][0]),y=Y(points[0][1]),path='M'+x+' '+y,fill='';
+ const zero=base==null?null:Y(0);
+ let x=X(points[0][0]),y=Y(values[0]),path='M'+x+' '+y,fill='';
  for(let i=1;i<points.length;i++){
-  const [time,balance]=points[i],next=X(time),level=Y(balance);
+  const next=X(points[i][0]),level=Y(values[i]);
   if(next>x){
-   fill+='<rect x="'+x+'" y="'+y+'" width="'+(next-x)+'" height="14"/>';
+   const depth=zero==null?14:zero-y;
+   if(depth)fill+='<rect x="'+x+'" y="'+(depth<0?-y:y)+'" width="'+(next-x)+'" height="'+Math.abs(depth)+'"'+
+    (depth<0?' transform="scale(1 -1)"':'')+'/>';
    path+='H'+next;
   }
   if(level!==y)path+='V'+level;
   x=next;y=level;
  }
- return {path,fill};
+ return {path,fill,zero};
 }
 
 function accountStats(a,range,t){

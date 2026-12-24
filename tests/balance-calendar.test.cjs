@@ -111,3 +111,108 @@ test('bounded ledger drops oldest events without extending the first remaining v
  assert.equal(points[0][0],a.balanceLog[0][0]);
  assert.equal(points.at(-1)[1],15000);
 });
+
+test('calendar uses successive Moscow closing balances for +100 and -648.99',()=>{
+ const {a,recordBalance,balanceDays,balanceSpark}=setup(start-day);
+ a.bal=10100;recordBalance(a,start+12*hour);
+ a.bal=9451.01;recordBalance(a,start+day+6*hour);
+ const days=balanceDays(a,'2024-01',start+2*day);
+ const up=days['2024-01-01'],down=days['2024-01-02'];
+ assert.equal(up.base,10000);assert.equal(up.change,100);
+ assert.equal(down.base,10100);assert.equal(down.change,-648.99);
+ const gain=balanceSpark(up,up.base),loss=balanceSpark(down,down.base);
+ assert.equal(gain.zero,28);assert.equal(gain.path,'M0 28H80V3H160');
+ assert.equal(loss.zero,3);assert.equal(loss.path,'M0 3H40V28H160');
+ assert.equal(gain.fill,'<rect x="80" y="3" width="80" height="25"/>');
+ assert.equal(loss.fill,'<rect x="40" y="-28" width="120" height="25" transform="scale(1 -1)"/>');
+});
+
+test('a losing day keeps its positive peak and both gradients stop at the baseline',()=>{
+ const {a,recordBalance,balanceDays,balanceSpark}=setup(start-day);
+ for(const [h,value] of [[6,10100],[12,9850],[18,9950]]){
+  a.bal=value;recordBalance(a,start+h*hour);
+ }
+ const data=balanceDays(a,'2024-01',start+day)['2024-01-01'];
+ assert.equal(data.change,-50);
+ const {zero,path,fill}=balanceSpark(data,data.base);
+ assert.equal(zero,13);
+ assert.equal(path,'M0 13H40V3H80V28H120V18H160');
+ assert.match(fill,/y="3" width="40" height="10"\/>/);
+ assert.match(fill,/y="-28" width="40" height="15" transform="scale\(1 -1\)"/);
+ assert.match(fill,/y="-18" width="40" height="5" transform="scale\(1 -1\)"/);
+});
+
+test('an unchanged balance stays on zero and midnight settlement belongs to the new day',()=>{
+ const {a,recordBalance,balanceDays,balanceSpark}=setup(start-day);
+ a.bal=9975;recordBalance(a,start+day);
+ const days=balanceDays(a,'2024-01',start+day);
+ const flat=days['2024-01-01'],next=days['2024-01-02'];
+ const {zero,path,fill}=balanceSpark(flat,flat.base);
+ assert.equal(flat.change,0);assert.equal(path,'M0 '+zero+'H160');assert.equal(fill,'');
+ assert.equal(next.base,10000);assert.equal(next.change,-25);
+ assert.equal(balanceSpark(next,next.base).path,'M0 3V28');
+});
+
+test('a new account uses its opening balance without extending the curve into unknown hours',()=>{
+ const {a,recordBalance,balanceDays,balanceSpark}=setup(start+6*hour);
+ a.bal=10010;recordBalance(a,start+9*hour);
+ a.bal=9990;recordBalance(a,start+18*hour);
+ const d=balanceDays(a,'2024-01',start+12*hour)['2024-01-01'];
+ assert.equal(d.opened,true);assert.equal(d.base,10000);assert.equal(d.change,10);
+ assert.equal(balanceSpark(d,d.base).path,'M40 28H60V3H80');
+});
+
+test('a partial journal cannot supply the first baseline but can seed the following day',()=>{
+ const {a,balanceDays}=setup(start-day);
+ for(const time of [start,start+10*hour]){
+  a.balanceLog=[[time,10000],[start+12*hour,9980],[start+day+hour,9985]];
+  const days=balanceDays(a,'2024-01',start+2*day);
+  assert.equal(days['2024-01-01'].base,null);
+  assert.equal(days['2024-01-01'].change,null);
+  assert.equal(days['2024-01-02'].base,9980);
+  assert.equal(days['2024-01-02'].change,5);
+ }
+});
+
+test('small commissions determine the calendar result independently of floating gains',()=>{
+ const {a,at,open,tick,stats,balanceDays,balanceSpark}=setup();
+ at(start+hour);assert.equal(open(),null);tick(110);
+ at(start+12*hour);
+ const d=balanceDays(a,'2024-01',start+12*hour)['2024-01-01'];
+ assert.equal(stats().daily['2024-01-01'],19.98);
+ assert.equal(d.change,-.016);
+ const chart=balanceSpark(d,d.base);
+ assert.equal(chart.zero,3);assert.match(chart.path,/V28H80$/);
+});
+
+test('sub-cent moves and a return to the opening balance remain visible',()=>{
+ const {a,recordBalance,balanceDays,balanceSpark}=setup(start-day);
+ a.bal-=.001;recordBalance(a,start+6*hour);
+ a.bal+=.001;recordBalance(a,start+12*hour);
+ const d=balanceDays(a,'2024-01',start+day)['2024-01-01'];
+ assert.equal(d.change,0);assert.equal(balanceSpark(d,d.base).path,'M0 3H40V28H80V3H160');
+});
+
+test('calendar cell and total use the ledger even when equity moves in the opposite direction',()=>{
+ const ui=fs.readFileSync('src/ui.js','utf8');
+ const h=(tag,props,...kids)=>({tag,...props,kids,setAttribute(k,v){this[k]=v}});
+ const ctx={pair:{options:[]},addEventListener(){},setInterval(){},localStorage:{getItem:()=>null},
+  h,card:(title,...kids)=>kids,svg:(w,height,body)=>({...h('div'),firstChild:h('svg'),body}),month:null};
+ const calendar=vm.runInNewContext(source+ui.slice(ui.indexOf('const usd='),ui.indexOf('function h('))+
+  ui.slice(ui.indexOf('function daySpark('),ui.indexOf('const histTable='))+'\ncalendar',ctx);
+ const a={positions:[],orders:[],balanceLog:[[start-1,10000],[start+hour,9960]]};
+ const render=()=>calendar(a,{'2024-01-01':135},start+12*hour);
+ const [head,grid]=render(),cell=grid.kids.find(e=>e.tag==='button');
+ assert.equal(head.kids[0].kids[1].kids[0],'−$40,00');
+ assert.equal(cell.class,'day bad');
+ assert.equal(cell.kids[1].kids[0].kids[0],'−$40,00');
+ assert.match(cell.title,/PnL.*\+\$135,00/);
+ const {body}=cell.kids[2];
+ assert.match(body,/<line x1="0" x2="160" y1="3" y2="3"/);
+ assert.ok(body.indexOf('<line ')>body.indexOf('<path '));
+ assert.match(body,/stop-opacity="0"/);
+ a.balanceLog.shift();
+ const [incomplete,partial]=render();
+ assert.equal(incomplete.kids[0].kids[1].kids[0],'—');
+ assert.equal(partial.kids.find(e=>e.tag==='button').kids[2].class,'noBalance');
+});
