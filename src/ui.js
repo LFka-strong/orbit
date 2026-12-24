@@ -240,6 +240,14 @@ function setSlider(slider,value){
  const pos=(span>0?(+slider.value-min)/span*100:0)+'%';
  if(slider.style&&slider.style.getPropertyValue('--pos')!==pos)slider.style.setProperty('--pos',pos);
 }
+// Отдельная разметка вместо datalist, чтобы браузер не притягивал бегунок к делениям.
+function levelScale(slider){
+ return h('div',{class:'levelScale'},slider,
+  h('div',{class:'levelTicks','aria-hidden':'true'},...[0,25,50,75,100].map(n=>h('span',{},n+'%'))));
+}
+function levelEntry(title,slider,apply){
+ return h('button',{class:'link','aria-label':title+' по цене входа (0%)',on:()=>{slider.value=0;apply()}},'0% · Вход');
+}
 for(const [k,t] of [['market','Рыночный'],['limit','Лимитный'],['stop','Стоп']])$('types').append(h('button',{'data-type':k,on:()=>{form.type=k;if(k!=='market'&&PX[pair.value])$('ordPrice').value=fmt(PX[pair.value].last);uiDirty=true;render();calculate()}},t));
 for(const id of ['long','short'])$(id).onclick=()=>{form.side=id==='long'?1:-1;uiDirty=true;render();calculate()};
 const maxMargin=a=>a?Math.max(0,floorTo(avail(a)/(1+form.lev*plan(a).fee)*.999,.01)):0;
@@ -293,9 +301,9 @@ function orderField(key,title){
  price.oninput=()=>select(false);percent.oninput=()=>select(true);
  price.onblur=percent.onblur=()=>calculate();
  box.className='orderLevel '+key;
- box.append(h('div',{class:'line'},h('b',{},title),amount),
+ box.append(h('div',{class:'line'},h('b',{},title),amount,levelEntry(title,slider,slide)),
   h('div',{class:'orderPrices'},h('label',{},'Цена · USD',price),h('label',{},tp?'Прибыль · %':'Риск · %',percent)),
-  h('div',{class:'line'},h('button',{class:'link',on:()=>{slider.value=0;slide()}},'0%'),slider,'100%'),hint);
+  levelScale(slider),hint);
  function read(){
   const field=byPercent?percent:price;
   if(!field.validity.badInput&&field.value==='')return {};
@@ -435,8 +443,8 @@ function editLevels(a,p){
   }
   const el=h('div',{class:'levelField '+key},
    h('div',{class:'line'},h('label',{htmlFor:price.id},title),amount,percent),
-   price,slider,
-   h('div',{class:'line'},h('button',{class:'link',on:()=>{slider.value=0;fromSlider()}},'0% · Вход'),hint,'100%'));
+   h('div',{class:'levelPrice'},price,levelEntry(title,slider,fromSlider)),
+   levelScale(slider),hint);
   return {el,read,sync};
  }
  const tp=field('tp','Тейк-профит'),sl=field('sl','Стоп-лосс');
