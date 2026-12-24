@@ -146,8 +146,30 @@ details{border-top:1px solid var(--edge);padding:8px 18px;font-size:12px;color:v
 #info.alert{color:var(--r);padding:8px 18px;font-size:13px}
 .types{display:grid;grid-template-columns:repeat(3,1fr);background:#0d141e;border-radius:10px;padding:3px}.types button{background:none;border:0;padding:7px 4px;color:var(--dim);font-size:13px}.types .on{background:#1c2a3b;color:var(--text)}
 .sides{display:grid;grid-template-columns:1fr 1fr;gap:8px}#long.on{background:var(--g);border-color:var(--g);color:#04150f;font-weight:650}#short.on{background:var(--r);border-color:var(--r);color:#1c0509;font-weight:650}
-.panel label,.field{display:grid;gap:5px;font-size:12px;color:var(--dim)}.panel input[type=number]{width:100%;font-size:16px;color:var(--text)}.panel input[type=range]{width:100%;accent-color:var(--a);padding:0;border:0;background:none}
-#share{touch-action:none}.panel .shareValue{display:flex;align-items:center;gap:4px}.panel #sharePct{width:76px;padding:4px 6px;font-size:13px;text-align:right}.shareTicks{display:flex;justify-content:space-between;margin:0 7px;font-size:10px}.shareTicks span{position:relative;text-align:center;width:0;white-space:nowrap;display:flex;justify-content:center;padding-top:7px}.shareTicks span::before{content:"";position:absolute;top:0;width:1px;height:4px;background:var(--dim)}
+.panel label,.field{display:grid;gap:5px;font-size:12px;color:var(--dim)}.panel input[type=number]{width:100%;font-size:16px;color:var(--text)}
+/* Указатель, клавиатура и доступность остаются у нативного range. */
+input[type=range]{--ink:var(--a);--pos:0%;width:100%;height:28px;margin:0;padding:0;border:0;background:none;accent-color:var(--ink);touch-action:none;cursor:pointer}
+.tp input[type=range]{--ink:var(--g)}.sl input[type=range]{--ink:var(--r)}
+@media not all and (forced-colors:active){
+ input[type=range]{
+  -webkit-appearance:none;appearance:none;
+  /* Граница двух половин шкалы следует центру бегунка с отступом 8px по краям. */
+  background-image:radial-gradient(circle closest-side,var(--ink) 90%,transparent 100%),linear-gradient(to right,var(--ink) 50%,#43546b 50%);
+  background-size:16px 16px,calc(200% - 16px) 6px;
+  background-position:var(--pos) center,calc(100% - var(--pos)) center;
+  background-repeat:no-repeat;
+ }
+ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;opacity:0}
+ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;opacity:0}
+ input[type=range]::-moz-range-track{background:none}
+ input[type=range]::-moz-range-progress{background:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ input[type=range],.brush .grip,.brush .bsel{transition-duration:85ms;transition-timing-function:cubic-bezier(.18,.68,.26,1)}
+ input[type=range]{transition-property:background-position}
+ .brush .grip,.brush .bsel{transition-property:left,right}
+}
+.panel .shareValue{display:flex;align-items:center;gap:4px}.panel #sharePct{width:76px;padding:4px 6px;font-size:13px;text-align:right}.shareTicks{display:flex;justify-content:space-between;margin:0 7px;font-size:10px}.shareTicks span{position:relative;text-align:center;width:0;white-space:nowrap;display:flex;justify-content:center;padding-top:7px}.shareTicks span::before{content:"";position:absolute;top:0;width:1px;height:4px;background:var(--dim)}
 .line{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--dim)}.line b{color:var(--text)}
 .levrow{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;text-align:center}.levrow button{padding:6px 13px}
 #levels{display:grid;gap:8px;min-width:0}
@@ -155,8 +177,7 @@ details{border-top:1px solid var(--edge);padding:8px 18px;font-size:12px;color:v
 .orderLevel .line{align-items:center}.orderLevel .line b{font-size:13px}
 .orderPrices{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:8px}
 .orderPrices input{padding:6px 8px}.orderPrices input.source{border-color:var(--a)}
-.orderLevel input[type=range]{min-width:0;flex:1;height:32px;margin:0;cursor:pointer;touch-action:none;accent-color:var(--g)}
-.orderLevel.sl input[type=range]{accent-color:var(--r)}
+.orderLevel input[type=range]{flex:1;height:32px}
 .orderLevel small{color:var(--warn)}.orderLevel small:empty,#orderError:empty{display:none}
 #orderError{font-size:12px}.orderRatio{display:flex;align-items:center;justify-content:space-between;background:#111925;border-radius:10px;font-size:13px;padding:6px 10px}
 #orderRR{font-size:18px;color:var(--a)}
@@ -172,8 +193,7 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
 .levelField{min-width:0;border-top:1px solid var(--edge);padding-top:12px}
 .levelField label{margin-right:auto;font-size:14px;color:var(--text);font-weight:600}
 .levelField b{font-size:15px}.levelField input{width:100%;margin:6px 0 0}
-.levelField input[type=range]{display:block;height:34px;margin:0;padding:0;border:0;background:none;accent-color:var(--g);touch-action:none;cursor:pointer}
-.levelField.sl input[type=range]{accent-color:var(--r)}.levelField small{color:var(--warn)}
+.levelField input[type=range]{display:block;height:34px;margin:0}.levelField small{color:var(--warn)}
 .levelRR{background:#111925;border-radius:10px;padding:10px 12px}.levelRR b{font-size:18px;color:var(--a)}
 .levelEditor p{font-size:12px}.levelEditor p:empty{display:none}.levelEditor .btns button{flex:1}
 @media(max-height:640px){.levelEditor{gap:8px}.levelField{padding-top:6px}.levelRR{padding:6px 10px}}
@@ -1462,13 +1482,20 @@ const pageRules=()=>[h('h1',{},'Правила'),...[
 const form={side:1,type:'market',lev:2,tpsl:false};
 let tab='pos',rowsSig='',cells=[],refreshLevels=null;
 const setText=(e,t,c)=>{if(e.textContent!==t)e.textContent=t;if(c!=null&&e.className!==c)e.className=c};
+// Значение для расчётов меняется сразу. CSS сглаживает только его отображение.
+function setSlider(slider,value){
+ if(+slider.value!==value)slider.value=value;
+ const min=+slider.min,span=+slider.max-min;
+ const pos=(span>0?(+slider.value-min)/span*100:0)+'%';
+ if(slider.style&&slider.style.getPropertyValue('--pos')!==pos)slider.style.setProperty('--pos',pos);
+}
 for(const [k,t] of [['market','Рыночный'],['limit','Лимитный'],['stop','Стоп']])$('types').append(h('button',{'data-type':k,on:()=>{form.type=k;if(k!=='market'&&PX[pair.value])$('ordPrice').value=fmt(PX[pair.value].last);uiDirty=true;render();calculate()}},t));
 for(const id of ['long','short'])$(id).onclick=()=>{form.side=id==='long'?1:-1;uiDirty=true;render();calculate()};
 const maxMargin=a=>a?Math.max(0,floorTo(avail(a)/(1+form.lev*plan(a).fee)*.999,.01)):0;
 const clampShare=v=>Math.round(Math.max(0,Math.min(100,v))*10)/10;
 function setShare(v){
  const value=clampShare(v),a=current();
- $('share').value=value;$('sharePct').value=value;
+ setSlider($('share'),value);$('sharePct').value=value;
  if(a)$('margin').value=floorTo(maxMargin(a)*value/100,.01);
  calculate();
 }
@@ -1498,7 +1525,7 @@ $('share').onkeydown=e=>{
 };
 $('sharePct').oninput=()=>{const input=$('sharePct');if(input.value===''||!Number.isFinite(input.valueAsNumber))return;const start=input.value;setShare(input.valueAsNumber);if(+start===+input.value)input.value=start};
 $('sharePct').onchange=()=>setShare(+$('sharePct').value||0);
-$('margin').oninput=()=>{const m=maxMargin(current()),v=m?clampShare(100*$('margin').value/m):0;$('share').value=v;$('sharePct').value=v;calculate()};
+$('margin').oninput=()=>{const m=maxMargin(current()),v=m?clampShare(100*$('margin').value/m):0;setSlider($('share'),v);$('sharePct').value=v;calculate()};
 const setLev=v=>{const a=current();form.lev=Math.min(a?plan(a).lev:5,Math.max(1,Math.round(v)));uiDirty=true;render();calculate()};
 $('lever').oninput=()=>setLev(+$('lever').value);$('levDown').onclick=()=>setLev(form.lev-1);$('levUp').onclick=()=>setLev(form.lev+1);
 // Каждый уровень хранит только способ ввода. Исходное поле не переписываем на тиках.
@@ -1533,14 +1560,14 @@ function orderField(key,title){
   price.classList.toggle('source',!byPercent&&price.value!=='');
   percent.classList.toggle('source',byPercent&&percent.value!=='');
   const pos=Number.isFinite(ratio)?Math.max(0,Math.min(100,Math.round(ratio))):0;
-  if(+slider.value!==pos)slider.value=pos;
+  setSlider(slider,pos);
   const outside=(!byPercent&&ratio<0)||ratio>100+1e-9;
   setText(hint,!byPercent&&pnl!=null&&price.valueAsNumber!==x?'По шагу → '+x.toFixed(meta.dec):outside?'Вне шкалы ползунка':'');
   const usdValue=qty&&pnl!=null?pnl*qty:null;
   setText(amount,usd(usdValue,true),tone(usdValue));
   return pnl;
  }
- function reset(){byPercent=false;price.value=percent.value='';slider.value=0}
+ function reset(){byPercent=false;price.value=percent.value='';setSlider(slider,0)}
  return {read,show,reset};
 }
 const orderTP=orderField('tp','Тейк-профит'),orderSL=orderField('sl','Стоп-лосс');
@@ -1578,7 +1605,7 @@ function renderTrade(){
  const a=current(),list=live(),pick=$('accPick'),sig=list.map(x=>x.id+stage(x).name).join()+S.active;
  if(pick.dataset.sig!==sig){pick.dataset.sig=sig;pick.replaceChildren(...(list.length?list.map(x=>h('option',{value:x.id,selected:x===a},label(x)+' · '+stage(x).name)):[h('option',{},'Нет активных счетов')]))}
  pick.disabled=!list.length;
- const max=a?plan(a).lev:5;form.lev=Math.min(form.lev,max);$('lever').max=max;$('lever').value=form.lev;$('lev').textContent=form.lev+'×';$('levMax').textContent='Макс. '+max+'×';
+ const max=a?plan(a).lev:5;form.lev=Math.min(form.lev,max);$('lever').max=max;setSlider($('lever'),form.lev);$('lev').textContent=form.lev+'×';$('levMax').textContent='Макс. '+max+'×';
  for(const b of $('types').children)b.classList.toggle('on',b.dataset.type===form.type);$('priceRow').hidden=form.type==='market';
  $('long').classList.toggle('on',form.side>0);$('short').classList.toggle('on',form.side<0);
  const s=$('submit');s.className='main wide '+(form.side>0?'':'sell');s.textContent=a?(form.type==='market'?'Открыть ':'Поставить ')+(form.side>0?'лонг':'шорт'):'Открыть счёт';
@@ -1648,7 +1675,7 @@ function editLevels(a,p){
    percent.textContent=label;
    amount.textContent=x?usd(pnl,true):'';
    amount.className=tone(pnl);
-   slider.value=Math.max(0,Math.min(100,Math.round(ratio)));
+   setSlider(slider,Math.max(0,Math.min(100,Math.round(ratio))));
    slider.setAttribute('aria-valuetext',x?label:'Не задан');
    if(Number.isNaN(x))hint.textContent='Недопустимая цена';
    else if(x&&x!==+price.value)hint.textContent='По шагу → '+x.toFixed(meta().dec);

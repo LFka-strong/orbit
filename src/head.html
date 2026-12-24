@@ -146,8 +146,30 @@ details{border-top:1px solid var(--edge);padding:8px 18px;font-size:12px;color:v
 #info.alert{color:var(--r);padding:8px 18px;font-size:13px}
 .types{display:grid;grid-template-columns:repeat(3,1fr);background:#0d141e;border-radius:10px;padding:3px}.types button{background:none;border:0;padding:7px 4px;color:var(--dim);font-size:13px}.types .on{background:#1c2a3b;color:var(--text)}
 .sides{display:grid;grid-template-columns:1fr 1fr;gap:8px}#long.on{background:var(--g);border-color:var(--g);color:#04150f;font-weight:650}#short.on{background:var(--r);border-color:var(--r);color:#1c0509;font-weight:650}
-.panel label,.field{display:grid;gap:5px;font-size:12px;color:var(--dim)}.panel input[type=number]{width:100%;font-size:16px;color:var(--text)}.panel input[type=range]{width:100%;accent-color:var(--a);padding:0;border:0;background:none}
-#share{touch-action:none}.panel .shareValue{display:flex;align-items:center;gap:4px}.panel #sharePct{width:76px;padding:4px 6px;font-size:13px;text-align:right}.shareTicks{display:flex;justify-content:space-between;margin:0 7px;font-size:10px}.shareTicks span{position:relative;text-align:center;width:0;white-space:nowrap;display:flex;justify-content:center;padding-top:7px}.shareTicks span::before{content:"";position:absolute;top:0;width:1px;height:4px;background:var(--dim)}
+.panel label,.field{display:grid;gap:5px;font-size:12px;color:var(--dim)}.panel input[type=number]{width:100%;font-size:16px;color:var(--text)}
+/* Указатель, клавиатура и доступность остаются у нативного range. */
+input[type=range]{--ink:var(--a);--pos:0%;width:100%;height:28px;margin:0;padding:0;border:0;background:none;accent-color:var(--ink);touch-action:none;cursor:pointer}
+.tp input[type=range]{--ink:var(--g)}.sl input[type=range]{--ink:var(--r)}
+@media not all and (forced-colors:active){
+ input[type=range]{
+  -webkit-appearance:none;appearance:none;
+  /* Граница двух половин шкалы следует центру бегунка с отступом 8px по краям. */
+  background-image:radial-gradient(circle closest-side,var(--ink) 90%,transparent 100%),linear-gradient(to right,var(--ink) 50%,#43546b 50%);
+  background-size:16px 16px,calc(200% - 16px) 6px;
+  background-position:var(--pos) center,calc(100% - var(--pos)) center;
+  background-repeat:no-repeat;
+ }
+ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;opacity:0}
+ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;opacity:0}
+ input[type=range]::-moz-range-track{background:none}
+ input[type=range]::-moz-range-progress{background:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ input[type=range],.brush .grip,.brush .bsel{transition-duration:85ms;transition-timing-function:cubic-bezier(.18,.68,.26,1)}
+ input[type=range]{transition-property:background-position}
+ .brush .grip,.brush .bsel{transition-property:left,right}
+}
+.panel .shareValue{display:flex;align-items:center;gap:4px}.panel #sharePct{width:76px;padding:4px 6px;font-size:13px;text-align:right}.shareTicks{display:flex;justify-content:space-between;margin:0 7px;font-size:10px}.shareTicks span{position:relative;text-align:center;width:0;white-space:nowrap;display:flex;justify-content:center;padding-top:7px}.shareTicks span::before{content:"";position:absolute;top:0;width:1px;height:4px;background:var(--dim)}
 .line{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--dim)}.line b{color:var(--text)}
 .levrow{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;text-align:center}.levrow button{padding:6px 13px}
 #levels{display:grid;gap:8px;min-width:0}
@@ -155,8 +177,7 @@ details{border-top:1px solid var(--edge);padding:8px 18px;font-size:12px;color:v
 .orderLevel .line{align-items:center}.orderLevel .line b{font-size:13px}
 .orderPrices{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:8px}
 .orderPrices input{padding:6px 8px}.orderPrices input.source{border-color:var(--a)}
-.orderLevel input[type=range]{min-width:0;flex:1;height:32px;margin:0;cursor:pointer;touch-action:none;accent-color:var(--g)}
-.orderLevel.sl input[type=range]{accent-color:var(--r)}
+.orderLevel input[type=range]{flex:1;height:32px}
 .orderLevel small{color:var(--warn)}.orderLevel small:empty,#orderError:empty{display:none}
 #orderError{font-size:12px}.orderRatio{display:flex;align-items:center;justify-content:space-between;background:#111925;border-radius:10px;font-size:13px;padding:6px 10px}
 #orderRR{font-size:18px;color:var(--a)}
@@ -172,8 +193,7 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
 .levelField{min-width:0;border-top:1px solid var(--edge);padding-top:12px}
 .levelField label{margin-right:auto;font-size:14px;color:var(--text);font-weight:600}
 .levelField b{font-size:15px}.levelField input{width:100%;margin:6px 0 0}
-.levelField input[type=range]{display:block;height:34px;margin:0;padding:0;border:0;background:none;accent-color:var(--g);touch-action:none;cursor:pointer}
-.levelField.sl input[type=range]{accent-color:var(--r)}.levelField small{color:var(--warn)}
+.levelField input[type=range]{display:block;height:34px;margin:0}.levelField small{color:var(--warn)}
 .levelRR{background:#111925;border-radius:10px;padding:10px 12px}.levelRR b{font-size:18px;color:var(--a)}
 .levelEditor p{font-size:12px}.levelEditor p:empty{display:none}.levelEditor .btns button{flex:1}
 @media(max-height:640px){.levelEditor{gap:8px}.levelField{padding-top:6px}.levelRR{padding:6px 10px}}

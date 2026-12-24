@@ -233,13 +233,20 @@ const pageRules=()=>[h('h1',{},'Правила'),...[
 const form={side:1,type:'market',lev:2,tpsl:false};
 let tab='pos',rowsSig='',cells=[],refreshLevels=null;
 const setText=(e,t,c)=>{if(e.textContent!==t)e.textContent=t;if(c!=null&&e.className!==c)e.className=c};
+// Значение для расчётов меняется сразу. CSS сглаживает только его отображение.
+function setSlider(slider,value){
+ if(+slider.value!==value)slider.value=value;
+ const min=+slider.min,span=+slider.max-min;
+ const pos=(span>0?(+slider.value-min)/span*100:0)+'%';
+ if(slider.style&&slider.style.getPropertyValue('--pos')!==pos)slider.style.setProperty('--pos',pos);
+}
 for(const [k,t] of [['market','Рыночный'],['limit','Лимитный'],['stop','Стоп']])$('types').append(h('button',{'data-type':k,on:()=>{form.type=k;if(k!=='market'&&PX[pair.value])$('ordPrice').value=fmt(PX[pair.value].last);uiDirty=true;render();calculate()}},t));
 for(const id of ['long','short'])$(id).onclick=()=>{form.side=id==='long'?1:-1;uiDirty=true;render();calculate()};
 const maxMargin=a=>a?Math.max(0,floorTo(avail(a)/(1+form.lev*plan(a).fee)*.999,.01)):0;
 const clampShare=v=>Math.round(Math.max(0,Math.min(100,v))*10)/10;
 function setShare(v){
  const value=clampShare(v),a=current();
- $('share').value=value;$('sharePct').value=value;
+ setSlider($('share'),value);$('sharePct').value=value;
  if(a)$('margin').value=floorTo(maxMargin(a)*value/100,.01);
  calculate();
 }
@@ -269,7 +276,7 @@ $('share').onkeydown=e=>{
 };
 $('sharePct').oninput=()=>{const input=$('sharePct');if(input.value===''||!Number.isFinite(input.valueAsNumber))return;const start=input.value;setShare(input.valueAsNumber);if(+start===+input.value)input.value=start};
 $('sharePct').onchange=()=>setShare(+$('sharePct').value||0);
-$('margin').oninput=()=>{const m=maxMargin(current()),v=m?clampShare(100*$('margin').value/m):0;$('share').value=v;$('sharePct').value=v;calculate()};
+$('margin').oninput=()=>{const m=maxMargin(current()),v=m?clampShare(100*$('margin').value/m):0;setSlider($('share'),v);$('sharePct').value=v;calculate()};
 const setLev=v=>{const a=current();form.lev=Math.min(a?plan(a).lev:5,Math.max(1,Math.round(v)));uiDirty=true;render();calculate()};
 $('lever').oninput=()=>setLev(+$('lever').value);$('levDown').onclick=()=>setLev(form.lev-1);$('levUp').onclick=()=>setLev(form.lev+1);
 // Каждый уровень хранит только способ ввода. Исходное поле не переписываем на тиках.
@@ -304,14 +311,14 @@ function orderField(key,title){
   price.classList.toggle('source',!byPercent&&price.value!=='');
   percent.classList.toggle('source',byPercent&&percent.value!=='');
   const pos=Number.isFinite(ratio)?Math.max(0,Math.min(100,Math.round(ratio))):0;
-  if(+slider.value!==pos)slider.value=pos;
+  setSlider(slider,pos);
   const outside=(!byPercent&&ratio<0)||ratio>100+1e-9;
   setText(hint,!byPercent&&pnl!=null&&price.valueAsNumber!==x?'По шагу → '+x.toFixed(meta.dec):outside?'Вне шкалы ползунка':'');
   const usdValue=qty&&pnl!=null?pnl*qty:null;
   setText(amount,usd(usdValue,true),tone(usdValue));
   return pnl;
  }
- function reset(){byPercent=false;price.value=percent.value='';slider.value=0}
+ function reset(){byPercent=false;price.value=percent.value='';setSlider(slider,0)}
  return {read,show,reset};
 }
 const orderTP=orderField('tp','Тейк-профит'),orderSL=orderField('sl','Стоп-лосс');
@@ -349,7 +356,7 @@ function renderTrade(){
  const a=current(),list=live(),pick=$('accPick'),sig=list.map(x=>x.id+stage(x).name).join()+S.active;
  if(pick.dataset.sig!==sig){pick.dataset.sig=sig;pick.replaceChildren(...(list.length?list.map(x=>h('option',{value:x.id,selected:x===a},label(x)+' · '+stage(x).name)):[h('option',{},'Нет активных счетов')]))}
  pick.disabled=!list.length;
- const max=a?plan(a).lev:5;form.lev=Math.min(form.lev,max);$('lever').max=max;$('lever').value=form.lev;$('lev').textContent=form.lev+'×';$('levMax').textContent='Макс. '+max+'×';
+ const max=a?plan(a).lev:5;form.lev=Math.min(form.lev,max);$('lever').max=max;setSlider($('lever'),form.lev);$('lev').textContent=form.lev+'×';$('levMax').textContent='Макс. '+max+'×';
  for(const b of $('types').children)b.classList.toggle('on',b.dataset.type===form.type);$('priceRow').hidden=form.type==='market';
  $('long').classList.toggle('on',form.side>0);$('short').classList.toggle('on',form.side<0);
  const s=$('submit');s.className='main wide '+(form.side>0?'':'sell');s.textContent=a?(form.type==='market'?'Открыть ':'Поставить ')+(form.side>0?'лонг':'шорт'):'Открыть счёт';
@@ -419,7 +426,7 @@ function editLevels(a,p){
    percent.textContent=label;
    amount.textContent=x?usd(pnl,true):'';
    amount.className=tone(pnl);
-   slider.value=Math.max(0,Math.min(100,Math.round(ratio)));
+   setSlider(slider,Math.max(0,Math.min(100,Math.round(ratio))));
    slider.setAttribute('aria-valuetext',x?label:'Не задан');
    if(Number.isNaN(x))hint.textContent='Недопустимая цена';
    else if(x&&x!==+price.value)hint.textContent='По шагу → '+x.toFixed(meta().dec);
