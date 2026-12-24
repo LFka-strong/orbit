@@ -174,10 +174,17 @@ input[type=range]{--ink:var(--a);--pos:0%;width:100%;height:28px;margin:0;paddin
 .levrow{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;text-align:center}.levrow button{padding:6px 13px}
 #levels{display:grid;gap:8px;min-width:0}
 .orderLevel{display:grid;gap:4px;min-width:0;padding-top:8px;border-top:1px solid var(--edge)}
-.orderLevel .line{align-items:center}.orderLevel .line b{font-size:13px}
+.orderLevel .line{align-items:center;flex-wrap:wrap}.orderLevel .line b{font-size:13px;margin-right:auto}
 .orderPrices{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:8px}
 .orderPrices input{padding:6px 8px}.orderPrices input.source{border-color:var(--a)}
-.orderLevel input[type=range]{flex:1;height:32px}
+.orderLevel .link,.levelField .link{font-size:12px;white-space:nowrap;min-height:24px}
+.levelPrice{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;margin-top:6px}
+.levelScale{min-width:0;padding:0 8px}
+.levelScale input[type=range]{display:block;height:34px}
+/* Крайние деления совпадают с центрами бегунка диаметром 16px. */
+.levelTicks{display:flex;justify-content:space-between;margin:-5px 8px 0;font-size:12px;color:var(--dim);pointer-events:none;user-select:none}
+.levelTicks span{position:relative;display:flex;justify-content:center;width:0;white-space:nowrap;padding-top:7px}
+.levelTicks span::before{content:"";position:absolute;top:0;left:-.5px;width:1px;height:5px;background:currentColor}
 .orderLevel small{color:var(--warn)}.orderLevel small:empty,#orderError:empty{display:none}
 #orderError{font-size:12px}.orderRatio{display:flex;align-items:center;justify-content:space-between;background:#111925;border-radius:10px;font-size:13px;padding:6px 10px}
 #orderRR{font-size:18px;color:var(--a)}
@@ -192,8 +199,7 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
 .levelEditor h3 span{font-size:13px}.levelEditor .line{align-items:center;flex-wrap:wrap}
 .levelField{min-width:0;border-top:1px solid var(--edge);padding-top:12px}
 .levelField label{margin-right:auto;font-size:14px;color:var(--text);font-weight:600}
-.levelField b{font-size:15px}.levelField input{width:100%;margin:6px 0 0}
-.levelField input[type=range]{display:block;height:34px;margin:0}.levelField small{color:var(--warn)}
+.levelField b{font-size:15px}.levelField input{width:100%}.levelField small{color:var(--warn)}
 .levelRR{background:#111925;border-radius:10px;padding:10px 12px}.levelRR b{font-size:18px;color:var(--a)}
 .levelEditor p{font-size:12px}.levelEditor p:empty{display:none}.levelEditor .btns button{flex:1}
 @media(max-height:640px){.levelEditor{gap:8px}.levelField{padding-top:6px}.levelRR{padding:6px 10px}}
@@ -1489,6 +1495,14 @@ function setSlider(slider,value){
  const pos=(span>0?(+slider.value-min)/span*100:0)+'%';
  if(slider.style&&slider.style.getPropertyValue('--pos')!==pos)slider.style.setProperty('--pos',pos);
 }
+// Отдельная разметка вместо datalist, чтобы браузер не притягивал бегунок к делениям.
+function levelScale(slider){
+ return h('div',{class:'levelScale'},slider,
+  h('div',{class:'levelTicks','aria-hidden':'true'},...[0,25,50,75,100].map(n=>h('span',{},n+'%'))));
+}
+function levelEntry(title,slider,apply){
+ return h('button',{class:'link','aria-label':title+' по цене входа (0%)',on:()=>{slider.value=0;apply()}},'0% · Вход');
+}
 for(const [k,t] of [['market','Рыночный'],['limit','Лимитный'],['stop','Стоп']])$('types').append(h('button',{'data-type':k,on:()=>{form.type=k;if(k!=='market'&&PX[pair.value])$('ordPrice').value=fmt(PX[pair.value].last);uiDirty=true;render();calculate()}},t));
 for(const id of ['long','short'])$(id).onclick=()=>{form.side=id==='long'?1:-1;uiDirty=true;render();calculate()};
 const maxMargin=a=>a?Math.max(0,floorTo(avail(a)/(1+form.lev*plan(a).fee)*.999,.01)):0;
@@ -1542,9 +1556,9 @@ function orderField(key,title){
  price.oninput=()=>select(false);percent.oninput=()=>select(true);
  price.onblur=percent.onblur=()=>calculate();
  box.className='orderLevel '+key;
- box.append(h('div',{class:'line'},h('b',{},title),amount),
+ box.append(h('div',{class:'line'},h('b',{},title),amount,levelEntry(title,slider,slide)),
   h('div',{class:'orderPrices'},h('label',{},'Цена · USD',price),h('label',{},tp?'Прибыль · %':'Риск · %',percent)),
-  h('div',{class:'line'},h('button',{class:'link',on:()=>{slider.value=0;slide()}},'0%'),slider,'100%'),hint);
+  levelScale(slider),hint);
  function read(){
   const field=byPercent?percent:price;
   if(!field.validity.badInput&&field.value==='')return {};
@@ -1684,8 +1698,8 @@ function editLevels(a,p){
   }
   const el=h('div',{class:'levelField '+key},
    h('div',{class:'line'},h('label',{htmlFor:price.id},title),amount,percent),
-   price,slider,
-   h('div',{class:'line'},h('button',{class:'link',on:()=>{slider.value=0;fromSlider()}},'0% · Вход'),hint,'100%'));
+   h('div',{class:'levelPrice'},price,levelEntry(title,slider,fromSlider)),
+   levelScale(slider),hint);
   return {el,read,sync};
  }
  const tp=field('tp','Тейк-профит'),sl=field('sl','Стоп-лосс');
