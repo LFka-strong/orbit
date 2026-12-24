@@ -191,8 +191,9 @@ function toNow(){scale().setAutoScale(true);ts.scrollToPosition(6,false);redraw(
 const autoBtn=h('button',{title:'Подбирать масштаб цены автоматически',on:()=>{scale().setAutoScale(!scale().options().autoScale);buttons()}},'Авто'),logBtn=h('button',{title:'Логарифмическая шкала цены',on:()=>{CH.log=!CH.log;saveCH();applyLog()}},'Лог');
 const applyLog=()=>{scale().applyOptions({mode:CH.log?1:0});scale().setAutoScale(true);buttons();redraw()};
 nav.append(h('button',{class:'wideBtn',id:'indBtn',on:indMenu},'Индикаторы'),h('button',{title:'Показать или убрать панель рисования',id:'toolsBtn',on:()=>{CH.tools=!CH.tools;saveCH();toolsShow()}},'Рисование'),autoBtn,logBtn,
+ h('span',{class:'zoom'},
  ...[['−','Мельче',()=>zoom(1.25)],['+','Крупнее',()=>zoom(.8)],['←','Назад',()=>shift(-20)],['→','Вперёд',()=>shift(20)],['Сейчас','К текущей цене',toNow]].map(([t,title,fn])=>h('button',{title,'aria-label':title,on:()=>{if(bars.length)fn()}},t)),
- h('button',{title:'На весь экран',id:'fullBtn',on:()=>setFull(!isFull())},'⛶'));
+ h('button',{title:'На весь экран',id:'fullBtn',on:()=>setFull(!isFull())},'⛶')));
 $('toNow').onclick=toNow;$('full2').onclick=()=>setFull(!isFull());
 new ResizeObserver(()=>setTimeout(legendValues,60)).observe(box);
 function buttons(){

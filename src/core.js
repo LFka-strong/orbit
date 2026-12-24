@@ -250,12 +250,12 @@ function joinTour(){
 function readTicker(sym,t,ts){
  const last=+t.lastPrice;if(!(last>0))return;
  const old=PX[sym],trade=sym===pair.value&&old?.tradeAt&&ts-old.tradeAt<1000;   // лента точнее тикера, пока она идёт
- PX[sym]={last:trade?old.last:last,mark:+t.markPrice||last,bid:+t.bid1Price||last,ask:+t.ask1Price||last,rate:+t.fundingRate||0,chg:+t.price24hPcnt||0,at:Date.now(),tradeAt:old?.tradeAt||0};
+ PX[sym]={last:trade?old.last:last,mark:+t.markPrice||last,bid:+t.bid1Price||last,ask:+t.ask1Price||last,rate:+t.fundingRate||0,chg:+t.price24hPcnt||0,at:performance.now(),tradeAt:old?.tradeAt||0};
  if(online&&!catching&&leader)onPrice(sym,PX[sym].last);
 }
 function readTrade(sym,price,T){
  const q=PX[sym];if(!q||now()-T>3000)return;        // давняя сделка из снимка не должна исполнять уровни
- q.last=price;q.tradeAt=T;q.at=Date.now();if(online&&!catching&&leader)onPrice(sym,price);
+ q.last=price;q.tradeAt=T;q.at=performance.now();if(online&&!catching&&leader)onPrice(sym,price);
 }
 // Страница была закрыта или без связи: проходим пропущенные бары биржи по порядку, при споре внутри бара сначала худшая цена
 async function catchUp(){
