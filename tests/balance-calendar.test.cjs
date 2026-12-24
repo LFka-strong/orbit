@@ -278,7 +278,7 @@ test('calendar cell and total use the ledger even when equity moves in the oppos
  const ui=fs.readFileSync('src/ui.js','utf8');
  const h=(tag,props,...kids)=>({tag,...props,kids,setAttribute(k,v){this[k]=v}});
  const ctx={pair:{options:[]},addEventListener(){},setInterval(){},localStorage:{getItem:()=>null},
-  h,card:(title,...kids)=>kids,svg:(w,height,body)=>({...h('div'),firstChild:h('svg'),body}),month:null};
+  h,card:(title,...kids)=>kids,svg:(w,height,body)=>({...h('div'),firstChild:h('svg'),body}),month:null,now:()=>start+day};
  const calendar=vm.runInNewContext(source+ui.slice(ui.indexOf('const usd='),ui.indexOf('function h('))+
   ui.slice(ui.indexOf('function daySpark('),ui.indexOf('const histTable='))+'\ncalendar',ctx);
  const a={positions:[],orders:[],balanceLog:[[start-1,10000],[start+hour,9960]]};
@@ -302,7 +302,7 @@ test('calendar separates a known trade from an incomplete balance and labels all
  const ui=fs.readFileSync('src/ui.js','utf8');
  const h=(tag,props,...kids)=>({tag,...props,kids,setAttribute(k,v){this[k]=v}});
  const ctx={pair:{options:[]},addEventListener(){},setInterval(){},localStorage:{getItem:()=>null},
-  h,card:(title,...kids)=>kids,svg:(w,height,body)=>({...h('div'),firstChild:h('svg'),body}),month:null};
+  h,card:(title,...kids)=>kids,svg:(w,height,body)=>({...h('div'),firstChild:h('svg'),body}),month:null,now:()=>start+day};
  const calendar=vm.runInNewContext(source+ui.slice(ui.indexOf('const usd='),ui.indexOf('function h('))+
   ui.slice(ui.indexOf('function daySpark('),ui.indexOf('const histTable='))+'\ncalendar',ctx);
  const a={positions:[],orders:[],created:start+6*hour,balanceLog:[]};

@@ -50,8 +50,17 @@ function balanceDays(a,month,until,observed=until){
  return days;
 }
 
-// Между проводками баланс постоянен. При заданной базе каждая ступень
-// затухает в сторону нуля, без базы у заливки фиксированная глубина.
+// Окно для сегодняшней ячейки: переносим известный баланс на левую
+// границу, сохраняя исходную дневную базу и доступность истории.
+function balanceWindow(day,minutes,until){
+ const stop=Math.min(day.stop,until),start=Math.max(day.start,stop-minutes*60000);
+ if(stop<=start||day.points.at(-1)[0]<start)return null;
+ const points=day.points.filter(p=>p[0]>=start&&p[0]<=stop).map(p=>[...p]);
+ const previous=day.points.filter(p=>p[0]<start).at(-1);
+ if(previous)points.unshift([start,previous[1]]);
+ return points.length?{...day,base:day.base??day.points[0][1],start,stop,points}:null;
+}
+// Между проводками баланс постоянен. Заливка затухает к дневной базе.
 function balanceSpark({start,stop,points},base){
  // Для неполного дня нулём служит первая точка доступного интервала.
  if(base===null)base=points[0][1];
