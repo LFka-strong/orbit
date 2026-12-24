@@ -48,6 +48,14 @@ function extendTime(){
  future.setData(Array.from({length:futureSize},(_,i)=>({time:toTime(n+i)/1000})));
 }
 let settled=false;                               // первый масштаб уже применён библиотекой
+const chartViews=new Map();                       // максимум по одному виду на контракт и интервал
+let viewKey='',fedCount=0,fitFrame=0;
+function rememberView(){
+ const r=ts.getVisibleLogicalRange();
+ if(!viewKey||!settled||!fitted||!r||!fedCount)return;
+ chartViews.set(viewKey,{width:r.to-r.from,offset:r.to-fedCount,end:fedLast,
+  price:scale().options().autoScale?null:scale().getVisibleRange()});
+}
 let nowLine=null,meta={dec:2,tick:.01},runs=[],fitted=false,fedLast=0,hoverT=null;
 let disp=null,goal=null,anim=0,moved=0,glided=0;
 const cv=b=>({time:b.t/1000,open:b.o,high:b.h,low:b.l,close:b.c}),sigOf=b=>b.o+'|'+b.h+'|'+b.l+'|'+b.c+'|'+b.v;
@@ -66,6 +74,7 @@ function point(r,k,i){
  return pl.hist?{time,value:v,color:r.cfg.c[pl.hist[r.calc.up(i)?0:1]]+(r.cfg.type==='vol'?'59':'99')}:{time,value:v};
 }
 function feedRun(r){                               // вся история одного индикатора
+ if(!ready&&preview)return;                       // 250 баров недостаточно для прогрева
  r.calc=r.def.make(r.cfg.p);for(let i=0;i<bars.length;i++)r.calc.at(i);
  r.series.forEach((s,k)=>s.setData(bars.map((_,i)=>point(r,k,i))));
 }
@@ -74,8 +83,10 @@ function sync(){
  const n=bars.length,b=bars[n-1];
  if(full){
   full=false;cancelAnimationFrame(anim);anim=0;disp=goal=null;
-  candles.setData(bars.map(cv));for(const x of bars)x.sig=sigOf(x);for(const r of runs)feedRun(r);
-  fedLast=b.t;if(!fitted||!settled){fitted=true;fit()}
+  candles.setData(bars.map(cv));for(const x of bars)x.sig=sigOf(x);
+  for(const r of runs)feedRun(r);
+  fedLast=b.t;viewKey=pair.value+':'+frame;
+  if(!fitted||!settled){fitted=true;fit()}
   needMore();
  }else{
   let from=n;for(let i=Math.max(0,n-5);i<n;i++)if(bars[i].sig!==sigOf(bars[i])){from=i;break}
@@ -91,11 +102,12 @@ function sync(){
    else if(!anim){glided=moved;anim=requestAnimationFrame(glide)}
   }
  }
+ fedCount=n;
  if(futureBase!==b.t)extendTime();
  const line={price:b.c,color:b.c>=b.o?green:red};
  if(!nowLine)nowLine=candles.createPriceLine({...line,lineWidth:1,lineStyle:1,axisLabelVisible:true,title:'',axisLabelTextColor:'#07111c'});
  else if(nowLine.options().price!==line.price||nowLine.options().color!==line.color)nowLine.applyOptions(line);
- box.classList.remove('stale');$('staleNote').hidden=true;
+ if(ready){box.classList.remove('stale');$('staleNote').hidden=true}else stale();
  legendValues();buttons();redraw();
 }
 function glide(time){
@@ -105,7 +117,9 @@ function glide(time){
  else{for(const k of ['o','h','l','c'])disp[k]+=(goal[k]-disp[k])*u;anim=requestAnimationFrame(glide)}
  candles.update(cv(disp));
 }
-function reset(){                                  // другой контракт или интервал: старые свечи с новыми не смешиваем
+function reset(remember=false){                    // другой контракт или интервал: старые свечи с новыми не смешиваем
+ if(remember)rememberView();
+ cancelAnimationFrame(fitFrame);settled=false;fedCount=0;
  cancelTradeDrag();
  cancelAnimationFrame(futureFrame);futureFrame=futureSize=0;futureBase=null;future.setData([]);
  cancelAnimationFrame(anim);anim=0;disp=goal=null;fitted=false;fedLast=0;hoverT=null;
@@ -115,10 +129,24 @@ function reset(){                                  // другой контра�
  $('staleNote').textContent='Загружаем свечи…';$('staleNote').hidden=false;box.classList.remove('stale');
 }
 function stale(){
- if(bars.length&&!online)box.classList.add('stale');
- $('staleNote').textContent=bars.length?'Нет связи · данные на '+utc(staleAt||now())+' UTC':'Нет данных биржи';$('staleNote').hidden=false;redraw();
+ box.classList.toggle('stale',!!bars.length&&!online);
+ const action=!online?'Нет связи':preview?'Загружаем индикаторы…':'Обновляем свечи…';
+ $('staleNote').textContent=bars.length?action+' · '+utc(staleAt||now())+' UTC':'Нет данных биржи';$('staleNote').hidden=false;redraw();
 }
-function fit(){const n=bars.length,k=box.clientWidth<700?60:140;scale().setAutoScale(true);ts.setVisibleLogicalRange({from:n-k,to:n+Math.round(k/6)});settled=false;requestAnimationFrame(()=>requestAnimationFrame(()=>settled=true))}
+function fit(){
+ const n=bars.length,k=box.clientWidth<700?60:140,v=chartViews.get(viewKey);
+ // У правого края следуем за рынком. При прокрутке в прошлое фиксируем время.
+ const to=v?n+v.offset-(v.offset<0?(fedLast-v.end)/span():0):0;
+ if(v&&to>0){
+  if(v.price)scale().setVisibleRange(v.price);else scale().setAutoScale(true);
+  ts.setVisibleLogicalRange({from:to-v.width,to});
+ }else{
+  if(v&&preview)fitted=false; // нужный участок может появиться с полной историей
+  scale().setAutoScale(true);ts.setVisibleLogicalRange({from:n-k,to:n+Math.round(k/6)});
+ }
+ settled=false;cancelAnimationFrame(fitFrame);
+ fitFrame=requestAnimationFrame(()=>fitFrame=requestAnimationFrame(()=>settled=true));
+}
 function needMore(){                               // подгрузка истории: у левого края или если VWAP не хватает начала периода
  const r=ts.getVisibleLogicalRange(),n=bars.length;if(!n||older.busy)return;
  const vwap=runs.some(x=>x.calc?.anchored&&x.calc.v[0][n-1]===undefined);
