@@ -17,10 +17,11 @@ const balanceChange=(value,base)=>+(value-base).toFixed(8);
 
 // Один проход по журналу для видимого месяца. На границе суток переносим
 // последний известный баланс, а проводка ровно в 00:00 относится к новому дню.
-function balanceDays(a,month,until){
- const log=a.balanceLog,days={};
- if(!log?.length)return days;
- const [y,m]=month.split('-').map(Number),end=Math.min(until,a.closed??until);
+function balanceDays(a,month,until,observed=until){
+ // У закрытого счёта без журнала достоверен хотя бы конечный баланс.
+ const log=a.balanceLog?.length?a.balanceLog:a.closed!=null?[[a.closed,a.bal]]:[],days={};
+ if(!log.length)return days;
+ const [y,m]=month.split('-').map(Number),limit=Math.min(until,a.closed??until),end=Math.min(limit,observed);
  let date=Date.UTC(y,m-1,1),start=mskMidnight(date),i=0;
  while(i<log.length&&log[i][0]<start)i++;
  for(;date<Date.UTC(y,m,1)&&start<=end;date+=DAY){
@@ -35,12 +36,14 @@ function balanceDays(a,month,until){
   }
   if(points.length){
    const first=points[0],tail=points.at(-1);
-   // Первая запись после обрезки журнала или обновления старого счёта
-   // может уже включать сделку. Только открытие счёта даёт точную базу.
-   const opened=!previous&&first[0]===a.created&&first[1]===a.size;
-   const base=previous?previous[1]:opened?a.size:null;
+   // Первая точка фрагмента уже может включать сделку. Она годится
+   // для графика, но не подтверждает баланс на начало дня.
+   const opened=!previous&&first[0]===a.created;
+   const base=(previous||opened)?first[1]:null;
+   const pending=to<Math.min(stop,limit);
+   const plotChange=balanceChange(tail[1],first[1]);
    if(tail[0]<to)points.push([to,tail[1]]);
-   days[dayKey(date)]={start,stop,points,replay,base,opened,change:base==null?null:balanceChange(tail[1],base)};
+   days[dayKey(date)]={start,stop,points,replay,base,opened,pending,plotChange,change:base==null||pending?null:plotChange};
   }
   start=stop;
  }
@@ -50,6 +53,8 @@ function balanceDays(a,month,until){
 // Между проводками баланс постоянен. При заданной базе каждая ступень
 // затухает в сторону нуля, без базы у заливки фиксированная глубина.
 function balanceSpark({start,stop,points},base){
+ // Для неполного дня нулём служит первая точка доступного интервала.
+ if(base===null)base=points[0][1];
  const values=points.map(p=>base==null?p[1]:balanceChange(p[1],base));
  const reference=base==null?values[0]:0;
  const low=Math.min(reference,...values),high=Math.max(reference,...values);
@@ -67,7 +72,7 @@ function balanceSpark({start,stop,points},base){
   if(level!==y)path+='V'+level;
   x=next;y=level;
  }
- return {path,fill,zero};
+ return {path,fill,zero,x,y};
 }
 
 function accountStats(a,range,t){

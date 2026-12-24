@@ -174,6 +174,87 @@ test('a partial journal cannot supply the first baseline but can seed the follow
  }
 });
 
+test('activation uses the recorded balance even when it differs from the nominal size',()=>{
+ const created=start+13*hour+125;
+ const {a,balanceDays,recordBalance}=setup(created);
+ a.bal=a.balanceLog[0][1]=9800;
+ const today=t=>balanceDays(a,'2024-01',t)['2024-01-01'];
+ const first=today(created);
+ assert.equal(first.opened,true);
+ assert.equal(first.base,9800);
+ assert.equal(first.points.length,1);
+ assert.equal(first.points[0][0],created);
+ assert.equal(first.change,0);
+ a.bal+=205.83;recordBalance(a,created+1000);
+ assert.equal(today(created+999).change,0);
+ assert.equal(today(created+1000).change,205.83);
+});
+
+test('an intraday activation and first real close update the calendar without a prior day',()=>{
+ const created=start+14*hour;
+ const {a,open,close,at,tick,stats,balanceDays}=setup(created);
+ at(created+1000);assert.equal(open(),null);
+ at(created+2000);tick(110);close();
+ const d=balanceDays(a,'2024-01',created+2000)['2024-01-01'];
+ assert.equal(d.points[0][0],created);
+ assert.equal(d.points.length,3);
+ assert.equal(d.change,+stats().history[0].net.toFixed(8));
+ assert.equal(d.change,19.9664);
+});
+
+test('the first reliable point anchors only the fragment, never a full-day total',()=>{
+ const {a,balanceDays,balanceSpark}=setup(start-day);
+ a.balanceLog=[[start+6*hour,10205.83],[start+9*hour,10195.83],[start+13*hour,10400]];
+ const d=balanceDays(a,'2024-01',start+12*hour)['2024-01-01'];
+ assert.equal(d.opened,false);
+ assert.equal(d.base,null);assert.equal(d.change,null);
+ assert.equal(d.plotChange,-10);
+ const spark=balanceSpark(d,d.base);
+ assert.equal(spark.zero,3);
+ assert.equal(spark.path,'M40 3H60V28H80');
+ assert.match(spark.fill,/scale\(1 -1\)/);
+});
+
+test('the final millisecond and exact midnight are assigned once across a month boundary',()=>{
+ const {a,balanceDays,recordBalance}=setup(start-day);
+ for(const [offset,v] of [[-1,10205.83],[0,10200],[1,10300]]){
+  a.bal=v;recordBalance(a,start+offset);
+ }
+ const dec=balanceDays(a,'2023-12',start+day)['2023-12-31'];
+ assert.equal(dec.change,205.83);
+ assert.deepEqual(Array.from(dec.points,p=>p[1]),[10000,10205.83,10205.83]);
+ const jan=balanceDays(a,'2024-01',start)['2024-01-01'];
+ assert.equal(jan.base,10205.83);assert.equal(jan.change,-5.83);
+ assert.deepEqual(Array.from(jan.points,p=>p[1]),[10205.83,10200]);
+ assert.equal(balanceDays(a,'2024-01',start+1)['2024-01-01'].change,94.17);
+});
+
+test('legacy closed accounts expose just the closing point when no journal survives',()=>{
+ const {a,balanceDays}=setup(start-day);
+ delete a.balanceLog;a.closed=start+15*hour;a.bal=10205.83;
+ assert.deepEqual(Object.keys(balanceDays(a,'2024-01',a.closed-1)),[]);
+ const days=balanceDays(a,'2024-01',start+2*day);
+ assert.deepEqual(Object.keys(days),['2024-01-01']);
+ const d=days['2024-01-01'];
+ assert.equal(d.points.length,1);assert.deepEqual([...d.points[0]],[a.closed,a.bal]);
+ assert.equal(d.change,null);assert.equal(a.balanceLog,undefined);
+});
+
+test('a sync gap leaves past complete days intact and stops at the last observation',()=>{
+ const {a,balanceDays,recordBalance}=setup(start-day);
+ a.bal=10100;recordBalance(a,start+hour);
+ a.bal=10200;recordBalance(a,start+day+hour);
+ const days=balanceDays(a,'2024-01',start+2*day,start+day+6*hour);
+ assert.deepEqual(Object.keys(days),['2024-01-01','2024-01-02']);
+ assert.equal(days['2024-01-01'].change,100);
+ const partial=days['2024-01-02'];
+ assert.equal(partial.points.at(-1)[0],start+day+6*hour);
+ assert.equal(partial.pending,true);
+ assert.equal(partial.base,10100);assert.equal(partial.plotChange,100);
+ assert.equal(partial.change,null);
+ assert.equal(balanceDays(a,'2024-01',start+2*day)['2024-01-02'].change,100);
+});
+
 test('small commissions determine the calendar result independently of floating gains',()=>{
  const {a,at,open,tick,stats,balanceDays,balanceSpark}=setup();
  at(start+hour);assert.equal(open(),null);tick(110);
@@ -215,4 +296,40 @@ test('calendar cell and total use the ledger even when equity moves in the oppos
  const [incomplete,partial]=render();
  assert.equal(incomplete.kids[0].kids[1].kids[0],'—');
  assert.equal(partial.kids.find(e=>e.tag==='button').kids[2].class,'noBalance');
+});
+
+test('calendar separates a known trade from an incomplete balance and labels all three bases',()=>{
+ const ui=fs.readFileSync('src/ui.js','utf8');
+ const h=(tag,props,...kids)=>({tag,...props,kids,setAttribute(k,v){this[k]=v}});
+ const ctx={pair:{options:[]},addEventListener(){},setInterval(){},localStorage:{getItem:()=>null},
+  h,card:(title,...kids)=>kids,svg:(w,height,body)=>({...h('div'),firstChild:h('svg'),body}),month:null};
+ const calendar=vm.runInNewContext(source+ui.slice(ui.indexOf('const usd='),ui.indexOf('function h('))+
+  ui.slice(ui.indexOf('function daySpark('),ui.indexOf('const histTable='))+'\ncalendar',ctx);
+ const a={positions:[],orders:[],created:start+6*hour,balanceLog:[]};
+ const trade={sym:'ZECUSDT',closed:start+7*hour,net:205.83};
+ const render=until=>{
+  const [head,grid,detail]=calendar(a,{'2024-01-01':null},until,[trade]);
+  const cell=grid.kids.find(e=>e.tag==='button');
+  cell.on();
+  assert.equal(detail.textContent,cell.title);
+  cell.on();
+  assert.equal(detail.textContent,'');
+  return {cell,total:head.kids[0].kids[1].kids[0],title:cell.title};
+ };
+ assert.match(render(trade.closed).title,/итог сделок \+\$205,83/);
+ a.balanceLog.push([start+9*hour,10205.83]);
+ const first=render(start+9*hour);
+ assert.match(first.cell.kids[2].kids[0].body,/<circle cx="60" cy="18"/);
+ a.balanceLog.push([start+12*hour,10195.83]);
+ const part=render(start+15*hour);
+ assert.equal(part.total,'—');
+ assert.match(part.title,/первая доступная точка в 09:00:00 МСК/);
+ assert.match(part.title,/фрагмент.*−\$10,00.*итог сделок \+\$205,83/);
+ assert.equal(part.cell.kids[1].kids[0],'с 09:00');
+ assert.equal(part.cell.class,'day bad');
+ assert.match(part.cell.kids[2].kids[0].body,/M60 3H80V28H100/);
+ a.balanceLog.unshift([a.created,10000]);
+ assert.match(render(start+15*hour).title,/при активации счёта в 06:00:00/);
+ a.created=start-day;a.balanceLog[0][0]=a.created;
+ assert.match(render(start+15*hour).title,/База на 00:00 МСК/);
 });
