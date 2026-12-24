@@ -38,7 +38,10 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 #retry{font-size:12px;padding:6px 10px}
 #bell{position:relative;padding:7px 10px}#bell svg{display:block}
 #bell:not([data-n=""])::after{content:attr(data-n);position:absolute;top:-6px;right:-6px;background:var(--g);color:#04121d;font-size:10px;font-weight:700;border-radius:9px;padding:1px 5px}
-#walletBtn{white-space:nowrap}
+@media(min-width:851px) and (max-width:1000px){
+ #top{gap:8px;padding-inline:10px;font-size:13px}
+ #topnav button,#newBtn{padding-inline:6px}
+}
 #botnav{display:none}
 .moreBtn::after{content:"";display:inline-block;width:6px;height:6px;margin-left:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}.moreBtn[aria-expanded=true]::after{transform:translateY(1px) rotate(225deg)}.moreBtn[aria-expanded=true]{color:var(--text)!important}
 #menu,#coins,#accMenu{position:fixed;z-index:15;width:210px;max-height:calc(100dvh - 90px);overflow:auto;background:#101824;border:1px solid #2a3a50;border-radius:14px;padding:6px;box-shadow:0 14px 40px #000a}#menu button,#menu a,#accMenu button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:9px;padding:10px 12px;color:var(--text);text-decoration:none}#accMenu .bad{color:var(--r)}#accMenu button:hover,#menu button:hover,#menu a:hover,#menu .on,#coins button:hover,#coins .on{background:#1b2a3c}#menu hr,#accMenu hr{border:0;border-top:1px solid #223044;margin:5px 4px}
@@ -251,7 +254,7 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
 </style>
 </head>
 <body>
-<header id="top"><b id="brand">◒ ORBIT</b><nav id="topnav" aria-label="Разделы"></nav><span id="status" role="status"></span><button id="retry">Обновить</button><button id="walletBtn" title="Виртуальный баланс, USD"></button><button id="bell" data-n="" aria-label="Уведомления"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 21h4"/></svg></button><button id="newBtn" class="main">＋ Новый челлендж</button></header>
+<header id="top"><b id="brand">◒ ORBIT</b><nav id="topnav" aria-label="Разделы"></nav><span id="status" role="status"></span><button id="retry">Обновить</button><button id="bell" data-n="" aria-label="Уведомления"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 21h4"/></svg></button><button id="newBtn" class="main">＋ Новый челлендж</button></header>
 <div id="banner" hidden></div>
 <main id="page" hidden></main>
 <main id="trade">
