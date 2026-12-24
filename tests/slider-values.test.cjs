@@ -67,3 +67,103 @@ test('native slider events update the target even when the browser has already s
   assert.equal(slider.value,String(v));assert.equal(slider.target,v);
  }
 });
+
+function gesture(width=300){
+ const {share,point,$}=setup();
+ share.getBoundingClientRect=()=>({left:10,width:width+16});
+ function send(type,p,timeStamp,extra={}){
+  share['on'+type]({...point(p),type,clientX:18+width*p/100,timeStamp,...extra});
+  const v=+share.value;
+  assert.equal(share.target,v);
+  assert.equal(+$('sharePct').value,v);
+  assert.equal(+$('margin').value,10*v);
+  return v;
+ }
+ return {share,send,down:(p,t=0)=>send('pointerdown',p,t),move:(p,t)=>send('pointermove',p,t),
+  up:(p,t)=>send('pointerup',p,t)};
+}
+
+for(const width of [236,690]){
+ test('fast drags cross every quarter without snapping on a '+width+'px track',()=>{
+  const {down,move,up}=gesture(width);
+  down(10);
+  let t=0;
+  for(let p=12;p<=90;p+=2)assert.equal(move(p,t+=16),p);
+  for(let p=88;p>=10;p-=2)assert.equal(move(p,t+=16),p);
+  assert.equal(up(10,t+5),10);
+ });
+
+ test('slow drags snap from both sides on a '+width+'px track',()=>{
+  const {down,move,up}=gesture(width);
+  for(const q of [25,50,75])for(const dir of [-1,1]){
+   down(q-5*dir);
+   assert.equal(move(q-3*dir,80),q);
+   assert.equal(move(q+2*dir,240),q);
+   assert.equal(up(q+2*dir,260),q);
+  }
+ });
+}
+
+test('one continuous drag grabs 25, accelerates through 50, then grabs 75',()=>{
+ const {down,move,up}=gesture();
+ down(18);
+ assert.equal(move(23,160),25);
+ assert.equal(move(24,190),25);
+ assert.equal(move(27,206),27);
+ assert.equal(move(48,260),48);
+ assert.equal(move(52,276),52);
+ assert.equal(move(70,344),70);
+ assert.equal(move(73,440),75);
+ assert.equal(up(74,480),75);
+});
+
+test('the middle speed band preserves the current snap state without chatter',()=>{
+ const {down,move}=gesture();
+ down(20);
+ assert.equal(move(24,60),24);
+ assert.equal(move(25.5,120),25);
+ assert.equal(move(29.5,180),25);
+ assert.equal(move(27,196),27);
+ assert.equal(move(23,256),23);
+});
+
+test('fast release, a stationary pointer and a final coalesced move never force a snap',()=>{
+ const {down,move,up,send}=gesture();
+ down(10);
+ assert.equal(move(23,40),23);
+ assert.equal(send('pointermove',23,150,{clientY:800}),23);
+ assert.equal(up(23,240),23);
+ down(90);
+ assert.equal(up(77,40),77);
+ down(12);
+ assert.equal(move(100,50),100);assert.equal(up(0,100),0);
+});
+
+test('high-frequency samples retain fast motion while a small noisy step stays attached',()=>{
+ const {down,move}=gesture();
+ down(24);
+ assert.equal(move(24.2,1),25);
+ for(let i=2;i<=20;i++)move(24+i*.2,i);
+ assert.equal(move(28.2,21),28);
+});
+
+test('late native touch input cannot desynchronise share, percentage and margin',()=>{
+ const {down,move,share,send,up}=gesture();
+ down(19);assert.equal(move(23,120),25);
+ share.value='23';assert.equal(send('input',23,121),25);
+ assert.equal(move(28,135),28);
+ share.value='27.9';assert.equal(send('input',28,136),28);
+ assert.equal(up(28,140),28);
+});
+
+test('cancellation and lost capture clear the motion history and ignore other pointers',()=>{
+ for(const type of ['pointercancel','lostpointercapture']){
+  const {down,move,share,send}=gesture();
+  down(10);assert.equal(move(52,50),52);
+  assert.equal(send('pointermove',80,51,{pointerId:2}),52);
+  assert.equal(send(type,80,52),52);
+  assert.equal(share.id,null);
+  assert.equal(move(80,53),52);
+  assert.equal(down(52,54),50);
+ }
+});
