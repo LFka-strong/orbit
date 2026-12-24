@@ -43,14 +43,39 @@ function note(text,kind='info'){S.notes.unshift({t:tm(),text,kind,read:false});S
 const label=a=>(a.demo?'Демо':plan(a).name)+' · $'+(a.size/1000)+'K';
 function curve(a){
  const e=equity(a);if(e==null)return;
- const point=[Math.round(tm()),+(a.banked+e-a.size).toFixed(2)];
- if(replayT)point.push('replay'); // цена внутри пропущенной свечи восстановлена
- a.curve.push(point);
- if(a.curve.length>1500)a.curve=a.curve.filter((_,i)=>i%2===0||i>1000);
+ const t=Math.round(tm()),value=+(a.banked+e-a.size).toFixed(8);
+ if(!replayT&&(!leader||!online||catching||a.positions.some(p=>!fresh(p.sym))))return;
+ const points=a.curve??=[],prev=points.at(-1);
+ // Восстановленные свечи не являются наблюдениями внутрисделочного PnL.
+ if(replayT){if(prev?.[2]==='replay')points[points.length-1]=[t,value,'replay'];else points.push([t,value,'replay']);return}
+ a.equitySince??=t;
+ const gap=prev&&(prev[2]==='replay'||t-prev[0]>5000)&&a.positions.length>0;
+ const point=[Math.max(t,prev?.[0]??t),value,...(gap?['gap']:[])];
+ // На спокойном участке достаточно начала и конца горизонтальной линии.
+ // Обновление последней точки не удаляет поворотные точки движения.
+ if(!gap&&prev?.[1]===value&&points.length>1&&points.at(-2)[1]===value&&!prev[2])points[points.length-1]=point;
+ else points.push(point);
+ // Ограничиваем localStorage: старую половину прореживаем по экстремумам,
+ // недавние тики сохраняем полностью. Разрывы остаются границами сегментов.
+ if(points.length>16000){
+  const old=points.splice(0,8000).filter(p=>p[2]!=='replay'),kept=[];
+  for(let i=0;i<old.length;i+=8){
+   const group=old.slice(i,i+8),indices=new Set([0,group.length-1]);
+   let min=0,max=0;
+   group.forEach((p,j)=>{if(p[1]<group[min][1])min=j;if(p[1]>group[max][1])max=j});
+   indices.add(min);indices.add(max);
+   let previous=-1;
+   for(const j of [...indices].sort((a,b)=>a-b)){
+    const p=[...group[j]];
+    if(group.slice(previous+1,j+1).some(q=>q[2]==='gap'))p[2]='gap';
+    kept.push(p);previous=j;
+   }
+  }
+  points.unshift(...kept);
+ }
 }
 
-// Баланс меняется только при расчётах. Не берём для календаря точки equity:
-// в них есть плавающий PnL и прибыль прошлых этапов.
+// Отдельный журнал расчётов баланса; графики статистики используют капитал.
 function recordBalance(a,t=tm()){
  const log=a.balanceLog??=[],prev=log.at(-1);
  if(prev?.[1]===a.bal)return;
@@ -92,7 +117,7 @@ function recordMskOpen(t){
 }
 
 function createAccount(planId,size,opt={}){
- const t=now(),a={id:'A'+S.seq++,plan:planId,size,stage:0,status:'active',bal:size,dayStart:size,hwm:size,days:0,banked:0,paused:false,warned:'',shield:!!opt.shield,shieldUsed:false,boost:!!opt.boost,demo:!!opt.demo,tour:opt.tour||null,ends:opt.ends||0,positions:[],orders:[],hist:[],curve:[[Math.round(t),0]],daily:{},period:{},created:t};
+ const t=now(),a={id:'A'+S.seq++,plan:planId,size,stage:0,status:'active',bal:size,dayStart:size,hwm:size,days:0,banked:0,paused:false,warned:'',shield:!!opt.shield,shieldUsed:false,boost:!!opt.boost,demo:!!opt.demo,tour:opt.tour||null,ends:opt.ends||0,positions:[],orders:[],hist:[],curve:[[Math.round(t),0]],equitySince:t,daily:{},period:{},created:t};
  recordBalance(a,t);
  S.accounts.push(a);S.active=a.id;if(!S.clock)S.clock=t;changed();return a;
 }
@@ -152,17 +177,18 @@ function openPos(a,o,price,trigger=PX[o.sym]?.last){
   const bad=checkLevels(o.side,price,tp,sl,liq,'цены исполнения');if(bad)return bad;
  }
  if(p?.sl&&!sl&&o.side*(p.sl-liq)<=0)return 'После добора стоп-лосс окажется за ценой ликвидации';
- recordMskOpen(tm());
+ recordMskOpen(tm());curve(a);
  a.bal-=charge;recordBalance(a);
  if(p){                                            // добор: объём складывается, цена входа усредняется
   p.entry=entry;p.qty=size;p.margin+=margin;p.fee+=charge;p.liq=liq;p.tick=meta.tick;p.dec=meta.dec;
   if(tp)p.tp=tp;if(sl)p.sl=sl;
  }else a.positions.push({id:S.seq++,sym:o.sym,side:o.side,qty,entry,margin,fee:charge,fund:0,tp,sl,dec:meta.dec,tick:meta.tick,step:o.step,min:o.min,liq,opened:tm()});
+ curve(a);
  return null;
 }
 function closePos(a,p,price,reason,qty=p.qty){
  if(!(price>0))throw Error('Нет цены для закрытия '+p.sym);   // без настоящей цены сделка не исполняется
- recordMskOpen(tm());
+ recordMskOpen(tm());curve(a);
  const part=qty/p.qty,pnl=p.side*qty*(price-p.entry),charge=qty*price*plan(a).fee,openFee=p.fee*part,fund=p.fund*part;
  a.bal+=pnl-charge;
  a.hist.unshift({sym:p.sym,side:p.side,qty,entry:p.entry,exit:price,dec:p.dec,step:p.step,pnl,fee:openFee+charge,fund,net:pnl-openFee-charge-fund,opened:p.opened,closed:tm(),reason});
@@ -346,7 +372,7 @@ function readTicker(sym,t,ts){
  recordMskOpen(now());
  const old=PX[sym],trade=sym===pair.value&&old?.tradeAt&&ts-old.tradeAt<1000;   // лента точнее тикера, пока она идёт
  PX[sym]={last:trade?old.last:last,mark:+t.markPrice||last,bid:+t.bid1Price||last,ask:+t.ask1Price||last,rate:+t.fundingRate||0,chg:+t.price24hPcnt||0,at:performance.now(),tradeAt:old?.tradeAt||0};
- if(online&&!catching&&leader)onPrice(sym,PX[sym].last);
+ if(online&&!catching&&leader){onPrice(sym,PX[sym].last);for(const a of live())if(a.positions.some(p=>p.sym===sym))curve(a)}
 }
 function readTrade(sym,price,T){
  const q=PX[sym];if(!q||now()-T>3000)return;        // давняя сделка из снимка не должна исполнять уровни
@@ -386,11 +412,10 @@ async function catchUp(){
 function onReady(){
  if(S.clock>now()+60000)S.clock=now();               // время счёта ушло вперёд биржи: иначе пропуски никогда бы не досчитались
  catchUp().then(()=>{if(online&&!catching&&leader)clock(now());uiDirty=true})}
-let lastCurve=0;
 setInterval(()=>{
  if(!online||catching||!leader||!fresh())return;   // на устаревших данных время счёта стоит, пропуск досчитает catchUp
  clock(now());
- if(performance.now()-lastCurve>300000){lastCurve=performance.now();for(const a of live())if(a.positions.length)curve(a)}
+ for(const a of live())curve(a);
  save();
 },1000);
 addEventListener('pagehide',save);
