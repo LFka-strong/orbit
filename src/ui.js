@@ -82,7 +82,10 @@ function render(){
  if(S.view==='accounts'&&pageView==='accounts'&&box.firstChild)morph(box.firstChild,kids[0]);else box.replaceChildren(...kids);
  box.dataset.view=pageView=S.view;uiDirty=false;if(S.view==='accounts')afterAccounts();
 }
-setInterval(()=>{if(pressing||$('dialog').open)return;if(uiDirty||S.view==='accounts'||S.view==='tours')render()},1000);
+setInterval(()=>{
+ if(pressing||$('dialog').open)return;
+ if(uiDirty||S.view==='accounts'||S.view==='tours'||S.view==='stats'&&pageSig!==Math.floor(now()/60000))render();
+},1000);
 
 // ───────── счета ─────────
 function limitValues(a){
@@ -129,19 +132,27 @@ function pageNew(){
 
 // ───────── статистика ─────────
 function pageStats(){
+ const t=now();
+ // Таймер экрана может опередить ближайший тик счёта на границе суток.
+ if(t>=nextMskDay)recordMskOpen(t);
+ pageSig=Math.floor(t/60000);
  const all=S.accounts,a=all.find(x=>x.id===statAcc)||current()||all[all.length-1];
  if(!a)return [h('h1',{},'Статистика'),empty('Считать пока нечего','Откройте счёт и закройте первую сделку.',h('button',{class:'main',on:()=>go('new')},'＋ Новый челлендж'))];
- const H=a.hist,w=H.filter(t=>t.net>0),l=H.filter(t=>t.net<=0),sum=(x,f)=>x.reduce((s,t)=>s+f(t),0),gw=sum(w,t=>t.net),gl=-sum(l,t=>t.net),e=a.status==='active'?equity(a):a.bal;
- const daily={...a.daily};if(a.status==='active'&&e!=null)add(daily,dayKey(now()),e-a.dayStart);
- const best=Math.max(0,...Object.values(daily)),avgW=w.length?gw/w.length:0,avgL=l.length?gl/l.length:0;
+ const stats=accountStats(a,statRange,t),{history:H,daily,best}=stats;
+ const w=H.filter(t=>t.net>0),l=H.filter(t=>t.net<=0),sum=(x,f)=>x.reduce((s,t)=>s+f(t),0),gw=sum(w,t=>t.net),gl=-sum(l,t=>t.net);
+ const avgW=w.length?gw/w.length:0,avgL=l.length?gl/l.length:0;
  const kp=(k,v,c,tip)=>h('section',{class:'card kpi',title:tip},h('span',{},k),h('b',{class:c||''},v));
- const sel=h('select',{'aria-label':'Счёт',onchange:x=>{statAcc=x.target.value;x.target.blur();render()}},...all.slice().reverse().map(x=>h('option',{value:x.id,selected:x===a},label(x)+' · '+(x.status==='active'?stage(x).name:x.status==='failed'?'провален':'закрыт'))));
+ const sel=h('select',{'aria-label':'Счёт',onchange:x=>{statAcc=x.target.value;month=null;x.target.blur();render()}},...all.slice().reverse().map(x=>h('option',{value:x.id,selected:x===a},label(x)+' · '+(x.status==='active'?stage(x).name:x.status==='failed'?'провален':'закрыт'))));
  const long=H.filter(t=>t.side>0).length;
+ const ranges=h('div',{class:'seg',role:'group','aria-label':'Период статистики'},...[['1d','1Д'],['1w','1Н'],['1m','1М'],['all','Всё']].map(([k,label])=>
+  h('button',{class:statRange===k?'on':'','aria-pressed':String(statRange===k),on:()=>{statRange=k;month=null;render()}},label)));
  return [h('div',{class:'head'},h('div',{},h('h1',{},'Статистика'),h('div',{class:'chips'},chip(label(a)),chip(a.status==='active'?stage(a).name:a.status==='failed'?'Провален':'Закрыт',a.status==='failed'?'red':'blue'))),sel),
+  h('div',{class:'head'},ranges,h('small',{class:'dim'},statsWhen(stats.start)+' — '+statsWhen(stats.until))),
+  ...stats.warnings.map(text=>h('small',{class:'dim'},text)),
   h('div',{class:'six'},kp('Средний PnL',H.length?usd(sum(H,t=>t.net)/H.length,true):'—',H.length?tone(sum(H,t=>t.net)):'','Средний итог сделки после комиссий и фандинга'),kp('Прибыль к убытку',avgL&&avgW?(avgW/avgL).toFixed(2):'—','','Средняя прибыльная сделка к средней убыточной'),kp('Прибыльных',H.length?pct(w.length/H.length,false,1):'—'),kp('Профит-фактор',gl?(gw/gl).toFixed(2):'—','','Сумма прибылей к сумме убытков'),kp('Лучший день',usd(best,true),tone(best)),kp('Среднее удержание',H.length?dur(sum(H,t=>t.closed-t.opened)/H.length):'—')),
-  h('div',{class:'split even'},curveCard(a,e),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
-  calendar(daily),
-  H.length>0&&card('Закрытые сделки',histTable(H.slice(0,100)))].filter(Boolean);
+  h('div',{class:'split even'},curveCard(stats),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
+  calendar(daily,dayKey(mskWall(stats.until)).slice(0,7)),
+  H.length>0&&card('Закрытые сделки',histTable(H.slice(0,100),statsWhen))].filter(Boolean);
 }
 function gauge(a,b,la,lb,mid,sub){
  const R=62,L=Math.PI*R*1.5,part=a+b?a/(a+b):0,arc='M '+(80-R*Math.SQRT1_2)+' '+(76+R*Math.SQRT1_2)+' A '+R+' '+R+' 0 1 1 '+(80+R*Math.SQRT1_2)+' '+(76+R*Math.SQRT1_2);
@@ -149,25 +160,40 @@ function gauge(a,b,la,lb,mid,sub){
  g.append(h('div',{class:'mid'},h('b',{},mid),h('small',{},sub)));
  return h('div',{class:'inner'},g,h('div',{class:'legend'},h('span',{class:'ok'},la+' '+a),h('span',{class:'bad'},lb+' '+b)));
 }
-function curveCard(a,e){
- const span_={'1d':DAY,'1w':7*DAY,'1m':30*DAY,all:Infinity}[statRange],end=a.status==='active'?now():a.closed,pts=a.curve.filter(p=>p[0]>=end-span_);
- const before=a.curve.filter(p=>p[0]<end-span_).pop();if(before)pts.unshift([end-span_,before[1]]);
- if(a.status==='active'&&e!=null)pts.push([end,a.banked+e-a.size]);
- const v=pts.length?pts[pts.length-1][1]-(before?before[1]:0):0,W=640,Ht=190,ys=pts.map(p=>p[1]),lo=Math.min(0,...ys),hi=Math.max(0,...ys),pad=(hi-lo)*.1||10,t0=pts[0]?.[0]||0,t1=Math.max(t0+1,end);
- const X=t=>(t-t0)/(t1-t0)*W,Y=y=>Ht-(y-lo+pad)/(hi-lo+2*pad)*Ht,line=pts.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join(''),col=v>=0?'#3dd9aa':'#ff7189';
- const g=svg(W,Ht,'<path d="M0 '+Y(0)+'H'+W+'" stroke="#3b4656" stroke-dasharray="4 4"/>'+(pts.length>1?'<path d="'+line+'L'+W+' '+Y(0)+'L0 '+Y(0)+'Z" fill="'+col+'22"/><path d="'+line+'" fill="none" stroke="'+col+'" stroke-width="2" vector-effect="non-scaling-stroke"/>':''),'curve');
+function curveCard({start,until,points,capital,change}){
+ const W=640,H=190,ys=points.map(p=>p[1]),lo=ys.length?Math.min(...ys):0,hi=ys.length?Math.max(...ys):0,pad=(hi-lo)*.1||1;
+ const X=t=>((t-start)/Math.max(1,until-start)*W).toFixed(1),Y=y=>(H-(y-lo+pad)/(hi-lo+2*pad)*H).toFixed(1);
+ const col=change==null?'#76ccff':change>=0?'#3dd9aa':'#ff7189';
+ const line=points.map(([t,y],i)=>(i?'L':'M')+X(t)+' '+Y(y)).join('');
+ const first=points[0],last=points.at(-1);
+ const path=first?'<path d="'+line+'V'+H+'H'+X(first[0])+'Z" fill="'+col+'22"/><path d="'+line+'" fill="none" stroke="'+col+'" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="'+X(last[0])+'" cy="'+Y(last[1])+'" r="3" fill="'+col+'"/>':'';
+ const g=svg(W,H,path,'curve');
  g.firstChild.setAttribute('preserveAspectRatio','none');
- return card(null,h('div',{class:'cardhead'},h('div',{},h('span',{class:'dim'},'Кривая капитала'),h('b',{class:'big '+tone(v)},usd(v,true))),h('div',{class:'seg'},...[['1d','1Д'],['1w','1Н'],['1m','1М'],['all','Всё']].map(([k,t])=>h('button',{class:statRange===k?'on':'',on:()=>{statRange=k;render()}},t)))),g,h('div',{class:'legend dim'},h('span',{},pts[0]?when(t0):''),h('span',{},'от '+usd(lo,true,0)+' до '+usd(hi,true,0)),h('span',{},when(t1))));
+ if(first)g.title=statsWhen(first[0])+' · '+usd(first[1])+' → '+statsWhen(last[0])+' · '+usd(last[1]);
+ const value=(label,v,sign=false)=>h('div',{},h('span',{class:'dim'},label),h('b',{class:'big '+(sign?tone(v):'')},usd(v,sign)));
+ return card(null,h('div',{class:'cardhead'},value('Кривая капитала',capital),value('За период',change,true)),g,
+  h('div',{class:'legend dim'},h('span',{},statsWhen(start)),h('span',{},statsWhen(until))),
+  first&&h('div',{class:'legend dim'},h('span',{},'Мин. '+usd(lo)),h('span',{},'Макс. '+usd(hi))));
 }
-function calendar(daily){
- month=month||dayKey(now()).slice(0,7);const [y,m]=month.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),off=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7;
- const vals=Object.entries(daily).filter(([k])=>k.startsWith(month)),top=Math.max(1,...vals.map(([,v])=>Math.abs(v))),total=vals.reduce((s,[,v])=>s+v,0),move=d=>{const x=new Date(Date.UTC(y,m-1+d,1));month=x.toISOString().slice(0,7);render()};
+function calendar(daily,currentMonth){
+ const months=[...new Set(Object.keys(daily).map(date=>date.slice(0,7)))].sort();
+ const shown=months.includes(month)?month:months.at(-1)||currentMonth,index=months.indexOf(shown);
+ const [y,m]=shown.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),off=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7;
+ const vals=Object.entries(daily).filter(([k])=>k.startsWith(shown)).map(([,v])=>v);
+ const top=Math.max(1,...vals.map(Math.abs)),total=vals.length&&!vals.includes(null)?vals.reduce((s,v)=>s+v,0):null;
+ const move=d=>{month=months[index+d]===currentMonth?null:months[index+d];render()};
  const cells=[...Array(off)].map(()=>h('div',{class:'day none'}));
- for(let i=1;i<=n;i++){const v=daily[month+'-'+String(i).padStart(2,'0')];cells.push(h('div',{class:'day'},h('small',{},String(i).padStart(2,'0')),h('b',{class:tone(v||0)},v?(v>0?'+':'−')+Math.abs(v).toFixed(Math.abs(v)<1000?1:0):'—'),v&&bar(Math.abs(v)/top,v>0?'good':'red')))}
- return card(null,h('div',{class:'cardhead'},h('div',{},h('span',{class:'dim'},'PnL по дням, UTC · дней: '+vals.length),h('b',{class:'big '+tone(total)},usd(total,true))),h('div',{class:'seg'},h('button',{'aria-label':'Прошлый месяц',on:()=>move(-1)},'‹'),h('span',{},new Date(Date.UTC(y,m-1,1)).toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'})),h('button',{'aria-label':'Следующий месяц',on:()=>move(1)},'›'))),
+ for(let i=1;i<=n;i++){
+  const day=String(i).padStart(2,'0'),v=daily[shown+'-'+day];
+  const title=day+'.'+String(m).padStart(2,'0')+'.'+y+' МСК · '+(v===undefined?'Вне периода':v===null?'Неполные данные':usd(v,true));
+  cells.push(h('div',{class:'day',title},h('small',{},day),h('b',{class:tone(v)},v==null?'—':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(Math.abs(v)<1000?1:0)),!!v&&bar(Math.abs(v)/top,v>0?'good':'red')));
+ }
+ const name=new Date(mskMidnight(Date.UTC(y,m-1,1))).toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'Europe/Moscow'});
+ return card(null,h('div',{class:'head'},h('div',{},h('span',{class:'dim'},'PnL по дням, МСК · выбрано дней '+vals.length),h('b',{class:'big '+tone(total)},usd(total,true))),
+  h('div',{class:'seg'},h('button',{'aria-label':'Прошлый месяц',disabled:index<=0,on:()=>move(-1)},'‹'),h('span',{},name),h('button',{'aria-label':'Следующий месяц',disabled:index>=months.length-1,on:()=>move(1)},'›'))),
   h('div',{class:'cal'},...['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>h('small',{class:'dim'},d)),...cells));
 }
-const histTable=list=>table(['Пара','Сторона','Размер','Вход','Выход','PnL','Комиссия','Фандинг','Итог','Причина','Закрыта'],list.map(t=>[coinOf(t.sym),[t.side>0?'Лонг':'Шорт',t.side>0?'ok':'bad'],String(t.qty),t.entry.toFixed(t.dec),t.exit.toFixed(t.dec),[usd(t.pnl,true),tone(t.pnl)],usd(-t.fee),usd(-t.fund),[usd(t.net,true),tone(t.net)],t.reason,when(t.closed)]));
+const histTable=(list,format=when)=>table(['Пара','Сторона','Размер','Вход','Выход','PnL','Комиссия','Фандинг','Итог','Причина','Закрыта'],list.map(t=>[coinOf(t.sym),[t.side>0?'Лонг':'Шорт',t.side>0?'ok':'bad'],String(t.qty),t.entry.toFixed(t.dec),t.exit.toFixed(t.dec),[usd(t.pnl,true),tone(t.pnl)],usd(-t.fee),usd(-t.fund),[usd(t.net,true),tone(t.net)],t.reason,format(t.closed)]));
 
 // ───────── турниры ─────────
 function pageTours(){

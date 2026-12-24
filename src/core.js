@@ -41,7 +41,43 @@ const liqPrice=(side,entry,margin,qty)=>entry*(1-side*Math.min(.95,margin/(qty*e
 
 function note(text,kind='info'){S.notes.unshift({t:tm(),text,kind,read:false});S.notes.length=Math.min(S.notes.length,60);toast(text,kind);uiDirty=true}
 const label=a=>(a.demo?'Демо':plan(a).name)+' · $'+(a.size/1000)+'K';
-function curve(a){const e=equity(a);if(e==null)return;a.curve.push([Math.round(tm()),+(a.banked+e-a.size).toFixed(2)]);if(a.curve.length>1500)a.curve=a.curve.filter((_,i)=>i%2===0||i>1000)}
+function curve(a){
+ const e=equity(a);if(e==null)return;
+ const point=[Math.round(tm()),+(a.banked+e-a.size).toFixed(2)];
+ if(replayT)point.push('replay'); // цена внутри пропущенной свечи восстановлена
+ a.curve.push(point);
+ if(a.curve.length>1500)a.curve=a.curve.filter((_,i)=>i%2===0||i>1000);
+}
+
+// Только для статистики. Календарные поля МСК храним отдельно от времени событий.
+const mskFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+function mskWall(t){
+ const p={};
+ for(const {type,value} of mskFormat.formatToParts(t))if(type!=='literal')p[type]=Number(value);
+ return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second);
+}
+// Обратное преобразование календарной даты в метку начала суток.
+function mskMidnight(date){
+ const t=date-(mskWall(date)-date);
+ return t+(date-mskWall(t));
+}
+let nextMskDay=0,lastLiveTick=0;
+function recordMskOpen(t){
+ if(!leader||!online||catching){lastLiveTick=0;return}
+ const prev=lastLiveTick;lastLiveTick=t;
+ if(t<nextMskDay)return;
+ const date=Math.floor(mskWall(t)/DAY)*DAY,start=mskMidnight(date);
+ nextMskDay=mskMidnight(date+DAY);
+ // Берём последние доступные bid/ask перед первым изменением новых суток.
+ // После разрыва связи свечи не заменяют историческую котировку.
+ if(!prev||prev>=start||t-prev>=5000)return;
+ for(const a of live()){
+  if(a.created>=start||a.positions.some(p=>!fresh(p.sym)))continue;
+  const e=equity(a);
+  if(e!=null)(a.mskOpen??={})[start]=a.banked+e;
+ }
+ uiDirty=true;
+}
 
 function createAccount(planId,size,opt={}){
  const t=now(),a={id:'A'+S.seq++,plan:planId,size,stage:0,status:'active',bal:size,dayStart:size,hwm:size,days:0,banked:0,paused:false,warned:'',shield:!!opt.shield,shieldUsed:false,boost:!!opt.boost,demo:!!opt.demo,tour:opt.tour||null,ends:opt.ends||0,positions:[],orders:[],hist:[],curve:[[Math.round(t),0]],daily:{},period:{},created:t};
@@ -103,6 +139,7 @@ function openPos(a,o,price,trigger=PX[o.sym]?.last){
   const bad=checkLevels(o.side,price,tp,sl,liq,'цены исполнения');if(bad)return bad;
  }
  if(p?.sl&&!sl&&o.side*(p.sl-liq)<=0)return 'После добора стоп-лосс окажется за ценой ликвидации';
+ recordMskOpen(tm());
  a.bal-=charge;
  if(p){                                            // добор: объём складывается, цена входа усредняется
   p.entry=entry;p.qty=size;p.margin+=margin;p.fee+=charge;p.liq=liq;p.tick=meta.tick;p.dec=meta.dec;
@@ -112,6 +149,7 @@ function openPos(a,o,price,trigger=PX[o.sym]?.last){
 }
 function closePos(a,p,price,reason,qty=p.qty){
  if(!(price>0))throw Error('Нет цены для закрытия '+p.sym);   // без настоящей цены сделка не исполняется
+ recordMskOpen(tm());
  const part=qty/p.qty,pnl=p.side*qty*(price-p.entry),charge=qty*price*plan(a).fee,openFee=p.fee*part,fund=p.fund*part;
  a.bal+=pnl-charge;
  a.hist.unshift({sym:p.sym,side:p.side,qty,entry:p.entry,exit:price,dec:p.dec,step:p.step,pnl,fee:openFee+charge,fund,net:pnl-openFee-charge-fund,opened:p.opened,closed:tm(),reason});
@@ -233,6 +271,7 @@ function finish(a,status,reason){
 
 // ───────── время: фандинг и полночь UTC ─────────
 function clock(t){
+ recordMskOpen(t);
  if(!S.clock){S.clock=t;return true}
  for(let b=(Math.floor(S.clock/H8)+1)*H8;b<=t;b+=H8){
   if(live().some(a=>equity(a)==null))return false;  // без цены полночь не считаем, ждём
@@ -286,6 +325,7 @@ function joinTour(){
 // ───────── живые цены и пропущенное время ─────────
 function readTicker(sym,t,ts){
  const last=+t.lastPrice;if(!(last>0))return;
+ recordMskOpen(now());
  const old=PX[sym],trade=sym===pair.value&&old?.tradeAt&&ts-old.tradeAt<1000;   // лента точнее тикера, пока она идёт
  PX[sym]={last:trade?old.last:last,mark:+t.markPrice||last,bid:+t.bid1Price||last,ask:+t.ask1Price||last,rate:+t.fundingRate||0,chg:+t.price24hPcnt||0,at:performance.now(),tradeAt:old?.tradeAt||0};
  if(online&&!catching&&leader)onPrice(sym,PX[sym].last);
