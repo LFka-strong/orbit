@@ -11,7 +11,7 @@ function loadCH(){
   return {...d,...s,draw:s.draw||{}};
  }catch{return d}
 }
-function saveCH(){if(!leader)return;try{localStorage.setItem(CHART_KEY,JSON.stringify(CH))}catch{toast('Браузер не сохраняет рисунки: место закончилось или хранилище закрыто','bad')}}
+function saveCH(){if(!leader)return;try{localStorage.setItem(CHART_KEY,JSON.stringify(CH))}catch{toast('Браузер не сохраняет настройки графика и рисунки: место закончилось или хранилище закрыто','bad')}}
 if(FRAMES.some(f=>f[0]===CH.frame))frame=CH.frame;
 
 const MONTHS=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
@@ -178,8 +178,8 @@ function build(){
   if(def.pane)chart.priceScale('right',at).applyOptions({scaleMargins:{top:.18,bottom:.08}});
   runs.push(r);if(bars.length)feedRun(r);
  }
- stageBox.style.setProperty('--osc',pane*OSC+'px');
- const base=Math.max(200,(isFull()?0:box.clientHeight)-pane*OSC);
+ const base=Math.max(200,chartHeight.update(pane)-pane*OSC);
+ if(!pane)stageBox.style.removeProperty('--main-height');
  chart.panes().forEach((p,i)=>p.setStretchFactor(i?OSC:base));
  legendBuild();if(bars.length&&ready)needMore();redraw();
 }
@@ -206,6 +206,10 @@ function legendValues(){
  if(b)text.push('O '+fmt(b.o),'H '+fmt(b.h),'L '+fmt(b.l),'C '+fmt(b.c),pct(b.c/b.o-1,true),'V '+(b.approx?'≈':'')+b.v.toFixed(decimals(qtyStep)));
  const key=text.join('|');if(head.dataset.key!==key){head.dataset.key=key;head.replaceChildren(...text.map((t,k)=>h('span',{class:k===6?tone(b.c-b.o):k>1&&k<6?'num':''},t)))}
  let top=0;const tops=chart.panes().map(p=>{const t=top;top+=p.getHeight()+1;return t});
+ // Кнопки остаются у нижнего края свечей, не перекрывая короткие панели индикаторов.
+ if(tops.length>1&&stageBox.style.getPropertyValue('--main-height')!==tops[1]+'px'){
+  stageBox.style.setProperty('--main-height',tops[1]+'px');
+ }
  for(const l of legends){
   if(l.r?.pane){l.el.classList.add('pane');const y=(tops[l.r.pane]??0)+3+'px';if(l.el.style.top!==y)l.el.style.top=y}
   l.vals.forEach((e,k)=>{const v=b&&l.r?.calc?.v[k]?.[i],f=l.r?.def;setText(e,v===undefined||!isFinite(v)?l.r?'—':'':f.int?Number(v).toLocaleString('ru',{notation:'compact',maximumFractionDigits:2}):v.toFixed(f.dec??(f.pane?meta.dec+1:meta.dec)))});
@@ -250,7 +254,8 @@ nav.append(h('button',{class:'wideBtn',id:'indBtn',on:indMenu},'Индикато
  ...[['−','Мельче',()=>zoom(1.25)],['+','Крупнее',()=>zoom(.8)],['←','Назад',()=>shift(-20)],['→','Вперёд',()=>shift(20)],['Сейчас','К текущей цене',toNow]].map(([t,title,fn])=>h('button',{title,'aria-label':title,on:()=>{if(bars.length)fn()}},t)),
  h('button',{title:'На весь экран',id:'fullBtn',on:()=>setFull(!isFull())},'⛶')));
 $('toNow').onclick=toNow;$('full2').onclick=()=>setFull(!isFull());
-new ResizeObserver(()=>setTimeout(legendValues,60)).observe(box);
+// Lightweight Charts сам меняет размер холста. Обновляем подписи после раскладки панелей.
+new ResizeObserver(()=>requestAnimationFrame(legendValues)).observe(box);
 function buttons(){
  const set=(e,on)=>{if(e.classList.contains('on')!==on)e.classList.toggle('on',on)};
  set(autoBtn,scale().options().autoScale);set(logBtn,!!CH.log);const away=!bars.length||ts.scrollPosition()>-3;if($('toNow').hidden!==away)$('toNow').hidden=away;
@@ -260,6 +265,7 @@ function toolsShow(){$('tools').hidden=!CH.tools;$('toolsBtn').classList.toggle(
 // ───────── полный экран ─────────
 const isFull=()=>document.body.classList.contains('full');
 function setFull(on){
+ chartHeight.cancel();
  document.body.classList.toggle('full',on);$('fullBtn').classList.toggle('on',on);chart.applyOptions({handleScroll:{vertTouchDrag:on}});
  const tg=window.Telegram?.WebApp,inTg=tg?.platform&&tg.platform!=='unknown';
  try{
