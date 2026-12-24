@@ -104,6 +104,19 @@ for(const width of [236,690]){
  });
 }
 
+test('the thumb follows the pointer without a transition until the active drag ends',()=>{
+ for(const end of ['pointerup','pointercancel','lostpointercapture']){
+  const {share,down,move,send}=gesture();
+  down(100);
+  assert.equal(share.style.transition,'none');
+  assert.equal(move(8,16),8);
+  send('pointerup',8,17,{pointerId:2});
+  assert.equal(share.style.transition,'none');
+  assert.equal(send(end,85,32),end==='pointerup'?85:8);
+  assert.equal(share.style.transition,'');
+ }
+});
+
 test('one continuous drag grabs 25, accelerates through 50, then grabs 75',()=>{
  const {down,move,up}=gesture();
  down(18);

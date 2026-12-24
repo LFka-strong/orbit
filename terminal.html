@@ -1737,15 +1737,22 @@ function dragShare(e){
 }
 $('share').onpointerdown=e=>{
  if(!e.isPrimary||e.button!==0||shareDrag)return;
- e.preventDefault();$('share').focus();shareDrag={id:e.pointerId,magnet:null,samples:[]};
- $('share').setPointerCapture(e.pointerId);dragShare(e);
+ const slider=$('share');
+ e.preventDefault();slider.focus();shareDrag={id:e.pointerId,magnet:null,samples:[]};
+ // При перетаскивании переход на каждом шаге заставляет бегунок отставать.
+ slider.style.transition='none';
+ slider.setPointerCapture(e.pointerId);dragShare(e);
 };
 $('share').onpointermove=e=>{if(e.pointerId===shareDrag?.id){e.preventDefault();dragShare(e)}};
 function endShareDrag(e){
  if(e.pointerId!==shareDrag?.id)return;
  if(e.type==='pointerup')dragShare(e);
  shareDrag=null;
- if($('share').hasPointerCapture(e.pointerId))$('share').releasePointerCapture(e.pointerId);
+ const slider=$('share');
+ // Применяем последнюю координату до возврата анимации, даже при отпускании между кадрами.
+ void slider.offsetWidth;
+ slider.style.transition='';
+ if(slider.hasPointerCapture(e.pointerId))slider.releasePointerCapture(e.pointerId);
 }
 $('share').onpointerup=endShareDrag;$('share').onpointercancel=endShareDrag;$('share').onlostpointercapture=endShareDrag;
 $('share').oninput=()=>{
