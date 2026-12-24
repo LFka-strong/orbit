@@ -150,7 +150,16 @@ details{border-top:1px solid var(--edge);padding:8px 18px;font-size:12px;color:v
 #share{touch-action:none}.panel .shareValue{display:flex;align-items:center;gap:4px}.panel #sharePct{width:76px;padding:4px 6px;font-size:13px;text-align:right}.shareTicks{display:flex;justify-content:space-between;margin:0 7px;font-size:10px}.shareTicks span{position:relative;text-align:center;width:0;white-space:nowrap;display:flex;justify-content:center;padding-top:7px}.shareTicks span::before{content:"";position:absolute;top:0;width:1px;height:4px;background:var(--dim)}
 .line{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--dim)}.line b{color:var(--text)}
 .levrow{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;text-align:center}.levrow button{padding:6px 13px}
-#levels{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#levels{display:grid;gap:8px;min-width:0}
+.orderLevel{display:grid;gap:4px;min-width:0;padding-top:8px;border-top:1px solid var(--edge)}
+.orderLevel .line{align-items:center}.orderLevel .line b{font-size:13px}
+.orderPrices{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:8px}
+.orderPrices input{padding:6px 8px}.orderPrices input.source{border-color:var(--a)}
+.orderLevel input[type=range]{min-width:0;flex:1;height:32px;margin:0;cursor:pointer;touch-action:none;accent-color:var(--g)}
+.orderLevel.sl input[type=range]{accent-color:var(--r)}
+.orderLevel small{color:var(--warn)}.orderLevel small:empty,#orderError:empty{display:none}
+#orderError{font-size:12px}.orderRatio{display:flex;align-items:center;justify-content:space-between;background:#111925;border-radius:10px;font-size:13px;padding:6px 10px}
+#orderRR{font-size:18px;color:var(--a)}
 .switch{display:flex!important;justify-content:space-between;align-items:center;cursor:pointer}.switch input{accent-color:var(--a);width:18px;height:18px}
 #out{display:grid;gap:7px;font-size:12px}#out .kv b{font-weight:600}#why{font-size:12px;color:var(--dim)}
 #riskBox{border-top:1px solid var(--edge);padding-top:12px}#riskBox .limit{font-size:12px}#riskBox:empty{display:none}
@@ -222,9 +231,15 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
  <div class="field"><span class="line"><span>Размер <b id="sizeOut">—</b></span><label class="shareValue"><input id="sharePct" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="0" aria-label="Доля свободных средств в процентах"><span>%</span></label></span><input type="range" min="0" max="100" step="0.1" value="0" id="share" aria-label="Доля свободных средств"><div class="shareTicks" aria-hidden="true"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div></div>
  <div class="field"><span class="line">Плечо<span id="levMax"></span></span><div class="levrow"><button id="levDown" aria-label="Меньше плечо">−</button><b id="lev">2×</b><button id="levUp" aria-label="Больше плечо">+</button></div><input type="range" min="1" max="5" value="2" id="lever" aria-label="Плечо"></div>
  <label class="switch">Тейк-профит / Стоп-лосс<input type="checkbox" id="tpsl"></label>
- <div id="levels" hidden><label>Тейк<input id="tp" type="number" inputmode="decimal" step="any" min="0"></label><label>Стоп<input id="sl" type="number" inputmode="decimal" step="any" min="0"></label></div>
+ <div id="levels" hidden>
+  <small>Проценты от маржи с учётом плеча, до комиссий, спреда и фандинга. 0% — цена входа. Пустое поле — без уровня.</small>
+  <small id="addLevelNote" hidden>При доборе расчёт идёт по новой заявке. Заданные уровни действуют на всю позицию.</small>
+  <div id="orderTP"></div><div id="orderSL"></div>
+  <div class="orderRatio">Прибыль / риск (RR)<b id="orderRR">—</b></div>
+  <p id="orderError" class="bad" role="status"></p>
+ </div>
  <button id="submit" class="main wide"></button>
- <div id="out"><div class="kv"><span>Маржа / Позиция</span><b></b></div><div class="kv"><span>Вход → Ликвидация</span><b></b></div><div class="kv"><span>Комиссия и спред</span><b></b></div><div class="kv lv"><span>По тейку</span><b></b></div><div class="kv lv"><span>По стопу</span><b></b></div></div>
+ <div id="out"><div class="kv"><span>Маржа / Позиция</span><b></b></div><div class="kv"><span>Вход → Ликвидация</span><b></b></div><div class="kv"><span>Комиссия и спред</span><b></b></div></div>
  <p id="why"></p>
  <div id="riskBox"></div>
  <p id="riskStatus" role="status" hidden></p>
@@ -657,7 +672,7 @@ $('check').onclick=async()=>{
   box.replaceChildren(table);merge(j);
  }catch(e){if(id===chartGen)box.textContent='Сверка не удалась: '+e.message}
 };
-pair.onchange=()=>{for(const x of ['ordPrice','tp','sl'])$(x).value='';uiDirty=true;S.pair=pair.value;pairLabel();rowsSig='';openChart(true)};
+pair.onchange=()=>{$('ordPrice').value='';orderTP.reset();orderSL.reset();uiDirty=true;S.pair=pair.value;pairLabel();rowsSig='';openChart(true)};
 $('retry').onclick=()=>{attempt=0;connect()};
 // ═════════ СЧЕТА, СДЕЛКИ И ПРАВИЛА ═════════
 // Всё виртуальное и хранится в этом браузере. Заявки никуда не отправляются.
@@ -719,17 +734,56 @@ function buy(id,size,o){
 }
 
 // ───────── исполнение ─────────
-function openPos(a,o,price){                       // o: {sym,side,margin,lev,tp,sl,dec,tick,step,min}. Возвращает текст ошибки или null
+function orderEntry(type,side,price,q,meta){
+ if(type==='market')return (side>0?q?.ask:q?.bid)||0;
+ return meta&&price>0?levelPrice(price,meta):0;
+}
+// tpPct и slPct независимы. Ноль процентов задаёт вход, отсутствие процента оставляет цену.
+function orderLevels(o,entry,meta,trigger,liq,reference){
+ function resolve(key,dir){
+  const percent=o[key+'Pct'],price=o[key];
+  if(percent==null&&(price==null||price===0))return 0;
+  if(percent!=null&&(!Number.isFinite(percent)||percent<0))return NaN;
+  const raw=percent==null?price:entry+dir*(percent/100)*entry/o.lev;
+  if(!Number.isFinite(raw)||raw<=0)return NaN;
+  return levelPrice(raw,meta)||NaN;
+ }
+ const tp=resolve('tp',o.side),sl=resolve('sl',-o.side);
+ for(const key of ['tp','sl']){
+  if(Number.isFinite(key==='tp'?tp:sl))continue;
+  const name=key==='tp'?'Тейк-профит':'Стоп-лосс',pct=o[key+'Pct'];
+  const reason=pct==null?'введите положительную цену или очистите поле':
+   !Number.isFinite(pct)||pct<0?'процент должен быть числом от нуля':'при таком проценте цена выходит за допустимые границы';
+  return {tp,sl,error:name+' — '+reason};
+ }
+ return {tp,sl,error:checkLevels(o.side,trigger,tp,sl,liq,reference)};
+}
+const rewardRisk=(profit,risk)=>profit>0&&risk>0&&Number.isFinite(profit/risk)?(profit/risk).toFixed(2).replace('.',','):'—';
+
+function openPos(a,o,price,trigger=PX[o.sym]?.last){
+ if(!Number.isFinite(price)||price<=0||!Number.isFinite(trigger)||trigger<=0)return 'Нет цены исполнения';
  const fee=plan(a).fee,qty=floorTo(o.margin*o.lev/price,o.step);
  if(!qty||qty<o.min-1e-12)return 'Меньше минимального размера: '+o.min+' '+coinOf(o.sym);
  const cost=qty*price,margin=cost/o.lev,charge=cost*fee;
  if(margin+charge>avail(a)+1e-6)return 'Не хватает свободных средств';
- a.bal-=charge;
  const p=a.positions.find(x=>x.sym===o.sym&&x.side===o.side);
+ const size=p?+(p.qty+qty).toFixed(decimals(o.step)):qty;
+ const entry=p?(p.entry*p.qty+cost)/(p.qty+qty):price;
+ const liq=liqPrice(o.side,entry,(p?.margin||0)+margin,size);
+ // Сначала проверяем фактическое исполнение, затем списываем комиссию и меняем позицию.
+ const meta=META[o.sym]||o;
+ const {tp,sl,error}=orderLevels(o,price,meta,trigger,liq,'текущей цены');
+ if(error)return error;
+ if(o.type==='limit'||o.type==='stop'){
+  if((o.tpPct==null&&tp!==(o.tp||0))||(o.slPct==null&&sl!==(o.sl||0)))return 'Изменился шаг цены TP / SL';
+  const bad=checkLevels(o.side,price,tp,sl,liq,'цены исполнения');if(bad)return bad;
+ }
+ if(p?.sl&&!sl&&o.side*(p.sl-liq)<=0)return 'После добора стоп-лосс окажется за ценой ликвидации';
+ a.bal-=charge;
  if(p){                                            // добор: объём складывается, цена входа усредняется
-  p.entry=(p.entry*p.qty+cost)/(p.qty+qty);p.qty=+(p.qty+qty).toFixed(decimals(o.step));p.margin+=margin;p.fee+=charge;
-  if(o.tp)p.tp=o.tp;if(o.sl)p.sl=o.sl;p.liq=liqPrice(p.side,p.entry,p.margin,p.qty);
- }else a.positions.push({id:S.seq++,sym:o.sym,side:o.side,qty,entry:price,margin,fee:charge,fund:0,tp:o.tp||0,sl:o.sl||0,dec:o.dec,tick:o.tick,step:o.step,min:o.min,liq:liqPrice(o.side,price,margin,qty),opened:tm()});
+  p.entry=entry;p.qty=size;p.margin+=margin;p.fee+=charge;p.liq=liq;p.tick=meta.tick;p.dec=meta.dec;
+  if(tp)p.tp=tp;if(sl)p.sl=sl;
+ }else a.positions.push({id:S.seq++,sym:o.sym,side:o.side,qty,entry,margin,fee:charge,fund:0,tp,sl,dec:meta.dec,tick:meta.tick,step:o.step,min:o.min,liq,opened:tm()});
  return null;
 }
 function closePos(a,p,price,reason,qty=p.qty){
@@ -751,23 +805,21 @@ const tradeBlock=(a,...syms)=>!leader?'Orbit открыт в другой вкл
 function submitOrder(a,o){                               // o.type: market | limit | stop
  const why=tradeBlock(a,o.sym);if(why)return why;
  const q=PX[o.sym],m=META[o.sym];if(!q||!m)return 'Нет живой цены';
- const grid=x=>+(Math.round(x*10**m.dec)/10**m.dec).toFixed(m.dec);
- if(!(o.margin>0))return 'Введите маржу';
+ if(!Number.isFinite(o.margin)||o.margin<=0)return 'Введите маржу';
  if(!(o.lev>=1&&o.lev<=plan(a).lev))return 'Плечо от 1 до '+plan(a).lev;
- const at=o.type==='market'?(o.side>0?q.ask:q.bid):grid(+o.price||0);
- if(!(at>0))return 'Введите цену заявки';
+ const at=orderEntry(o.type,o.side,o.price,q,m);
+ if(!Number.isFinite(at)||at<=0)return 'Введите цену заявки';
  if(o.type==='limit'&&o.side*(q.last-at)<=0)return 'Лимит ставится '+(o.side>0?'ниже':'выше')+' текущей цены';
  if(o.type==='stop'&&o.side*(at-q.last)<=0)return 'Стоп-заявка ставится '+(o.side>0?'выше':'ниже')+' текущей цены';
- const base=o.type==='market'?q.last:at,tp=o.tp?grid(+o.tp):0,sl=o.sl?grid(+o.sl):0,bad=checkLevels(o.side,base,tp,sl,at*(1-o.side*Math.min(.95,1/o.lev)));
- if(bad)return bad;
- const order={sym:o.sym,side:o.side,margin:+o.margin,lev:o.lev,tp,sl,dec:m.dec,tick:m.tick,step:m.step,min:m.min};
- if(o.type==='market'){const e=openPos(a,order,at);if(e)return e;curve(a);checkRisk(a)}
+ if(o.type==='market'){const e=openPos(a,{...o,step:m.step,min:m.min},at);if(e)return e;curve(a);checkRisk(a)}
  else{
+  const {tp,sl,error}=orderLevels(o,at,m,at,liqPrice(o.side,at,at/o.lev,1),'цены заявки');
+  if(error)return error;
   const qty=floorTo(o.margin*o.lev/at,m.step);
   if(!qty||qty<m.min-1e-12)return 'Меньше минимального размера: '+m.min+' '+coinOf(o.sym);
   if(o.margin*(1+o.lev*plan(a).fee)>avail(a)+1e-6)return 'Не хватает свободных средств';
   if(a.orders.length>=30)return 'Не больше 30 активных заявок';
-  a.orders.push({...order,id:S.seq++,type:o.type,price:at,created:now()});
+  a.orders.push({...o,tp,sl,dec:m.dec,tick:m.tick,step:m.step,min:m.min,id:S.seq++,price:at,created:now()});
  }
  changed();return null;
 }
@@ -831,7 +883,7 @@ function step(a,sym,price){                        // true, если что-то
   const cross=o.type==='limit'?o.side*(price-o.price)<=0:o.side*(price-o.price)>=0;
   if(!cross)continue;
   a.orders=a.orders.filter(x=>x!==o);hit=true;
-  const e=a.paused?'торговля на паузе':openPos(a,o,o.type==='limit'?o.price:price+o.side*half);
+  const e=a.paused?'торговля на паузе':openPos(a,o,o.type==='limit'?o.price:price+o.side*half,price);
   note(e?'Заявка '+coinOf(sym)+' отменена: '+e:'Заявка исполнена: '+coinOf(sym)+' '+(o.side>0?'лонг':'шорт'),e?'bad':'ok');
  }
  checkRisk(a);if(hit)changed();return hit;
@@ -1208,23 +1260,76 @@ $('sharePct').onchange=()=>setShare(+$('sharePct').value||0);
 $('margin').oninput=()=>{const m=maxMargin(current()),v=m?clampShare(100*$('margin').value/m):0;$('share').value=v;$('sharePct').value=v;calculate()};
 const setLev=v=>{const a=current();form.lev=Math.min(a?plan(a).lev:5,Math.max(1,Math.round(v)));uiDirty=true;render();calculate()};
 $('lever').oninput=()=>setLev(+$('lever').value);$('levDown').onclick=()=>setLev(form.lev-1);$('levUp').onclick=()=>setLev(form.lev+1);
+// Каждый уровень хранит только способ ввода. Исходное поле не переписываем на тиках.
+function orderField(key,title){
+ const tp=key==='tp',box=$('order'+key.toUpperCase()),amount=h('span'),hint=h('small');
+ const input=(id,label)=>h('input',{id,type:'number',step:'any',inputMode:'decimal',placeholder:'—','aria-label':title+' · '+label});
+ const price=input(key,'цена'),percent=input(key+'Pct','процент от маржи');
+ const slider=h('input',{id:key+'Range',type:'range',min:0,max:100,step:1,value:0,'aria-label':title+' в процентах'});
+ let byPercent=false;
+ function select(pct){byPercent=pct;calculate()}
+ function slide(){percent.value=slider.value;select(true)}
+ slider.oninput=slide;
+ slider.onclick=()=>{if(!byPercent||!percent.value)slide()};
+ price.oninput=()=>select(false);percent.oninput=()=>select(true);
+ price.onblur=percent.onblur=()=>calculate();
+ box.className='orderLevel '+key;
+ box.append(h('div',{class:'line'},h('b',{},title),amount),
+  h('div',{class:'orderPrices'},h('label',{},'Цена · USD',price),h('label',{},tp?'Прибыль · %':'Риск · %',percent)),
+  h('div',{class:'line'},h('button',{class:'link',on:()=>{slider.value=0;slide()}},'0%'),slider,'100%'),hint);
+ function read(){
+  const field=byPercent?percent:price;
+  if(!field.validity.badInput&&field.value==='')return {};
+  const x=field.valueAsNumber;
+  return byPercent?{[key+'Pct']:x}:{[key]:x>0?x:NaN};
+ }
+ function show(x,at,qty,meta){
+  const pnl=x>0&&Number.isFinite(x)?form.side*(x-at):null;
+  const ratio=byPercent?percent.valueAsNumber:pnl==null?NaN:(tp?pnl:-pnl)*form.lev*100/at;
+  const derived=byPercent?price:percent;
+  const value=pnl==null?'':byPercent?x.toFixed(meta.dec):String(+ratio.toFixed(4));
+  if(derived!==document.activeElement&&derived.value!==value)derived.value=value;
+  price.classList.toggle('source',!byPercent&&price.value!=='');
+  percent.classList.toggle('source',byPercent&&percent.value!=='');
+  const pos=Number.isFinite(ratio)?Math.max(0,Math.min(100,Math.round(ratio))):0;
+  if(+slider.value!==pos)slider.value=pos;
+  const outside=(!byPercent&&ratio<0)||ratio>100+1e-9;
+  setText(hint,!byPercent&&pnl!=null&&price.valueAsNumber!==x?'По шагу → '+x.toFixed(meta.dec):outside?'Вне шкалы ползунка':'');
+  const usdValue=qty&&pnl!=null?pnl*qty:null;
+  setText(amount,usd(usdValue,true),tone(usdValue));
+  return pnl;
+ }
+ function reset(){byPercent=false;price.value=percent.value='';slider.value=0}
+ return {read,show,reset};
+}
+const orderTP=orderField('tp','Тейк-профит'),orderSL=orderField('sl','Стоп-лосс');
+const selectedLevels=()=>form.tpsl?{...orderTP.read(),...orderSL.read()}:{};
+function previewLevels(at,qty,meta,q){
+ const market=form.type==='market';
+ const levels=at>0&&meta?orderLevels({...form,...selectedLevels()},at,meta,market?q.last:at,
+  liqPrice(form.side,at,at/form.lev,1),market?'текущей цены':'цены заявки'):{};
+ const gain=orderTP.show(levels.tp,at,qty,meta),loss=orderSL.show(levels.sl,at,qty,meta);
+ setText($('orderRR'),rewardRisk(gain,-loss));
+ setText($('orderError'),levels.error||'');
+ $('addLevelNote').hidden=!current()?.positions.some(p=>p.sym===pair.value&&p.side===form.side);
+}
 $('tpsl').onchange=()=>{form.tpsl=$('tpsl').checked;$('levels').hidden=!form.tpsl;calculate()};
-for(const id of ['ordPrice','tp','sl'])$(id).oninput=()=>calculate();
+$('ordPrice').oninput=calculate;
 $('accPick').onchange=()=>{S.active=$('accPick').value;$('accPick').blur();rowsSig='';changed();setLev(form.lev)};
 $('submit').onclick=()=>{
  const a=current();if(!a)return go(live().length?'accounts':'new');
- const e=submitOrder(a,{sym:pair.value,side:form.side,type:form.type,margin:+$('margin').value,lev:form.lev,price:+$('ordPrice').value,tp:form.tpsl?+$('tp').value:0,sl:form.tpsl?+$('sl').value:0});
+ const e=submitOrder(a,{sym:pair.value,side:form.side,type:form.type,margin:+$('margin').value,lev:form.lev,price:+$('ordPrice').value,...selectedLevels()});
  if(e)toast(e,'bad');else{toast(form.type==='market'?'Позиция открыта':'Заявка поставлена','ok');if(form.type!=='market')tab='ord'}
  uiDirty=true;render();calculate();
 };
 function calculate(){                              // сводка по заявке, вызывается на каждом кадре с новой ценой
  if(S.view!=='trade')return;
  const a=current(),q=online&&PX[pair.value],m=+$('margin').value,out=$('out'),meta=META[pair.value];
- const at=q?form.type==='market'?(form.side>0?q.ask:q.bid):+$('ordPrice').value:0,qty=at>0&&m>0&&meta?floorTo(m*form.lev/at,meta.step):0,cost=qty*at,fee=a?cost*plan(a).fee:0;
+ const at=orderEntry(form.type,form.side,+$('ordPrice').value,q,meta),qty=at>0&&m>0&&meta?floorTo(m*form.lev/at,meta.step):0,cost=qty*at,fee=a?cost*plan(a).fee:0;
  liveCoins();setText($('avail'),a?usd(avail(a)):'—');setText($('sizeOut'),qty?qty+' '+coinOf(pair.value):'—');
  const vals=[qty?usd(cost/form.lev)+' / '+usd(cost):'—',qty?fmt(at)+' → '+fmt(liqPrice(form.side,at,cost/form.lev,qty)):'—',a&&qty?usd(fee+(form.type==='market'?qty*(q.ask-q.bid)/2:0)):'—'];
- const lv=(id)=>{const x=+$(id).value;return form.tpsl&&x>0&&qty?usd(form.side*qty*(x-at),true):'—'};vals.push(lv('tp'),lv('sl'));
- [...out.querySelectorAll('b')].forEach((b,i)=>setText(b,vals[i]));for(const r of out.querySelectorAll('.lv'))r.hidden=!form.tpsl;
+ if(form.tpsl)previewLevels(at,qty,meta,q);
+ [...out.querySelectorAll('b')].forEach((b,i)=>setText(b,vals[i]));
  setText($('why'),tradeBlock(a,pair.value)||'Виртуальная сделка, на биржу ничего не отправляется');
  liveRows(a);liveLimits(a);
 }
@@ -1256,7 +1361,8 @@ function rows(a){
   })):h('p',{class:'nothing'},'Открытых позиций нет');
  }else if(tab==='ord'){
   const list=a.orders.filter(mine);
-  el=list.length?table(['Пара','Тип','Сторона','Цена','Маржа','Плечо','TP / SL','Создана',''],list.map(o=>[goPair(o),o.type==='limit'?'Лимит':'Стоп',sideCell(o),o.price.toFixed(o.dec),usd(o.margin),o.lev+'×',(o.tp||'—')+' / '+(o.sl||'—'),when(o.created),h('button',{on:act(()=>cancelOrder(a,o),'Заявка отменена')},'Отменить')])):h('p',{class:'nothing'},'Активных заявок нет');
+  const level=(o,k)=>o[k+'Pct']!=null?o[k]+' ('+o[k+'Pct']+'%)':o[k]||'—';
+  el=list.length?table(['Пара','Тип','Сторона','Цена','Маржа','Плечо','TP / SL','Создана',''],list.map(o=>[goPair(o),o.type==='limit'?'Лимит':'Стоп',sideCell(o),o.price.toFixed(o.dec),usd(o.margin),o.lev+'×',level(o,'tp')+' / '+level(o,'sl'),when(o.created),h('button',{on:act(()=>cancelOrder(a,o),'Заявка отменена')},'Отменить')])):h('p',{class:'nothing'},'Активных заявок нет');
  }else{const list=a.hist.filter(mine).slice(0,100);el=list.length?histTable(list):h('p',{class:'nothing'},'Закрытых сделок нет')}
  $('rows').replaceChildren(el);
 }
@@ -1318,7 +1424,7 @@ function editLevels(a,p){
  function update(){
   error.textContent='';
   const profit=tp.sync(),risk=sl.sync();
-  rr.textContent=profit>0&&risk>0&&Number.isFinite(profit/risk)?number(profit/risk):'—';
+  rr.textContent=rewardRisk(profit,risk);
  }
  function commit(){
   const t=tp.read(),s=sl.read();
