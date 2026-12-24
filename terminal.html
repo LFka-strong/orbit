@@ -1685,7 +1685,7 @@ const setText=(e,t,c)=>{if(e.textContent!==t)e.textContent=t;if(c!=null&&e.class
 function setSlider(slider,value){
  if(+slider.value!==value)slider.value=value;
  const min=+slider.min,span=+slider.max-min;
- const pos=(span>0?(+slider.value-min)/span*100:0)+'%';
+ const pos=(span>0?(+slider.value-min)*100/span:0)+'%';
  if(slider.style&&slider.style.getPropertyValue('--pos')!==pos)slider.style.setProperty('--pos',pos);
 }
 // Отдельная разметка вместо datalist, чтобы браузер не притягивал бегунок к делениям.
@@ -1708,24 +1708,51 @@ function setShare(v){
 }
 // Считаем положение указателя сами: нативный range при присваивании value
 // во время перетаскивания может сразу вернуть бегунок под указатель.
-let sharePointer=null,shareMagnet=null;
+let shareDrag=null;
+// Скорость вдоль шкалы в процентных пунктах за секунду. Для захвата
+// нужно замедлиться сильнее, чем для удержания уже выбранного деления.
+const SHARE_SLOW=50,SHARE_FAST=90;
+function shareSpeed(samples,x,t){
+ if(!Number.isFinite(t))return 0;
+ // Смотрим на последние 50 мс, оставляя предыдущую точку при редких событиях.
+ // Короткое окно ловит ускорение сразу, а одиночный мелкий шаг не тормозит жест.
+ while(samples.length>1&&t-samples[0].t>50)samples.shift();
+ let speed=0;
+ for(const p of samples)speed=Math.max(speed,1000*Math.abs(x-p.x)/Math.max(12,t-p.t));
+ samples.push({x,t});
+ return speed;
+}
 function dragShare(e){
  const rect=$('share').getBoundingClientRect(),width=Math.max(1,rect.width-16);
  const raw=Math.round(Math.max(0,Math.min(100,(e.clientX-rect.left-8)/width*100))*1000)/1000;
- if(shareMagnet!==null&&Math.abs(raw-shareMagnet)>6)shareMagnet=null;
+ const d=shareDrag;
+ if(raw===d.raw)return;
+ d.raw=raw;
+ const speed=shareSpeed(d.samples,raw,e.timeStamp);
+ if(d.magnet!==null&&(speed>=SHARE_FAST||Math.abs(raw-d.magnet)>6))d.magnet=null;
  const quarter=Math.round(raw/25)*25;
- if(shareMagnet===null&&Math.abs(raw-quarter)<=3)shareMagnet=quarter;
- setShare(shareMagnet===null?Math.round(raw):shareMagnet);
+ if(d.magnet===null&&speed<=SHARE_SLOW&&Math.abs(raw-quarter)<=3)d.magnet=quarter;
+ d.value=d.magnet??Math.round(raw);
+ setShare(d.value);
 }
 $('share').onpointerdown=e=>{
- if(!e.isPrimary||e.button!==0)return;
- e.preventDefault();$('share').focus();sharePointer=e.pointerId;shareMagnet=null;
+ if(!e.isPrimary||e.button!==0||shareDrag)return;
+ e.preventDefault();$('share').focus();shareDrag={id:e.pointerId,magnet:null,samples:[]};
  $('share').setPointerCapture(e.pointerId);dragShare(e);
 };
-$('share').onpointermove=e=>{if(e.pointerId===sharePointer){e.preventDefault();dragShare(e)}};
-const endShareDrag=e=>{if(e.pointerId===sharePointer){sharePointer=null;shareMagnet=null;if($('share').hasPointerCapture(e.pointerId))$('share').releasePointerCapture(e.pointerId)}};
+$('share').onpointermove=e=>{if(e.pointerId===shareDrag?.id){e.preventDefault();dragShare(e)}};
+function endShareDrag(e){
+ if(e.pointerId!==shareDrag?.id)return;
+ if(e.type==='pointerup')dragShare(e);
+ shareDrag=null;
+ if($('share').hasPointerCapture(e.pointerId))$('share').releasePointerCapture(e.pointerId);
+}
 $('share').onpointerup=endShareDrag;$('share').onpointercancel=endShareDrag;$('share').onlostpointercapture=endShareDrag;
-$('share').oninput=()=>{if(sharePointer===null)setShare(Math.round(+$('share').value))};
+$('share').oninput=()=>{
+ // На сенсорном экране браузер может записать координату пальца уже после pointermove.
+ if(shareDrag)$('share').value=shareDrag.value;
+ else setShare(Math.round(+$('share').value));
+};
 $('share').onkeydown=e=>{
  const delta={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1,PageUp:10,PageDown:-10}[e.key];
  if(delta!=null||e.key==='Home'||e.key==='End'){e.preventDefault();setShare(e.key==='Home'?0:e.key==='End'?100:+$('share').value+delta)}
