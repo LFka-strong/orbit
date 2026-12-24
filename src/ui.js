@@ -488,7 +488,7 @@ function renderTrade(){
  const max=a?plan(a).lev:5;form.lev=Math.min(form.lev,max);$('lever').max=max;setSlider($('lever'),form.lev);$('lev').textContent=form.lev+'×';$('levMax').textContent='Макс. '+max+'×';
  for(const b of $('types').children)b.classList.toggle('on',b.dataset.type===form.type);$('priceRow').hidden=form.type==='market';
  $('long').classList.toggle('on',form.side>0);$('short').classList.toggle('on',form.side<0);
- const s=$('submit');s.className='main wide '+(form.side>0?'':'sell');s.textContent=a?(form.type==='market'?'Открыть ':'Поставить ')+(form.side>0?'лонг':'шорт'):'Открыть счёт';
+ const s=$('submit');s.className='main wide'+(a?(form.side>0?' buy':' sell'):'');s.textContent=a?(form.type==='market'?'Открыть ':'Поставить ')+(form.side>0?'лонг':'шорт'):'Открыть счёт';
  for(const b of $('tabs').querySelectorAll('[data-tab]')){b.classList.toggle('on',b.dataset.tab===tab)}
  setText($('nPos'),a?.positions.length?String(a.positions.length):'');setText($('nOrd'),a?.orders.length?String(a.orders.length):'');
  rows(a);calculate();Chart.redraw();
