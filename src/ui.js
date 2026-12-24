@@ -246,23 +246,76 @@ $('sharePct').onchange=()=>setShare(+$('sharePct').value||0);
 $('margin').oninput=()=>{const m=maxMargin(current()),v=m?clampShare(100*$('margin').value/m):0;$('share').value=v;$('sharePct').value=v;calculate()};
 const setLev=v=>{const a=current();form.lev=Math.min(a?plan(a).lev:5,Math.max(1,Math.round(v)));uiDirty=true;render();calculate()};
 $('lever').oninput=()=>setLev(+$('lever').value);$('levDown').onclick=()=>setLev(form.lev-1);$('levUp').onclick=()=>setLev(form.lev+1);
+// Каждый уровень хранит только способ ввода. Исходное поле не переписываем на тиках.
+function orderField(key,title){
+ const tp=key==='tp',box=$('order'+key.toUpperCase()),amount=h('span'),hint=h('small');
+ const input=(id,label)=>h('input',{id,type:'number',step:'any',inputMode:'decimal',placeholder:'—','aria-label':title+' · '+label});
+ const price=input(key,'цена'),percent=input(key+'Pct','процент от маржи');
+ const slider=h('input',{id:key+'Range',type:'range',min:0,max:100,step:1,value:0,'aria-label':title+' в процентах'});
+ let byPercent=false;
+ function select(pct){byPercent=pct;calculate()}
+ function slide(){percent.value=slider.value;select(true)}
+ slider.oninput=slide;
+ slider.onclick=()=>{if(!byPercent||!percent.value)slide()};
+ price.oninput=()=>select(false);percent.oninput=()=>select(true);
+ price.onblur=percent.onblur=()=>calculate();
+ box.className='orderLevel '+key;
+ box.append(h('div',{class:'line'},h('b',{},title),amount),
+  h('div',{class:'orderPrices'},h('label',{},'Цена · USD',price),h('label',{},tp?'Прибыль · %':'Риск · %',percent)),
+  h('div',{class:'line'},h('button',{class:'link',on:()=>{slider.value=0;slide()}},'0%'),slider,'100%'),hint);
+ function read(){
+  const field=byPercent?percent:price;
+  if(!field.validity.badInput&&field.value==='')return {};
+  const x=field.valueAsNumber;
+  return byPercent?{[key+'Pct']:x}:{[key]:x>0?x:NaN};
+ }
+ function show(x,at,qty,meta){
+  const pnl=x>0&&Number.isFinite(x)?form.side*(x-at):null;
+  const ratio=byPercent?percent.valueAsNumber:pnl==null?NaN:(tp?pnl:-pnl)*form.lev*100/at;
+  const derived=byPercent?price:percent;
+  const value=pnl==null?'':byPercent?x.toFixed(meta.dec):String(+ratio.toFixed(4));
+  if(derived!==document.activeElement&&derived.value!==value)derived.value=value;
+  price.classList.toggle('source',!byPercent&&price.value!=='');
+  percent.classList.toggle('source',byPercent&&percent.value!=='');
+  const pos=Number.isFinite(ratio)?Math.max(0,Math.min(100,Math.round(ratio))):0;
+  if(+slider.value!==pos)slider.value=pos;
+  const outside=(!byPercent&&ratio<0)||ratio>100+1e-9;
+  setText(hint,!byPercent&&pnl!=null&&price.valueAsNumber!==x?'По шагу → '+x.toFixed(meta.dec):outside?'Вне шкалы ползунка':'');
+  const usdValue=qty&&pnl!=null?pnl*qty:null;
+  setText(amount,usd(usdValue,true),tone(usdValue));
+  return pnl;
+ }
+ function reset(){byPercent=false;price.value=percent.value='';slider.value=0}
+ return {read,show,reset};
+}
+const orderTP=orderField('tp','Тейк-профит'),orderSL=orderField('sl','Стоп-лосс');
+const selectedLevels=()=>form.tpsl?{...orderTP.read(),...orderSL.read()}:{};
+function previewLevels(at,qty,meta,q){
+ const market=form.type==='market';
+ const levels=at>0&&meta?orderLevels({...form,...selectedLevels()},at,meta,market?q.last:at,
+  liqPrice(form.side,at,at/form.lev,1),market?'текущей цены':'цены заявки'):{};
+ const gain=orderTP.show(levels.tp,at,qty,meta),loss=orderSL.show(levels.sl,at,qty,meta);
+ setText($('orderRR'),rewardRisk(gain,-loss));
+ setText($('orderError'),levels.error||'');
+ $('addLevelNote').hidden=!current()?.positions.some(p=>p.sym===pair.value&&p.side===form.side);
+}
 $('tpsl').onchange=()=>{form.tpsl=$('tpsl').checked;$('levels').hidden=!form.tpsl;calculate()};
-for(const id of ['ordPrice','tp','sl'])$(id).oninput=()=>calculate();
+$('ordPrice').oninput=calculate;
 $('accPick').onchange=()=>{S.active=$('accPick').value;$('accPick').blur();rowsSig='';changed();setLev(form.lev)};
 $('submit').onclick=()=>{
  const a=current();if(!a)return go(live().length?'accounts':'new');
- const e=submitOrder(a,{sym:pair.value,side:form.side,type:form.type,margin:+$('margin').value,lev:form.lev,price:+$('ordPrice').value,tp:form.tpsl?+$('tp').value:0,sl:form.tpsl?+$('sl').value:0});
+ const e=submitOrder(a,{sym:pair.value,side:form.side,type:form.type,margin:+$('margin').value,lev:form.lev,price:+$('ordPrice').value,...selectedLevels()});
  if(e)toast(e,'bad');else{toast(form.type==='market'?'Позиция открыта':'Заявка поставлена','ok');if(form.type!=='market')tab='ord'}
  uiDirty=true;render();calculate();
 };
 function calculate(){                              // сводка по заявке, вызывается на каждом кадре с новой ценой
  if(S.view!=='trade')return;
  const a=current(),q=online&&PX[pair.value],m=+$('margin').value,out=$('out'),meta=META[pair.value];
- const at=q?form.type==='market'?(form.side>0?q.ask:q.bid):+$('ordPrice').value:0,qty=at>0&&m>0&&meta?floorTo(m*form.lev/at,meta.step):0,cost=qty*at,fee=a?cost*plan(a).fee:0;
+ const at=orderEntry(form.type,form.side,+$('ordPrice').value,q,meta),qty=at>0&&m>0&&meta?floorTo(m*form.lev/at,meta.step):0,cost=qty*at,fee=a?cost*plan(a).fee:0;
  liveCoins();setText($('avail'),a?usd(avail(a)):'—');setText($('sizeOut'),qty?qty+' '+coinOf(pair.value):'—');
  const vals=[qty?usd(cost/form.lev)+' / '+usd(cost):'—',qty?fmt(at)+' → '+fmt(liqPrice(form.side,at,cost/form.lev,qty)):'—',a&&qty?usd(fee+(form.type==='market'?qty*(q.ask-q.bid)/2:0)):'—'];
- const lv=(id)=>{const x=+$(id).value;return form.tpsl&&x>0&&qty?usd(form.side*qty*(x-at),true):'—'};vals.push(lv('tp'),lv('sl'));
- [...out.querySelectorAll('b')].forEach((b,i)=>setText(b,vals[i]));for(const r of out.querySelectorAll('.lv'))r.hidden=!form.tpsl;
+ if(form.tpsl)previewLevels(at,qty,meta,q);
+ [...out.querySelectorAll('b')].forEach((b,i)=>setText(b,vals[i]));
  setText($('why'),tradeBlock(a,pair.value)||'Виртуальная сделка, на биржу ничего не отправляется');
  liveRows(a);liveLimits(a);
 }
@@ -294,7 +347,8 @@ function rows(a){
   })):h('p',{class:'nothing'},'Открытых позиций нет');
  }else if(tab==='ord'){
   const list=a.orders.filter(mine);
-  el=list.length?table(['Пара','Тип','Сторона','Цена','Маржа','Плечо','TP / SL','Создана',''],list.map(o=>[goPair(o),o.type==='limit'?'Лимит':'Стоп',sideCell(o),o.price.toFixed(o.dec),usd(o.margin),o.lev+'×',(o.tp||'—')+' / '+(o.sl||'—'),when(o.created),h('button',{on:act(()=>cancelOrder(a,o),'Заявка отменена')},'Отменить')])):h('p',{class:'nothing'},'Активных заявок нет');
+  const level=(o,k)=>o[k+'Pct']!=null?o[k]+' ('+o[k+'Pct']+'%)':o[k]||'—';
+  el=list.length?table(['Пара','Тип','Сторона','Цена','Маржа','Плечо','TP / SL','Создана',''],list.map(o=>[goPair(o),o.type==='limit'?'Лимит':'Стоп',sideCell(o),o.price.toFixed(o.dec),usd(o.margin),o.lev+'×',level(o,'tp')+' / '+level(o,'sl'),when(o.created),h('button',{on:act(()=>cancelOrder(a,o),'Заявка отменена')},'Отменить')])):h('p',{class:'nothing'},'Активных заявок нет');
  }else{const list=a.hist.filter(mine).slice(0,100);el=list.length?histTable(list):h('p',{class:'nothing'},'Закрытых сделок нет')}
  $('rows').replaceChildren(el);
 }
@@ -356,7 +410,7 @@ function editLevels(a,p){
  function update(){
   error.textContent='';
   const profit=tp.sync(),risk=sl.sync();
-  rr.textContent=profit>0&&risk>0&&Number.isFinite(profit/risk)?number(profit/risk):'—';
+  rr.textContent=rewardRisk(profit,risk);
  }
  function commit(){
   const t=tp.read(),s=sl.read();

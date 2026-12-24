@@ -58,17 +58,56 @@ function buy(id,size,o){
 }
 
 // ───────── исполнение ─────────
-function openPos(a,o,price){                       // o: {sym,side,margin,lev,tp,sl,dec,tick,step,min}. Возвращает текст ошибки или null
+function orderEntry(type,side,price,q,meta){
+ if(type==='market')return (side>0?q?.ask:q?.bid)||0;
+ return meta&&price>0?levelPrice(price,meta):0;
+}
+// tpPct и slPct независимы. Ноль процентов задаёт вход, отсутствие процента оставляет цену.
+function orderLevels(o,entry,meta,trigger,liq,reference){
+ function resolve(key,dir){
+  const percent=o[key+'Pct'],price=o[key];
+  if(percent==null&&(price==null||price===0))return 0;
+  if(percent!=null&&(!Number.isFinite(percent)||percent<0))return NaN;
+  const raw=percent==null?price:entry+dir*(percent/100)*entry/o.lev;
+  if(!Number.isFinite(raw)||raw<=0)return NaN;
+  return levelPrice(raw,meta)||NaN;
+ }
+ const tp=resolve('tp',o.side),sl=resolve('sl',-o.side);
+ for(const key of ['tp','sl']){
+  if(Number.isFinite(key==='tp'?tp:sl))continue;
+  const name=key==='tp'?'Тейк-профит':'Стоп-лосс',pct=o[key+'Pct'];
+  const reason=pct==null?'введите положительную цену или очистите поле':
+   !Number.isFinite(pct)||pct<0?'процент должен быть числом от нуля':'при таком проценте цена выходит за допустимые границы';
+  return {tp,sl,error:name+' — '+reason};
+ }
+ return {tp,sl,error:checkLevels(o.side,trigger,tp,sl,liq,reference)};
+}
+const rewardRisk=(profit,risk)=>profit>0&&risk>0&&Number.isFinite(profit/risk)?(profit/risk).toFixed(2).replace('.',','):'—';
+
+function openPos(a,o,price,trigger=PX[o.sym]?.last){
+ if(!Number.isFinite(price)||price<=0||!Number.isFinite(trigger)||trigger<=0)return 'Нет цены исполнения';
  const fee=plan(a).fee,qty=floorTo(o.margin*o.lev/price,o.step);
  if(!qty||qty<o.min-1e-12)return 'Меньше минимального размера: '+o.min+' '+coinOf(o.sym);
  const cost=qty*price,margin=cost/o.lev,charge=cost*fee;
  if(margin+charge>avail(a)+1e-6)return 'Не хватает свободных средств';
- a.bal-=charge;
  const p=a.positions.find(x=>x.sym===o.sym&&x.side===o.side);
+ const size=p?+(p.qty+qty).toFixed(decimals(o.step)):qty;
+ const entry=p?(p.entry*p.qty+cost)/(p.qty+qty):price;
+ const liq=liqPrice(o.side,entry,(p?.margin||0)+margin,size);
+ // Сначала проверяем фактическое исполнение, затем списываем комиссию и меняем позицию.
+ const meta=META[o.sym]||o;
+ const {tp,sl,error}=orderLevels(o,price,meta,trigger,liq,'текущей цены');
+ if(error)return error;
+ if(o.type==='limit'||o.type==='stop'){
+  if((o.tpPct==null&&tp!==(o.tp||0))||(o.slPct==null&&sl!==(o.sl||0)))return 'Изменился шаг цены TP / SL';
+  const bad=checkLevels(o.side,price,tp,sl,liq,'цены исполнения');if(bad)return bad;
+ }
+ if(p?.sl&&!sl&&o.side*(p.sl-liq)<=0)return 'После добора стоп-лосс окажется за ценой ликвидации';
+ a.bal-=charge;
  if(p){                                            // добор: объём складывается, цена входа усредняется
-  p.entry=(p.entry*p.qty+cost)/(p.qty+qty);p.qty=+(p.qty+qty).toFixed(decimals(o.step));p.margin+=margin;p.fee+=charge;
-  if(o.tp)p.tp=o.tp;if(o.sl)p.sl=o.sl;p.liq=liqPrice(p.side,p.entry,p.margin,p.qty);
- }else a.positions.push({id:S.seq++,sym:o.sym,side:o.side,qty,entry:price,margin,fee:charge,fund:0,tp:o.tp||0,sl:o.sl||0,dec:o.dec,tick:o.tick,step:o.step,min:o.min,liq:liqPrice(o.side,price,margin,qty),opened:tm()});
+  p.entry=entry;p.qty=size;p.margin+=margin;p.fee+=charge;p.liq=liq;p.tick=meta.tick;p.dec=meta.dec;
+  if(tp)p.tp=tp;if(sl)p.sl=sl;
+ }else a.positions.push({id:S.seq++,sym:o.sym,side:o.side,qty,entry,margin,fee:charge,fund:0,tp,sl,dec:meta.dec,tick:meta.tick,step:o.step,min:o.min,liq,opened:tm()});
  return null;
 }
 function closePos(a,p,price,reason,qty=p.qty){
@@ -90,23 +129,21 @@ const tradeBlock=(a,...syms)=>!leader?'Orbit открыт в другой вкл
 function submitOrder(a,o){                               // o.type: market | limit | stop
  const why=tradeBlock(a,o.sym);if(why)return why;
  const q=PX[o.sym],m=META[o.sym];if(!q||!m)return 'Нет живой цены';
- const grid=x=>+(Math.round(x*10**m.dec)/10**m.dec).toFixed(m.dec);
- if(!(o.margin>0))return 'Введите маржу';
+ if(!Number.isFinite(o.margin)||o.margin<=0)return 'Введите маржу';
  if(!(o.lev>=1&&o.lev<=plan(a).lev))return 'Плечо от 1 до '+plan(a).lev;
- const at=o.type==='market'?(o.side>0?q.ask:q.bid):grid(+o.price||0);
- if(!(at>0))return 'Введите цену заявки';
+ const at=orderEntry(o.type,o.side,o.price,q,m);
+ if(!Number.isFinite(at)||at<=0)return 'Введите цену заявки';
  if(o.type==='limit'&&o.side*(q.last-at)<=0)return 'Лимит ставится '+(o.side>0?'ниже':'выше')+' текущей цены';
  if(o.type==='stop'&&o.side*(at-q.last)<=0)return 'Стоп-заявка ставится '+(o.side>0?'выше':'ниже')+' текущей цены';
- const base=o.type==='market'?q.last:at,tp=o.tp?grid(+o.tp):0,sl=o.sl?grid(+o.sl):0,bad=checkLevels(o.side,base,tp,sl,at*(1-o.side*Math.min(.95,1/o.lev)));
- if(bad)return bad;
- const order={sym:o.sym,side:o.side,margin:+o.margin,lev:o.lev,tp,sl,dec:m.dec,tick:m.tick,step:m.step,min:m.min};
- if(o.type==='market'){const e=openPos(a,order,at);if(e)return e;curve(a);checkRisk(a)}
+ if(o.type==='market'){const e=openPos(a,{...o,step:m.step,min:m.min},at);if(e)return e;curve(a);checkRisk(a)}
  else{
+  const {tp,sl,error}=orderLevels(o,at,m,at,liqPrice(o.side,at,at/o.lev,1),'цены заявки');
+  if(error)return error;
   const qty=floorTo(o.margin*o.lev/at,m.step);
   if(!qty||qty<m.min-1e-12)return 'Меньше минимального размера: '+m.min+' '+coinOf(o.sym);
   if(o.margin*(1+o.lev*plan(a).fee)>avail(a)+1e-6)return 'Не хватает свободных средств';
   if(a.orders.length>=30)return 'Не больше 30 активных заявок';
-  a.orders.push({...order,id:S.seq++,type:o.type,price:at,created:now()});
+  a.orders.push({...o,tp,sl,dec:m.dec,tick:m.tick,step:m.step,min:m.min,id:S.seq++,price:at,created:now()});
  }
  changed();return null;
 }
@@ -170,7 +207,7 @@ function step(a,sym,price){                        // true, если что-то
   const cross=o.type==='limit'?o.side*(price-o.price)<=0:o.side*(price-o.price)>=0;
   if(!cross)continue;
   a.orders=a.orders.filter(x=>x!==o);hit=true;
-  const e=a.paused?'торговля на паузе':openPos(a,o,o.type==='limit'?o.price:price+o.side*half);
+  const e=a.paused?'торговля на паузе':openPos(a,o,o.type==='limit'?o.price:price+o.side*half,price);
   note(e?'Заявка '+coinOf(sym)+' отменена: '+e:'Заявка исполнена: '+coinOf(sym)+' '+(o.side>0?'лонг':'шорт'),e?'bad':'ok');
  }
  checkRisk(a);if(hit)changed();return hit;

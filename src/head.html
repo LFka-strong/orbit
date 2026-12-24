@@ -150,7 +150,16 @@ details{border-top:1px solid var(--edge);padding:8px 18px;font-size:12px;color:v
 #share{touch-action:none}.panel .shareValue{display:flex;align-items:center;gap:4px}.panel #sharePct{width:76px;padding:4px 6px;font-size:13px;text-align:right}.shareTicks{display:flex;justify-content:space-between;margin:0 7px;font-size:10px}.shareTicks span{position:relative;text-align:center;width:0;white-space:nowrap;display:flex;justify-content:center;padding-top:7px}.shareTicks span::before{content:"";position:absolute;top:0;width:1px;height:4px;background:var(--dim)}
 .line{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--dim)}.line b{color:var(--text)}
 .levrow{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;text-align:center}.levrow button{padding:6px 13px}
-#levels{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#levels{display:grid;gap:8px;min-width:0}
+.orderLevel{display:grid;gap:4px;min-width:0;padding-top:8px;border-top:1px solid var(--edge)}
+.orderLevel .line{align-items:center}.orderLevel .line b{font-size:13px}
+.orderPrices{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:8px}
+.orderPrices input{padding:6px 8px}.orderPrices input.source{border-color:var(--a)}
+.orderLevel input[type=range]{min-width:0;flex:1;height:32px;margin:0;cursor:pointer;touch-action:none;accent-color:var(--g)}
+.orderLevel.sl input[type=range]{accent-color:var(--r)}
+.orderLevel small{color:var(--warn)}.orderLevel small:empty,#orderError:empty{display:none}
+#orderError{font-size:12px}.orderRatio{display:flex;align-items:center;justify-content:space-between;background:#111925;border-radius:10px;font-size:13px;padding:6px 10px}
+#orderRR{font-size:18px;color:var(--a)}
 .switch{display:flex!important;justify-content:space-between;align-items:center;cursor:pointer}.switch input{accent-color:var(--a);width:18px;height:18px}
 #out{display:grid;gap:7px;font-size:12px}#out .kv b{font-weight:600}#why{font-size:12px;color:var(--dim)}
 #riskBox{border-top:1px solid var(--edge);padding-top:12px}#riskBox .limit{font-size:12px}#riskBox:empty{display:none}
@@ -222,9 +231,15 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
  <div class="field"><span class="line"><span>Размер <b id="sizeOut">—</b></span><label class="shareValue"><input id="sharePct" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="0" aria-label="Доля свободных средств в процентах"><span>%</span></label></span><input type="range" min="0" max="100" step="0.1" value="0" id="share" aria-label="Доля свободных средств"><div class="shareTicks" aria-hidden="true"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div></div>
  <div class="field"><span class="line">Плечо<span id="levMax"></span></span><div class="levrow"><button id="levDown" aria-label="Меньше плечо">−</button><b id="lev">2×</b><button id="levUp" aria-label="Больше плечо">+</button></div><input type="range" min="1" max="5" value="2" id="lever" aria-label="Плечо"></div>
  <label class="switch">Тейк-профит / Стоп-лосс<input type="checkbox" id="tpsl"></label>
- <div id="levels" hidden><label>Тейк<input id="tp" type="number" inputmode="decimal" step="any" min="0"></label><label>Стоп<input id="sl" type="number" inputmode="decimal" step="any" min="0"></label></div>
+ <div id="levels" hidden>
+  <small>Проценты от маржи с учётом плеча, до комиссий, спреда и фандинга. 0% — цена входа. Пустое поле — без уровня.</small>
+  <small id="addLevelNote" hidden>При доборе расчёт идёт по новой заявке. Заданные уровни действуют на всю позицию.</small>
+  <div id="orderTP"></div><div id="orderSL"></div>
+  <div class="orderRatio">Прибыль / риск (RR)<b id="orderRR">—</b></div>
+  <p id="orderError" class="bad" role="status"></p>
+ </div>
  <button id="submit" class="main wide"></button>
- <div id="out"><div class="kv"><span>Маржа / Позиция</span><b></b></div><div class="kv"><span>Вход → Ликвидация</span><b></b></div><div class="kv"><span>Комиссия и спред</span><b></b></div><div class="kv lv"><span>По тейку</span><b></b></div><div class="kv lv"><span>По стопу</span><b></b></div></div>
+ <div id="out"><div class="kv"><span>Маржа / Позиция</span><b></b></div><div class="kv"><span>Вход → Ликвидация</span><b></b></div><div class="kv"><span>Комиссия и спред</span><b></b></div></div>
  <p id="why"></p>
  <div id="riskBox"></div>
  <p id="riskStatus" role="status" hidden></p>

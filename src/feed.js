@@ -405,5 +405,5 @@ $('check').onclick=async()=>{
   box.replaceChildren(table);merge(j);
  }catch(e){if(id===chartGen)box.textContent='Сверка не удалась: '+e.message}
 };
-pair.onchange=()=>{for(const x of ['ordPrice','tp','sl'])$(x).value='';uiDirty=true;S.pair=pair.value;pairLabel();rowsSig='';openChart(true)};
+pair.onchange=()=>{$('ordPrice').value='';orderTP.reset();orderSL.reset();uiDirty=true;S.pair=pair.value;pairLabel();rowsSig='';openChart(true)};
 $('retry').onclick=()=>{attempt=0;connect()};
