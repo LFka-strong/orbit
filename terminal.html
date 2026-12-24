@@ -139,24 +139,32 @@ aside.panel{grid-column:2;grid-row:1/3;border-left:1px solid var(--edge);backgro
 #frames{flex:1;min-width:0;gap:3px;padding:0 14px}#frames button{background:none;border-color:transparent;padding:6px 8px;color:var(--dim)}#frames i{flex:1}#frames .on{background:#152030;color:var(--text)}
 #frames .zoom{display:flex;flex:none;gap:inherit}
 #frames button.wideBtn{border-color:#223044;color:var(--text)}
-#work{display:flex;min-width:0;border-top:1px solid var(--edge)}
-#tools{flex:none;width:40px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 0;border-right:1px solid var(--edge);overflow-y:auto;scrollbar-width:none;height:calc(max(440px,100dvh - 330px) + var(--osc,0px))}
+#work{display:flex;flex:none;min-width:0;height:var(--chart-height,440px);box-sizing:content-box;border-top:1px solid var(--edge)}
+#chartResize{flex:none;height:24px;display:grid;place-items:center;cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:linear-gradient(var(--edge),var(--edge)) center/100% 1px no-repeat}
+#chartResize::after{content:"";width:64px;height:4px;border-radius:4px;background:#627792;box-shadow:0 0 0 4px var(--bg)}
+#chartResize:hover::after,#chartResize:focus-visible::after,.sizingChart #chartResize::after{background:var(--a)}
+#chartResize:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
+.sizingChart{cursor:ns-resize;user-select:none;-webkit-user-select:none;overflow-anchor:none}
+.sizingChart #work{pointer-events:none}
+@media(pointer:coarse){#chartResize{height:36px}}
+#tools{flex:none;width:40px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 0;border-right:1px solid var(--edge);overflow-y:auto;scrollbar-width:none;height:100%}
 #tools::-webkit-scrollbar{display:none}
 #tools button{flex:none;width:32px;height:30px;padding:0;display:grid;place-content:center;background:none;border-color:transparent;border-radius:8px;color:var(--dim)}#tools button:hover{color:var(--text)}#tools .on{background:#1b3349;color:var(--a)}#tools hr{width:22px;border:0;border-top:1px solid #223044;margin:3px 0}.ic{display:grid}
-#stage{position:relative;flex:1;min-width:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#chart{height:calc(max(440px,100dvh - 330px) + var(--osc,0px));transition:opacity .15s;touch-action:none}#chart.stale{opacity:.45}
+#stage{position:relative;flex:1;min-width:0;overflow:clip;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#chart{height:100%;transition:opacity .15s;touch-action:none}#chart.stale{opacity:.45}
 #chart.drawing,#chart.drawing *{cursor:crosshair!important}#chart.hot,#chart.hot *{cursor:pointer!important}#chart.ns,#chart.ns *{cursor:ns-resize!important}
 #legend{position:absolute;inset:0 70px auto 0;pointer-events:none;z-index:3;font:11px/1.5 ui-monospace,Consolas,monospace;color:var(--dim);padding:4px 0 0 8px}
 .lg{display:flex;flex-wrap:wrap;gap:0 9px;align-items:center;min-height:20px;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}.lg.pane{position:absolute;left:8px}.lg.off{opacity:.5}.lg b{font-weight:500}.lg .num{color:#c5d2e2}
 .lg i{display:inline-flex;opacity:.55;pointer-events:auto}.lg i:hover{opacity:1}.lg i button{background:none;border:0;padding:2px 3px;color:var(--text)}
 #objbar{position:absolute;z-index:4;top:46px;left:50%;transform:translateX(-50%);display:flex;gap:4px;align-items:center;background:#101824;border:1px solid #2a3a50;border-radius:10px;padding:4px;box-shadow:0 8px 24px #0009}#objbar button,#objbar select{padding:6px 8px;border-radius:7px;font-size:12px}input[type=color]{width:34px;height:30px;padding:3px;cursor:pointer}
 #staleNote,#loadNote{position:absolute;z-index:3;left:50%;transform:translateX(-50%);pointer-events:none;background:#101824e6;border:1px solid #2a3a50;border-radius:9px;padding:6px 12px;font-size:12px;color:var(--warn);white-space:nowrap}#staleNote{top:40%}#loadNote{bottom:44px;color:var(--dim)}
-#full2{display:none;position:absolute;z-index:3;left:8px;bottom:36px;padding:5px 9px;background:#152030cc}
-#toNow{position:absolute;z-index:3;right:84px;bottom:40px;font-size:12px;padding:6px 11px;background:#152030}
+#full2,#toNow{position:absolute;z-index:3;bottom:max(36px,100% - var(--main-height,100%) + 8px)}
+#full2{display:none;left:8px;padding:5px 9px;background:#152030cc}
+#toNow{right:84px;font-size:12px;padding:6px 11px;background:#152030}
 .indlist{display:grid;gap:4px;max-height:34vh;overflow:auto}.indrow{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px}.indlist .indrow{margin:0}.indrow>span:first-child{flex:1}.indrow .switch{flex:1;justify-content:flex-start;font-size:13px;color:var(--text)}.indrow button{padding:7px 9px}.dot{width:9px;height:9px;border-radius:50%;flex:none}
 .indadd{display:grid;grid-template-columns:1fr 1fr;gap:6px}.indadd button{text-align:left;padding:8px 10px}.indadd b,.indadd small{display:block}.indadd small{line-height:1.25}
 textarea{font:16px/1.4 inherit;font-family:inherit;width:100%;color:var(--text);background:#111925;border:1px solid #223044;border-radius:10px;padding:9px 12px;resize:vertical}details a{color:var(--a)}
-body.full{overflow:hidden}.full article{position:fixed;inset:0;z-index:12;background:var(--bg);padding:var(--st) var(--sr) var(--sb) var(--sl)}.full #work{flex:1;min-height:0}.full #chart,.full #tools{height:100%}.full article details,.full .stats>div:nth-child(n+4){display:none}.full .stats{padding-block:6px}
+body.full{overflow:hidden}.full article{position:fixed;inset:0;z-index:12;background:var(--bg);padding:var(--st) var(--sr) var(--sb) var(--sl)}.full #work{flex:1;min-height:0;height:auto}.full #chartResize,.full article details,.full .stats>div:nth-child(n+4){display:none}.full .stats{padding-block:6px}
 details{border-top:1px solid var(--edge);padding:8px 18px;font-size:12px;color:var(--dim)}summary{cursor:pointer}details>*+*{margin-top:8px}.foot{display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between}#check{font-size:12px;padding:6px 10px}
 #report{overflow-x:auto}#report:empty{display:none}#report table{font:12px ui-monospace,Consolas,monospace}#report caption{text-align:left;white-space:normal;font-family:system-ui}
 #info.alert{color:var(--r);padding:8px 18px;font-size:13px}
@@ -241,7 +249,8 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
  .typing #botnav{display:none}
  #page{padding:16px 12px 26px;gap:12px}h1{font-size:25px}h2{font-size:25px}.six{grid-template-columns:1fr 1fr;gap:8px}.card{padding:14px;border-radius:15px}.empty{padding:22px 18px}
  #trade{display:block}aside.panel{border-left:0;border-top:1px solid var(--edge)}
- .stats{padding:10px 12px;gap:8px 18px}#price{font-size:23px}#frames{padding:0 8px 4px;gap:0}#frames button{padding:7px 8px}#frames i{display:none}#frames{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#frames::-webkit-scrollbar{display:none}#frames button{flex:none}#tools{width:36px}#chart,#tools{height:calc(max(340px,52dvh) + var(--osc,0px))}.lg{gap:0 7px}#legend{font-size:10px;right:62px}#objbar{top:74px}#toNow{right:74px}#full2{display:block}details{padding:8px 12px}#rows{padding:4px 12px 14px}
+ #rows .scroll{max-height:max(150px,35dvh);overflow:auto}
+ .stats{padding:10px 12px;gap:8px 18px}#price{font-size:23px}#frames{padding:0 8px 4px;gap:0}#frames button{padding:7px 8px}#frames i{display:none}#frames{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#frames::-webkit-scrollbar{display:none}#frames button{flex:none}#tools{width:36px}.lg{gap:0 7px}#legend{font-size:10px;right:62px}#objbar{top:74px}#toNow{right:74px}#full2{display:block}details{padding:8px 12px}#rows{padding:4px 12px 14px}
  .cal{margin:12px -6px 0;border-radius:8px}
  .day{min-height:76px;padding:5px 2px 3px;text-align:center;gap:2px}
  .day b{font-size:clamp(10px,2.9vw,13px)}
@@ -275,9 +284,14 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
  </div>
  <div id="work"><div id="tools" role="toolbar" aria-label="Инструменты рисования" aria-orientation="vertical"></div>
   <div id="stage"><div id="chart" role="img" aria-label="Свечи Last Price и объёмы"></div><div id="legend"></div><div id="objbar" hidden></div><div id="staleNote">Загружаем свечи…</div><div id="loadNote" hidden>Загружаем историю…</div><button id="full2" aria-label="На весь экран" title="На весь экран">⛶</button><button id="toNow" hidden>К текущей цене →</button></div></div>
+ <div id="chartResize" role="separator" aria-orientation="horizontal" aria-controls="work" aria-label="Высота графика" tabindex="0" title="Потяните вверх или вниз. Двойное нажатие или Enter — стандартная высота"></div>
  <div id="info"></div>
  <details><summary>Точность данных</summary><div class="foot"><span id="audit">Сверка с биржей: —</span><span id="stamp"></span><button id="check">Сверить 10 баров</button></div><div id="report"></div><p>Свечи рисует TradingView Lightweight Charts™, © TradingView, Inc. <a href="https://www.tradingview.com/" target="_blank" rel="noopener">tradingview.com</a>, лицензия Apache 2.0.</p></details>
 </article>
+<section id="book">
+ <div id="tabs"><button data-tab="pos">Позиции<sup id="nPos"></sup></button><button data-tab="ord">Заявки<sup id="nOrd"></sup></button><button data-tab="hist">История</button><i></i><label><input type="checkbox" id="onlyPair">Только эта пара</label><button id="closeAll">Закрыть всё</button></div>
+ <div id="rows"></div>
+</section>
 <aside class="panel">
  <select id="accPick" aria-label="Счёт"></select>
  <div class="types" id="types"></div>
@@ -313,10 +327,6 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #2c405b;border
  <div id="riskBox"></div>
  <p id="riskStatus" role="status" hidden></p>
 </aside>
-<section id="book">
- <div id="tabs"><button data-tab="pos">Позиции<sup id="nPos"></sup></button><button data-tab="ord">Заявки<sup id="nOrd"></sup></button><button data-tab="hist">История</button><i></i><label><input type="checkbox" id="onlyPair">Только эта пара</label><button id="closeAll">Закрыть всё</button></div>
- <div id="rows"></div>
-</section>
 </main>
 <nav id="botnav" aria-label="Разделы"></nav>
 <div id="menu" role="menu" aria-label="Ещё" hidden></div>
@@ -2179,7 +2189,7 @@ function loadCH(){
   return {...d,...s,draw:s.draw||{}};
  }catch{return d}
 }
-function saveCH(){if(!leader)return;try{localStorage.setItem(CHART_KEY,JSON.stringify(CH))}catch{toast('Браузер не сохраняет рисунки: место закончилось или хранилище закрыто','bad')}}
+function saveCH(){if(!leader)return;try{localStorage.setItem(CHART_KEY,JSON.stringify(CH))}catch{toast('Браузер не сохраняет настройки графика и рисунки: место закончилось или хранилище закрыто','bad')}}
 if(FRAMES.some(f=>f[0]===CH.frame))frame=CH.frame;
 
 const MONTHS=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
@@ -2346,8 +2356,8 @@ function build(){
   if(def.pane)chart.priceScale('right',at).applyOptions({scaleMargins:{top:.18,bottom:.08}});
   runs.push(r);if(bars.length)feedRun(r);
  }
- stageBox.style.setProperty('--osc',pane*OSC+'px');
- const base=Math.max(200,(isFull()?0:box.clientHeight)-pane*OSC);
+ const base=Math.max(200,chartHeight.update(pane)-pane*OSC);
+ if(!pane)stageBox.style.removeProperty('--main-height');
  chart.panes().forEach((p,i)=>p.setStretchFactor(i?OSC:base));
  legendBuild();if(bars.length&&ready)needMore();redraw();
 }
@@ -2374,6 +2384,10 @@ function legendValues(){
  if(b)text.push('O '+fmt(b.o),'H '+fmt(b.h),'L '+fmt(b.l),'C '+fmt(b.c),pct(b.c/b.o-1,true),'V '+(b.approx?'≈':'')+b.v.toFixed(decimals(qtyStep)));
  const key=text.join('|');if(head.dataset.key!==key){head.dataset.key=key;head.replaceChildren(...text.map((t,k)=>h('span',{class:k===6?tone(b.c-b.o):k>1&&k<6?'num':''},t)))}
  let top=0;const tops=chart.panes().map(p=>{const t=top;top+=p.getHeight()+1;return t});
+ // Кнопки остаются у нижнего края свечей, не перекрывая короткие панели индикаторов.
+ if(tops.length>1&&stageBox.style.getPropertyValue('--main-height')!==tops[1]+'px'){
+  stageBox.style.setProperty('--main-height',tops[1]+'px');
+ }
  for(const l of legends){
   if(l.r?.pane){l.el.classList.add('pane');const y=(tops[l.r.pane]??0)+3+'px';if(l.el.style.top!==y)l.el.style.top=y}
   l.vals.forEach((e,k)=>{const v=b&&l.r?.calc?.v[k]?.[i],f=l.r?.def;setText(e,v===undefined||!isFinite(v)?l.r?'—':'':f.int?Number(v).toLocaleString('ru',{notation:'compact',maximumFractionDigits:2}):v.toFixed(f.dec??(f.pane?meta.dec+1:meta.dec)))});
@@ -2418,7 +2432,8 @@ nav.append(h('button',{class:'wideBtn',id:'indBtn',on:indMenu},'Индикато
  ...[['−','Мельче',()=>zoom(1.25)],['+','Крупнее',()=>zoom(.8)],['←','Назад',()=>shift(-20)],['→','Вперёд',()=>shift(20)],['Сейчас','К текущей цене',toNow]].map(([t,title,fn])=>h('button',{title,'aria-label':title,on:()=>{if(bars.length)fn()}},t)),
  h('button',{title:'На весь экран',id:'fullBtn',on:()=>setFull(!isFull())},'⛶')));
 $('toNow').onclick=toNow;$('full2').onclick=()=>setFull(!isFull());
-new ResizeObserver(()=>setTimeout(legendValues,60)).observe(box);
+// Lightweight Charts сам меняет размер холста. Обновляем подписи после раскладки панелей.
+new ResizeObserver(()=>requestAnimationFrame(legendValues)).observe(box);
 function buttons(){
  const set=(e,on)=>{if(e.classList.contains('on')!==on)e.classList.toggle('on',on)};
  set(autoBtn,scale().options().autoScale);set(logBtn,!!CH.log);const away=!bars.length||ts.scrollPosition()>-3;if($('toNow').hidden!==away)$('toNow').hidden=away;
@@ -2428,6 +2443,7 @@ function toolsShow(){$('tools').hidden=!CH.tools;$('toolsBtn').classList.toggle(
 // ───────── полный экран ─────────
 const isFull=()=>document.body.classList.contains('full');
 function setFull(on){
+ chartHeight.cancel();
  document.body.classList.toggle('full',on);$('fullBtn').classList.toggle('on',on);chart.applyOptions({handleScroll:{vertTouchDrag:on}});
  const tg=window.Telegram?.WebApp,inTg=tg?.platform&&tg.platform!=='unknown';
  try{
@@ -2442,6 +2458,94 @@ function start(){                                  // после загрузк�
  toolsShow();applyLog();build();toolState();
  addEventListener('storage',e=>{if(e.key===CHART_KEY&&!drag&&!draft){CH=loadCH();build();toolsShow()}});
 }
+// Высота всей рабочей области вместе с осцилляторами и шкалой времени.
+// Оставляем место для навигации и вкладок под графиком даже в узком окне.
+function chartHeightLimits(width,height,panes){
+ const mobile=width<=850;
+ const max=Math.max(200,height-(mobile?200:164));
+ const min=Math.min(max-36,Math.max(150,Math.min(220,Math.round(height*.28)))+panes*64);
+ const standard=(mobile?Math.max(340,Math.round(height*.52)):Math.max(440,height-330))+panes*OSC;
+ return {min,max,standard:Math.min(max,standard)};
+}
+
+const chartHeight=(()=>{
+ const work=$('work'),handle=$('chartResize'),root=document.documentElement;
+ let panes=0,limits,height,gesture=null,tap=null;
+ function apply(value){
+  const wanted=Number.isFinite(value)?value:limits.standard;
+  height=Math.max(limits.min,Math.min(limits.max,Math.round(wanted)));
+  work.style.setProperty('--chart-height',height+'px');
+  handle.setAttribute('aria-valuenow',height);
+  handle.setAttribute('aria-valuetext',height+' пикс.');
+ }
+ function update(count=panes){
+  panes=count;
+  limits=chartHeightLimits(innerWidth,innerHeight,panes);
+  handle.setAttribute('aria-valuemin',limits.min);
+  handle.setAttribute('aria-valuemax',limits.max);
+  // Сужение окна ограничивает отображение, не перезаписывая предпочтение.
+  apply(CH.height);
+  return height;
+ }
+ function save(){
+  CH.height=height;
+  saveCH();
+ }
+ function reset(){
+  delete CH.height;
+  apply(null);
+  saveCH();
+  tap=null;
+ }
+ function end(commit){
+  if(!gesture)return;
+  const {id,height:initial}=gesture;
+  gesture=null;
+  root.classList.remove('sizingChart');
+  if(handle.hasPointerCapture(id))handle.releasePointerCapture(id);
+  if(commit&&height!==initial)save();
+  else apply(CH.height);
+ }
+ handle.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0||gesture||drag||isFull())return;
+  e.preventDefault();
+  handle.focus({preventScroll:true});
+  handle.setPointerCapture(e.pointerId);
+  gesture={id:e.pointerId,y:e.clientY,height,moved:false};
+  root.classList.add('sizingChart');
+ };
+ handle.onpointermove=e=>{
+  if(gesture?.id!==e.pointerId)return;
+  const dy=e.clientY-gesture.y;
+  if(!gesture.moved&&Math.abs(dy)<3)return;
+  gesture.moved=true;tap=null;
+  apply(gesture.height+dy);
+ };
+ handle.onpointerup=e=>{
+  if(gesture?.id!==e.pointerId)return;
+  const touched=!gesture.moved&&e.pointerType!=='mouse';
+  end(true);
+  if(!touched)return;
+  if(tap&&e.timeStamp-tap.time<400&&Math.abs(e.clientX-tap.x)<32)reset();
+  else tap={time:e.timeStamp,x:e.clientX};
+ };
+ handle.onpointercancel=handle.onlostpointercapture=e=>{if(gesture?.id===e.pointerId)end(false)};
+ handle.ondblclick=()=>{if(!gesture&&CH.height!=null)reset()};
+ handle.onkeydown=e=>{
+  if(gesture){
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();end(false)}
+   return;
+  }
+  const step=e.shiftKey?50:10;
+  if(e.key==='Enter'){e.preventDefault();reset();return}
+  const value={ArrowUp:height-step,ArrowDown:height+step,Home:limits.min,End:limits.max}[e.key];
+  if(value==null)return;
+  e.preventDefault();apply(value);save();
+ };
+ addEventListener('blur',()=>end(false));
+ addEventListener('resize',()=>{end(false);update()});
+ return {update,cancel:()=>end(false)};
+})();
 // ═════════ РИСУНКИ И СДЕЛКИ НА ГРАФИКЕ ═════════
 // Рисунок хранит точки {t: время, p: цена}, поэтому остаётся на месте при любом масштабе и интервале.
 // Всё рисуется слоем внутри самой библиотеки и сдвигается вместе со свечами.
