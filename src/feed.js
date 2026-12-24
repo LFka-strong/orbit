@@ -19,6 +19,29 @@ const newAudit=()=>({at:0,next:0,deep:false,busy:false,checked:0,fixed:0,restore
 let built=new Map(),audit=newAudit(),older={busy:false,done:false,wait:0};   // built: каким был закрытый бар на графике до сверки
 let queued=0,painted=0;                           // queued: показ уже назначен
 
+// В кэше только проверенные графики, без ленты сделок и расчётов индикаторов.
+const chartCache=new Map(),CACHE_TTL=300000,CACHE_BARS=24000,CACHE_KEYS=6,PREVIEW=250;
+let chartKey='',preview=false,chartLoad=null;
+function cacheChart(){
+ if(!ready||!chartKey||!bars.length||!chartFreshUntil||now()>=chartFreshUntil)return;
+ chartCache.delete(chartKey);
+ const data=bars.slice(-MAX_BARS).map(b=>({...ohlcv(b),final:b.final}));
+ chartCache.set(chartKey,{data,at:now(),done:older.done});
+ let count=0;for(const entry of chartCache.values())count+=entry.data.length;
+ while(chartCache.size>CACHE_KEYS||count>CACHE_BARS){
+  const key=chartCache.keys().next().value;
+  count-=chartCache.get(key).data.length;chartCache.delete(key);
+ }
+}
+function cachedChart(key){
+ const entry=chartCache.get(key);
+ if(!entry)return;
+ const age=now()-entry.at;
+ if(age<0||age>CACHE_TTL){chartCache.delete(key);return}
+ chartCache.delete(key);chartCache.set(key,entry);
+ return entry;
+}
+
 const span=()=>frame==='W'?604800000:frame==='D'?86400000:+frame*60000;
 const candleStart=t=>frame==='W'?weekStart(t):Math.floor(t/span())*span();
 const fmt=x=>Number(x).toFixed(precision),decimals=s=>(String(s).split('.')[1]||'').replace(/0+$/,'').length;
@@ -36,7 +59,7 @@ const now=()=>exchange.offset==null?Date.now():Math.floor(exchange.offset+perfor
 let chartFreshUntil=0;
 function clockStatus(t){
  if(!online)return 'Подключение…';
- if(!ready||!bars.length)return 'Загрузка свечей';
+ if(!ready||!bars.length)return bars.length?'Обновление свечей':'Загрузка свечей';
  if(!fresh()||!fresh(pair.value)||t>=chartFreshUntil)return 'Задержка данных';
  const expected=candleStart(t);
  if(last(bars).t<expected)return t-last(bars).t-span()>=3000?'Задержка свечей':'Ждём свечу';
@@ -108,7 +131,7 @@ function fold(b,prev){
  }
  for(const x of b.tape){
   h=Math.max(h,x.p);l=Math.min(l,x.p);
-  if(!exact||x.T>edge)c=x.p;
+  if(x.T>edge)c=x.p;
   if(x.T>edge)v+=x.v;
  }
  b.o=o;b.h=h;b.l=l;b.c=c;b.v=v;b.approx=!!s&&!exact;
@@ -122,26 +145,29 @@ function place(t){                                 // найти бар или �
  const b={t,base:null,tape:[],final:false};if(i<bars.length-1)full=true;bars.splice(i+1,0,b);return b;
 }
 function askDeep(){audit.deep=true;audit.next=0}
-function onTrades(list){
+function onTrades(list,buffered=false){
  for(const x of list){
   const p=+x.p,T=+x.T,v=+x.v;
   if(!(p>0)||x.BT||seen.has(x.i)||seenOld.has(x.i))continue;   // BT: блочная сделка, не из обычной ленты
   seen.add(x.i);if(seen.size>20000){seenOld=seen;seen=new Set()}
-  if(T>=lastTrade)readTrade(pair.value,p,T);
+  if(!buffered&&T>=lastTrade)readTrade(pair.value,p,T);
   const d=span(),end=last(bars),t=candleStart(T);
   if(t>end.t+d)askDeep();                          // бары пропущены: не выдумываем, запрашиваем у биржи
   if(t<end.t&&!bars.slice(-3).some(b=>b.t===t))continue;
   const b=place(t);if(b.final)continue;
-  b.tape.push({T,p,v});lastTrade=Math.max(lastTrade,T);
+  const late=b.tape.length&&last(b.tape).T>T;
+  b.tape.push({T,p,v});if(late)b.tape.sort((a,b)=>a.T-b.T);
+  lastTrade=Math.max(lastTrade,T);
  }
  refold();
 }
-function onKline(list){
+function onKline(list,sent){
  for(const k of list){
   const t=+k.start,ts=+k.timestamp;
   if(String(k.interval)!==frame||t<bars[0].t)continue;
   if(t>last(bars).t+span())askDeep();
   const b=place(t);if(b.final||(b.base&&b.base.ts>ts))continue;
+  if(!k.confirm&&sent<b.base?.asked&&+k.volume<b.base.v)continue;
   b.base={o:+k.open,h:+k.high,l:+k.low,c:+k.close,v:+k.volume,ts};
   b.tape=k.confirm?[]:b.tape.filter(x=>x.T>=ts);
   fold(b);if(k.confirm)b.final=true;
@@ -192,12 +218,12 @@ async function loadOlder(){
  try{
   const j=await get(kline(pair.value,frame,'&end='+(first-1)+'&limit='+LIMIT),chartAborter,true);
   if(id!==chartGen)return;
-  const list=j.result.list.map(row).filter(r=>r.t<bars[0].t).reverse();
+  const list=historyRows(j,pair.value,true).filter(r=>r.t<bars[0].t);
   if(j.result.list.length<LIMIT)older.done=true;    // дошли до начала торгов контракта
   // порция обязана примыкать к тому, что уже на графике, иначе в ней дыра
   if(list.length&&last(list).t+span()!==bars[0].t)throw Error('дыра в истории');
   if(list.length){bars=list.map(r=>({...r,final:true,approx:false,base:null,tape:[],audited:true})).concat(bars);full=true;paint()}
- }catch(e){if(id===chartGen)older.wait=now()+5000}
+ }catch(e){if(id===chartGen){older.wait=now()+5000;audit.error=e.message}}
  finally{if(id===chartGen){older.busy=false;Chart.loading(false)}}
 }
 
@@ -217,6 +243,7 @@ async function get(path,ctl=aborter,mayBeEmpty=false){
 }
 const send=m=>{if(socket?.readyState===1)socket.send(JSON.stringify(m))};
 function drop(){                                  // разорвать связь: без неё цен нет и сделки невозможны
+ cacheChart();chartLoad=null;
  stopSync();
  link++;chartGen++;online=ready=connecting=subscribed=false;topics=[];queue=[];
  for(const t of [retryTimer,loadTimer,chartTimer])clearTimeout(t);
@@ -227,9 +254,9 @@ function drop(){                                  // разорвать связ
 const FIELDS=['fund','timer','change','vol'];
 function showStatus(){
  showClock();
- const [text,color]=online&&!fresh()?['● Данные устарели',warn]:online&&ready?['● Онлайн',green]:online||connecting?['Подключение…',warn]:['Нет связи',red];
+ const [text,color]=online&&!fresh()?['● Данные устарели',warn]:online?['● Онлайн',green]:connecting?['Подключение…',warn]:['Нет связи',red];
  if($('status').textContent!==text){$('status').textContent=text;$('status').style.color=color;uiDirty=true}
- $('price').classList.toggle('stale',!ready||!fresh());
+ $('price').classList.toggle('stale',!fresh(pair.value));
 }
 function info(text){$('info').textContent=text;$('info').className=text?'alert':''}
 function fail(reason){
@@ -263,24 +290,33 @@ async function connect(){
     if(m.type==='snapshot')for(const k in d)delete d[k];
     Object.assign(d,m.data);readTicker(c,d,+m.ts||now());
     if(!online&&subscribed&&needed().every(s=>PX[s]))goOnline();
+    if(!ready&&c===pair.value)showQuote();
     refresh();
-   }else if(topics.includes(m.topic)){if(ready){route(m);refresh()}else queue.push(m)}
+   }else if(topics.includes(m.topic)){
+    if(ready){route(m);refresh()}
+    else if(chartLoad){
+     if(queue.length>=4096)return chartFail('Переполнен буфер графика');
+     queue.push(m);
+    }
+   }
    return;
   }
   if(m.op!=='subscribe')return;
   if(m.req_id==='feed'){
    if(!m.success)return fail('Подписка отклонена: '+(m.ret_msg||'без причины'));
    subscribed=true;openChart();setTimeout(guard(()=>{if(!online)goOnline()}),5000);
-  }else if(m.req_id==='c'+chartGen){if(m.success)loadChart();else chartFail('Подписка на свечи отклонена: '+(m.ret_msg||'без причины'))}
+  }else if(m.req_id==='c'+chartGen&&chartLoad){
+   if(m.success)loadChart(chartLoad);else chartFail('Подписка на свечи отклонена: '+(m.ret_msg||'без причины'));
+  }
  });
 }
 const needed=()=>[...new Set(live().flatMap(a=>[...a.positions,...a.orders].map(x=>x.sym)))];
 function goOnline(){online=true;connecting=false;attempt=0;clearTimeout(loadTimer);showStatus();onReady()}
-function route(m){
+function route(m,buffered=false){
  // kline может приходить раз в минуту. ts — отправка пакета, timestamp — последняя сделка.
  const sent=+m.ts||now();
  chartFreshUntil=now()-sent>STALE?0:sent+60000+STALE;
- if(m.topic.startsWith('publicTrade.'))onTrades(m.data);else onKline(m.data);
+ if(m.topic.startsWith('publicTrade.'))onTrades(m.data,buffered);else onKline(m.data,sent);
  for(const b of bars.slice(-3))if(!b.audited)b.live=true;
 }
 
@@ -293,51 +329,107 @@ async function instrumentMeta(s,ctl){
 }
 // reset: сменили контракт или интервал. Без него (обрыв, возврат из фона) масштаб и загруженная история сохраняются
 async function openChart(reset=false){
- const id=++chartGen,s=pair.value,f=frame;ready=false;clearTimeout(chartTimer);chartAborter?.abort();chartAborter=new AbortController();
+ if(reset)cacheChart();
+ const id=++chartGen,s=pair.value,f=frame;
+ ready=false;chartLoad=null;clearTimeout(chartTimer);chartAborter?.abort();
+ chartAborter=new AbortController();queue=[];chartKey=s+':'+f;
+ const cached=reset&&cachedChart(chartKey);
  if(reset){
-  bars=[];lastTrade=0;staleAt=0;chartTries=0;full=true;built=new Map();audit=newAudit();older={busy:false,done:false,wait:0};
+  bars=[];lastTrade=0;staleAt=0;chartTries=0;full=true;preview=false;built=new Map();audit=newAudit();older={busy:false,done:false,wait:0};
   for(const x of [...FIELDS,'price','stamp'])$(x).textContent='—';
   $('report').textContent='';$('audit').textContent='Сверка с биржей: —';$('price').style.color='';
-  Chart.reset();
+  Chart.reset(true);
  }
- older.busy=false;
+ older.busy=false;Chart.loading(false);
  if(META[s])useMeta(META[s]);
- showStatus();calculate();
+ if(cached){
+  staleAt=cached.at;older.done=cached.done;
+  bars=cached.data.map(b=>({...b,base:null,tape:[]}));
+  Chart.sync();
+ }
+ if(bars.length)Chart.stale();
+ showStatus();showQuote();paint();
  if(!subscribed)return;                            // продолжит connect
  info('');
- if(topics.length)send({op:'unsubscribe',args:topics});topics=[];queue=[];
+ if(topics.length)send({op:'unsubscribe',args:topics});
+ topics=['publicTrade.'+s,'kline.'+f+'.'+s];
+ const ctl=chartAborter,job=chartLoad={id,s,f,ctl,cached,confirmed:false};
  chartTimer=setTimeout(()=>{if(id===chartGen)chartFail('Биржа не прислала свечи за 15 секунд')},15000);
- try{
-  if(!META[s]||Date.now()-META[s].at>600000){
-   const m=await instrumentMeta(s,chartAborter);
-   if(id!==chartGen)return;
-   META[s]=m;
-  }
- }catch(e){if(id===chartGen)chartFail(e.message);return}
- useMeta(META[s]);topics=['publicTrade.'+s,'kline.'+f+'.'+s];
  send({req_id:'c'+id,op:'subscribe',args:topics});
+ // Параметры, первые свечи и подписка не ждут друг друга.
+ job.meta=!META[s]||Date.now()-META[s].at>600000?instrumentMeta(s,ctl).then(m=>{
+  if(id===chartGen){META[s]=m;useMeta(m);calculate()}
+ }):Promise.resolve();
+ job.meta.catch(e=>{if(id===chartGen)chartFail(e.message)});
+ if(bars.length)return;
+ try{
+  const [j]=await Promise.all([get(kline(s,f,'&limit='+PREVIEW),ctl),job.meta]);
+  if(chartLoad!==job)return;
+  bars=historyRows(j,s).map(b=>({...b,final:false,approx:true}));
+  preview=true;full=true;staleAt=+j.time;
+  Chart.sync();
+ }catch(e){
+  // Промежуточный экран необязателен. Полный запрос после подписки независим.
+  if(chartLoad===job)info('Первый снимок недоступен. Ждём историю: '+e.message);
+ }
 }
 function useMeta(m){precision=m.dec;qtyStep=m.step;minQty=m.min;Chart.precision(m)}
-async function loadChart(){                        // историю берём после подписки, чтобы между ними не было дыры
- const id=chartGen;
+function historyRows(j,s,earlier=false){
+ if(j.result.symbol&&j.result.symbol!==s)throw Error('Получена история другого контракта');
+ const rows=[],d=span();
+ for(const r of j.result.list.map(row).reverse()){
+  if(!Object.values(r).every(Number.isFinite)||r.t!==candleStart(r.t))throw Error('Некорректная свеча');
+  const prev=last(rows);
+  if(prev&&prev.t===r.t&&same(prev,r))continue;
+  if(prev&&prev.t+d!==r.t)throw Error('Пропуск в истории свечей');
+  rows.push(r);
+ }
+ if(!earlier&&(!rows.length||!Number.isFinite(+j.time)||+j.time-last(rows).t>d+STALE||
+  last(rows).t>+j.time||exchange.offset!=null&&now()-j.time>STALE))throw Error('Устаревший снимок свечей');
+ return rows;
+}
+async function loadChart(job){
+ if(job.confirmed)return;
+ job.confirmed=true;
+ const {id,s,f,ctl,cached}=job;
  try{
-  const j=await get(kline(pair.value,frame,'&limit='+LIMIT),chartAborter);
+  // Только запрос, отправленный ПОСЛЕ подтверждения, перекрывает окно до подписки.
+  // За 5 минут кэш отстаёт максимум на 5 минутных баров. Проверяем хвост с запасом.
+  const snapshot=n=>get(kline(s,f,'&limit='+n),ctl);
+  let [j]=await Promise.all([snapshot(cached?12:LIMIT),job.meta]);
   if(id!==chartGen)return;
-  const old=bars;bars=[];seen=new Set();seenOld=new Set();lastTrade=0;
-  // бар на бирже может открываться ценой закрытия прошлого: определяем по самой истории
-  const recent=j.result.list.slice(0,60).map(row);
-  gapless=recent.every((b,i)=>!i||recent[i-1].o===b.c);
-  merge(j);for(const b of bars)b.audited=b.final;
-  const head=old.filter(b=>b.t<bars[0].t&&b.final);   // ранее загруженная история остаётся, если примыкает без дыры
-  if(head.length&&last(head).t+span()===bars[0].t)bars=head.concat(bars);else older.done=j.result.list.length<LIMIT;
-  chartFreshUntil=+j.time+60000+STALE;queue.forEach(route);queue=[];
+  let rows=historyRows(j,s);
+  const old=preview?[]:bars;
+  let head=old.filter(b=>b.t<rows[0].t&&b.final);
+  const joins=()=>head.length&&last(head).t+span()===rows[0].t;
+  if(cached&&(!joins()||rows[0].t>last(old).t)){
+   j=await snapshot(LIMIT);
+   if(id!==chartGen)return;
+   rows=historyRows(j,s);head=[];
+  }
+  if(!joins()){head=[];older.done=rows.length<LIMIT}
+  gapless=rows.slice(-60).every((b,i,a)=>!i||a[i-1].c===b.o);
+  const asked=+j.time;
+  const previous=bars;
+  bars=head.concat(rows.map(r=>{
+   const final=r.t+span()+SETTLE<=asked;
+   return {...r,final,audited:final,approx:!final,base:final?null:{...r,asked},tape:[]};
+  }));
+  seen=new Set();seenOld=new Set();lastTrade=0;chartFreshUntil=asked+60000+STALE;
+  try{
+   for(const m of queue)route(m,true);
+   if(bars.some((b,i)=>i&&b.t!==bars[i-1].t+span()))throw Error('Пропуск в потоке свечей');
+  }catch(e){bars=previous;throw e}
+  queue=[];chartLoad=null;preview=false;
   ready=true;full=true;staleAt=0;chartTries=0;clearTimeout(chartTimer);
-  audit.at=+j.time;audit.busy=false;audit.error='';if(!audit.deep)audit.next=nextAudit();
+  audit.at=asked;audit.busy=false;audit.error='';if(!audit.deep)audit.next=nextAudit();
   info('');showStatus();paint();
  }catch(e){if(id===chartGen)chartFail(e.message)}
 }
 function chartFail(reason){                        // свечи не пришли, но цены и движок продолжают работать
- clearTimeout(chartTimer);ready=false;chartGen++;const wait=Math.min(30000,2000*2**Math.min(4,chartTries++));
+ clearTimeout(chartTimer);ready=false;chartGen++;chartAborter?.abort();chartLoad=null;queue=[];
+ Chart.loading(false);staleAt=staleAt||(bars.length?now():0);
+ const wait=Math.min(30000,2000*2**Math.min(4,chartTries++));
  info(reason+'. Повтор через '+Math.round(wait/1000)+' с.');showStatus();Chart.stale();
  chartTimer=setTimeout(()=>openChart(),wait);
 }
@@ -370,17 +462,23 @@ addEventListener('pageshow',e=>{if(e.persisted)connect()});
 addEventListener('offline',()=>fail('Нет подключения к сети'));
 addEventListener('online',()=>connect());
 
-function paint(){
- painted=performance.now();calculate();if(!ready||!bars.length)return;
- // Кадр с новой свечой может опередить таймер часов.
- if(now()>=exchange.next||exchange.waiting||!chartFreshUntil)showClock();
- const b=last(bars),t=TK[pair.value]||{},put=(id,text,color)=>{const e=$(id);if(e.textContent!==text)e.textContent=text;if(color)e.style.color=color};
- put('price',fmt(b.c),b.c>=b.o?green:red);
+const put=(id,text,color)=>{const e=$(id);if(e.textContent!==text)e.textContent=text;if(color)e.style.color=color};
+function showQuote(b){
+ const t=TK[pair.value]||{},q=PX[pair.value];
+ if(!b&&!q)return;
+ const price=b?fmt(b.c):t.lastPrice||String(q.last);
+ put('price',price,(b?b.c>=b.o:q.chg>=0)?green:red);
  if(t.price24hPcnt!=null)put('change',(+t.price24hPcnt>0?'+':'')+(100*t.price24hPcnt).toFixed(2)+'%',+t.price24hPcnt>=0?green:red);
  if(t.turnover24h)put('vol',Number(t.turnover24h).toLocaleString('ru',{notation:'compact',maximumFractionDigits:2}));
  if(t.fundingRate)put('fund',(100*t.fundingRate).toFixed(4)+'%');
  if(+t.nextFundingTime)put('timer',utc(Math.max(0,t.nextFundingTime-now())));
- put('stamp','Last '+fmt(b.c)+' · Mark '+(t.markPrice||'—')+' · Index '+(t.indexPrice||'—')+' · '+(lastTrade?'сделка '+utc(lastTrade,11,23)+' UTC':'ждём сделок'));
+ put('stamp','Last '+price+' · Mark '+(t.markPrice||'—')+' · Index '+(t.indexPrice||'—')+(b&&lastTrade?' · сделка '+utc(lastTrade,11,23)+' UTC':''));
+}
+function paint(){
+ painted=performance.now();calculate();if(!ready||!bars.length)return;
+ // Кадр с новой свечой может опередить таймер часов.
+ if(now()>=exchange.next||exchange.waiting||!chartFreshUntil)showClock();
+ showQuote(last(bars));
  put('audit','Сверка с биржей: '+(audit.error?'не удалась, повторяем':utc(audit.at)+' UTC · баров из потока '+audit.checked+', исправлено '+audit.fixed+', восстановлено '+audit.restored)+' · в памяти '+bars.length+' баров');
  Chart.sync();
 }
