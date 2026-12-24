@@ -67,13 +67,13 @@ function go(v){
  for(const b of document.querySelectorAll('[data-go]'))b.classList.toggle('on',b.dataset.go===v||b.dataset.go===SUBS[v]);
  uiDirty=true;pageSig='';save();render();scrollTo(0,0);syncBack();if(v==='trade')Chart.show()
 }
-$('bell').onclick=()=>go('notes');$('newBtn').onclick=()=>go('new');$('walletBtn').onclick=()=>go('profile');
+$('bell').onclick=()=>go('notes');$('newBtn').onclick=()=>go('new');
 
 let statAcc=null,statRange='all',month=null,picking={plan:'base',size:25000,boost:false,shield:false},tourTab='all',pageSig='',pageView='',pressing=false;
 addEventListener('pointerdown',()=>pressing=true);addEventListener('pointerup',()=>setTimeout(()=>pressing=false,60));addEventListener('pointercancel',()=>pressing=false);
 const PAGES={accounts:pageAccounts,stats:pageStats,tours:pageTours,new:pageNew,records:pageRecords,certs:()=>pageCerts(),rules:()=>pageRules(),profile:pageProfile,notes:pageNotes};
 function render(){
- const unread=S.notes.filter(n=>!n.read).length;$('bell').dataset.n=unread||'';$('walletBtn').textContent=cash(S.wallet);
+ const unread=S.notes.filter(n=>!n.read).length;$('bell').dataset.n=unread||'';
  $('banner').hidden=leader&&storeOk;$('banner').textContent=!leader?'Orbit открыт в другой вкладке. Здесь только просмотр.':'Браузер не сохраняет данные: после закрытия страницы счета пропадут.';
  if(S.view==='trade'){pageView='';renderTrade();uiDirty=false;return}
  if(!PAGES[S.view])S.view='accounts';
