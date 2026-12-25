@@ -47,6 +47,27 @@ function equityDays(a,month,until,observed=until){
 
 // Для отрисовки сохраняем первый/последний отсчёт и экстремумы в каждом
 // пикселе по времени. Историю не меняем; разрывы никогда не склеиваем.
+function utcWhen(t){
+ const s=new Date(t).toISOString();
+ return s.slice(8,10)+'.'+s.slice(5,7)+'.'+s.slice(0,4)+' '+s.slice(11,16)+' UTC';
+}
+// Для «Всё»: покупка, закрытия суток UTC и последний доступный капитал.
+function dailyCapital(a,until){
+ const end=Math.min(until,a.closed??until),samples=equitySeries(a,end);
+ const out=[[a.created,a.size]];
+ let i=0,gap=false;
+ for(let boundary=(Math.floor(a.created/DAY)+1)*DAY;boundary<=end;boundary+=DAY){
+  const at=boundary-1;
+  while(i+1<samples.length&&samples[i+1][0]<=at){i++;if(samples[i][2]==='gap')gap=true}
+  const p=samples[i],next=samples[i+1];
+  if(!p||p[0]>at||next?.[2]==='gap'&&p[0]<at){gap=true;continue}
+  out.push([at,p[1],...(gap?['gap']:[])]);gap=false;
+ }
+ while(i+1<samples.length){i++;if(samples[i][2]==='gap')gap=true}
+ const last=samples.at(-1);
+ if(last&&last[0]>out.at(-1)[0])out.push([...last.slice(0,2),...(gap||last[2]==='gap'?['gap']:[])]);
+ return out;
+}
 function minuteSamples(points){
  const out=[];
  for(const p of points){
