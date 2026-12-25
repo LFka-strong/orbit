@@ -1691,7 +1691,7 @@ function pageStats(){
   h('div',{class:'head'},ranges,h('small',{class:'dim'},statsWhen(stats.start)+' — '+statsWhen(stats.until))),
   ...stats.warnings.map(text=>h('small',{class:'dim'},text)),
   h('div',{class:'six'},kp('Средний PnL',H.length?usd(sum(H,t=>t.net)/H.length,true):'—',H.length?tone(sum(H,t=>t.net)):'','Средний итог сделки после комиссий и фандинга'),kp('Прибыль к убытку',avgL&&avgW?(avgW/avgL).toFixed(2):'—','','Средняя прибыльная сделка к средней убыточной'),kp('Прибыльных',H.length?pct(w.length/H.length,false,1):'—'),kp('Профит-фактор',gl?(gw/gl).toFixed(2):'—','','Сумма прибылей к сумме убытков'),kp('Лучший день',usd(best,true),tone(best)),kp('Среднее удержание',H.length?dur(sum(H,t=>t.closed-t.opened)/H.length):'—')),
-  h('div',{class:'split even'},curveCard({...curveStats,activation:statRange==='1d'&&a.created>stats.start&&a.created<=stats.until?[a.created,a.size]:null}),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
+  h('div',{class:'split even'},curveCard({...curveStats,activation:['1d','1w'].includes(statRange)&&a.created>stats.start&&a.created<=stats.until?[a.created,a.size]:null}),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
   calendar(a,daily,stats.until,H),
   H.length>0&&card('Закрытые сделки',histTable(H.slice(0,100),statsWhen))].filter(Boolean);
 }
@@ -1724,7 +1724,7 @@ function curveCard({start,until,points:history,capital,change,activation,utc=fal
   const rect=g.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
   const at=start+fraction*(until-start);
   let point=minutes.reduce((best,p)=>!best||Math.abs(p[0]-at)<Math.abs(best[0]-at)?p:best,null);
-  if(activation&&at<activation[0])point=[Math.floor(at/60000)*60000,activation[1]];
+  if(activation&&at<activation[0])point=[Math.floor(at/(sampled?3600000:60000))*(sampled?3600000:60000),activation[1]];
   if(!point){tip.hidden=cross.hidden=true;return}
   const x=100*(point[0]-start)/Math.max(1,until-start);
   cross.style.left=x+'%';cross.hidden=false;

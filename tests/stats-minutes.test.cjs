@@ -18,4 +18,8 @@ test('curve hover displays Moscow time and capital at the nearest minute',()=>{
  plot.pointermove({clientX:320});assert.equal(plot.nodes[1].textContent,'MSK 60000 · $10010');
  assert.equal(plot.nodes[0].style.left,'50%');assert.equal(plot.nodes[1].hidden,false);
  plot.pointerleave();assert.equal(plot.nodes[1].hidden,true);
+ const weekly=ctx.draw({start:0,until:7*86400000,points:[[4*86400000,25000],[7*86400000,24900]],capital:24900,change:-100,activation:[4*86400000,25000],sampled:true})[1];
+ weekly.pointermove({clientX:32});
+ assert.equal(weekly.nodes[1].textContent,'MSK 28800000 · $25000');
+ assert.equal(weekly.nodes[1].hidden,false);
 });
