@@ -139,6 +139,7 @@ function pageStats(){
  const all=S.accounts,a=all.find(x=>x.id===statAcc)||current()||all[all.length-1];
  if(!a)return [h('h1',{},'Статистика'),empty('Считать пока нечего','Откройте счёт и закройте первую сделку.',h('button',{class:'main',on:()=>go('new')},'＋ Новый челлендж'))];
  const stats=accountStats(a,statRange,t),{history:H,daily,best}=stats;
+ const curveStats=statRange==='all'?{...stats,points:dailyCapital(a,t),utc:true}:stats;
  const w=H.filter(t=>t.net>0),l=H.filter(t=>t.net<=0),sum=(x,f)=>x.reduce((s,t)=>s+f(t),0),gw=sum(w,t=>t.net),gl=-sum(l,t=>t.net);
  const avgW=w.length?gw/w.length:0,avgL=l.length?gl/l.length:0;
  const kp=(k,v,c,tip)=>h('section',{class:'card kpi',title:tip},h('span',{},k),h('b',{class:c||''},v));
@@ -150,7 +151,7 @@ function pageStats(){
   h('div',{class:'head'},ranges,h('small',{class:'dim'},statsWhen(stats.start)+' — '+statsWhen(stats.until))),
   ...stats.warnings.map(text=>h('small',{class:'dim'},text)),
   h('div',{class:'six'},kp('Средний PnL',H.length?usd(sum(H,t=>t.net)/H.length,true):'—',H.length?tone(sum(H,t=>t.net)):'','Средний итог сделки после комиссий и фандинга'),kp('Прибыль к убытку',avgL&&avgW?(avgW/avgL).toFixed(2):'—','','Средняя прибыльная сделка к средней убыточной'),kp('Прибыльных',H.length?pct(w.length/H.length,false,1):'—'),kp('Профит-фактор',gl?(gw/gl).toFixed(2):'—','','Сумма прибылей к сумме убытков'),kp('Лучший день',usd(best,true),tone(best)),kp('Среднее удержание',H.length?dur(sum(H,t=>t.closed-t.opened)/H.length):'—')),
-  h('div',{class:'split even'},curveCard({...stats,activation:statRange==='1d'&&a.created>stats.start&&a.created<=stats.until?[a.created,a.size]:null}),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
+  h('div',{class:'split even'},curveCard({...curveStats,activation:statRange==='1d'&&a.created>stats.start&&a.created<=stats.until?[a.created,a.size]:null}),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
   calendar(a,daily,stats.until,H),
   H.length>0&&card('Закрытые сделки',histTable(H.slice(0,100),statsWhen))].filter(Boolean);
 }
@@ -160,8 +161,9 @@ function gauge(a,b,la,lb,mid,sub){
  g.append(h('div',{class:'mid'},h('b',{},mid),h('small',{},sub)));
  return h('div',{class:'inner'},g,h('div',{class:'legend'},h('span',{class:'ok'},la+' '+a),h('span',{class:'bad'},lb+' '+b)));
 }
-function curveCard({start,until,points:history,capital,change,activation}){
- const minutes=minuteSamples(history),points=chartSamples(minutes,640,start,until);
+function curveCard({start,until,points:history,capital,change,activation,utc=false}){
+ const when=utc?utcWhen:statsWhen;
+ const minutes=utc?history:minuteSamples(history),points=chartSamples(minutes,640,start,until);
  const W=640,H=190,ys=points.map(p=>p[1]);if(activation)ys.push(activation[1]);
  const lo=ys.length?Math.min(...ys):0,hi=ys.length?Math.max(...ys):0,pad=(hi-lo)*.1||1;
  const X=t=>((t-start)/Math.max(1,until-start)*W).toFixed(1),Y=y=>(H-(y-lo+pad)/(hi-lo+2*pad)*H).toFixed(1);
@@ -186,15 +188,15 @@ function curveCard({start,until,points:history,capital,change,activation}){
   if(!point){tip.hidden=cross.hidden=true;return}
   const x=100*(point[0]-start)/Math.max(1,until-start);
   cross.style.left=x+'%';cross.hidden=false;
-  tip.textContent=statsWhen(point[0])+' · '+usd(point[1]);
+  tip.textContent=when(point[0])+' · '+usd(point[1]);
   tip.style.left=Math.max(0,Math.min(rect.width-154,rect.width*x/100+10))+'px';tip.hidden=false;
  });
  g.addEventListener('pointerleave',()=>{tip.hidden=cross.hidden=true});
  g.firstChild.setAttribute('preserveAspectRatio','none');
- if(first)g.title=statsWhen(first[0])+' · '+usd(first[1])+' → '+statsWhen(last[0])+' · '+usd(last[1]);
+ if(first)g.title=when(first[0])+' · '+usd(first[1])+' → '+when(last[0])+' · '+usd(last[1]);
  const value=(label,v,sign=false)=>h('div',{},h('span',{class:'dim'},label),h('b',{class:'big '+(sign?tone(v):'')},usd(v,sign)));
  return card(null,h('div',{class:'cardhead'},value('Кривая капитала',capital),value('За период',change,true)),g,
-  h('div',{class:'legend dim'},h('span',{},statsWhen(start)),h('span',{},statsWhen(until))),
+  h('div',{class:'legend dim'},h('span',{},when(start)),h('span',{},when(until))),
   first&&h('div',{class:'legend dim'},h('span',{},'Мин. '+usd(lo)),h('span',{},'Макс. '+usd(hi))));
 }
 function daySpark(day,key){
