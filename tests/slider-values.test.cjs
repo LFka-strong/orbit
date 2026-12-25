@@ -180,3 +180,34 @@ test('cancellation and lost capture clear the motion history and ignore other po
   assert.equal(down(52,54),50);
  }
 });
+
+test('direct slider gestures suppress transitions through the last update and clean up on release, cancel or blur',()=>{
+ for(const end of ['pointerup','pointercancel','blur']){
+  const win=new EventTarget(),events=[];
+  const control={classList:{add:k=>events.push('add '+k),remove:k=>events.push('remove '+k)},
+   get offsetWidth(){events.push('layout');return 250}};
+  const target={closest:()=>control};
+  vm.runInNewContext(part('function startSliderDrag(','const PAGES='),{AbortController,addEventListener:win.addEventListener.bind(win)});
+  function send(type,extra={}){
+   const e=Object.assign(new Event(type),{pointerId:1,isPrimary:true,button:0,...extra});
+   Object.defineProperty(e,'target',{value:target});
+   win.dispatchEvent(e);
+  }
+  send('pointerdown',{button:2});send('pointerdown',{isPrimary:false});
+  assert.deepEqual(events,[]);
+  send('pointerdown');send('pointerup',{pointerId:2});
+  assert.deepEqual(events,['add dragging']);
+  send(end);send('pointerup');send('blur');
+  assert.deepEqual(events,['add dragging','layout','remove dragging']);
+ }
+});
+
+test('leverage input and buttons sync the label and range with one calculation per event',()=>{
+ const {input}=setup(),nodes={lever:input(1,5),lev:{},levUp:{},levDown:{}},updates=[];
+ const {lever,lev,levUp,levDown}=nodes,form={lev:2};
+ vm.runInNewContext(part('const setText=','function levelScale(')+part('const setLev=','function orderField('),
+  {form,$:id=>nodes[id],calculate:()=>updates.push([form.lev,+lever.value,lever.target,lev.textContent])});
+ lever.value='4';lever.oninput();levUp.onclick();levDown.onclick();
+ lever.max=2;levDown.onclick();levDown.onclick();levDown.onclick();
+ assert.deepEqual(updates,[[4,4,75,'4×'],[5,5,100,'5×'],[4,4,75,'4×'],[2,2,100,'2×'],[1,1,0,'1×'],[1,1,0,'1×']]);
+});

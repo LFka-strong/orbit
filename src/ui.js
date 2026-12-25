@@ -74,6 +74,24 @@ $('bell').onclick=()=>go('notes');$('newBtn').onclick=()=>go('new');
 
 let statAcc=null,statRange='all',month=null,picking={plan:'base',size:25000,boost:false,shield:false},tourTab='all',pageSig='',pageView='',pressing=false;
 addEventListener('pointerdown',()=>pressing=true);addEventListener('pointerup',()=>setTimeout(()=>pressing=false,60));addEventListener('pointercancel',()=>pressing=false);
+// На сенсорном экране :active может запаздывать или пропадать во время жеста.
+// «Размер» управляет переходом сам, пока удерживает указатель для привязки.
+function startSliderDrag(e){
+ if(!e.isPrimary||e.button!==0)return;
+ const control=e.target.closest('input[type=range]:not(#share),.brush');
+ if(!control)return;
+ control.classList.add('dragging');
+ const listeners=new AbortController();
+ function finish(event){
+  if(event.type!=='blur'&&event.pointerId!==e.pointerId)return;
+  listeners.abort();
+  // Зафиксировать последнее значение до возврата анимации между кадрами.
+  void control.offsetWidth;
+  control.classList.remove('dragging');
+ }
+ for(const type of ['pointerup','pointercancel','blur'])addEventListener(type,finish,{signal:listeners.signal});
+}
+addEventListener('pointerdown',startSliderDrag,true);
 const PAGES={accounts:pageAccounts,stats:pageStats,tours:pageTours,new:pageNew,records:pageRecords,certs:()=>pageCerts(),rules:()=>pageRules(),profile:pageProfile,notes:pageNotes};
 function render(){
  const unread=S.notes.filter(n=>!n.read).length;$('bell').dataset.n=unread||'';
@@ -447,7 +465,13 @@ $('share').onkeydown=e=>{
 $('sharePct').oninput=()=>{const input=$('sharePct');if(input.value===''||!Number.isFinite(input.valueAsNumber))return;const start=input.value;setShare(input.valueAsNumber);if(+start===+input.value)input.value=start};
 $('sharePct').onchange=()=>setShare(+$('sharePct').value||0);
 $('margin').oninput=()=>{const m=maxMargin(current()),v=m?clampShare(100*$('margin').value/m):0;setSlider($('share'),v);$('sharePct').value=v;calculate()};
-const setLev=v=>{const a=current();form.lev=Math.min(a?plan(a).lev:5,Math.max(1,Math.round(v)));uiDirty=true;render();calculate()};
+// Перетаскивание плеча меняет только параметры заявки. График и таблицы не перестраиваем.
+const setLev=v=>{
+ const slider=$('lever');
+ form.lev=Math.min(+slider.max,Math.max(1,Math.round(v)));
+ setSlider(slider,form.lev);setText($('lev'),form.lev+'×');
+ calculate();
+};
 $('lever').oninput=()=>setLev(+$('lever').value);$('levDown').onclick=()=>setLev(form.lev-1);$('levUp').onclick=()=>setLev(form.lev+1);
 // Каждый уровень хранит только способ ввода. Исходное поле не переписываем на тиках.
 function orderField(key,title){
@@ -504,7 +528,7 @@ function previewLevels(at,qty,meta,q){
 }
 $('tpsl').onchange=()=>{form.tpsl=$('tpsl').checked;$('levels').hidden=!form.tpsl;calculate()};
 $('ordPrice').oninput=calculate;
-$('accPick').onchange=()=>{S.active=$('accPick').value;$('accPick').blur();rowsSig='';changed();setLev(form.lev)};
+$('accPick').onchange=()=>{S.active=$('accPick').value;$('accPick').blur();rowsSig='';changed();render()};
 $('submit').onclick=()=>{
  const a=current();if(!a)return go(live().length?'accounts':'new');
  const e=submitOrder(a,{sym:pair.value,side:form.side,type:form.type,margin:+$('margin').value,lev:form.lev,price:+$('ordPrice').value,...selectedLevels()});
@@ -528,13 +552,13 @@ function renderTrade(){
  const a=current(),list=live(),pick=$('accPick'),sig=list.map(x=>x.id+stage(x).name).join()+S.active;
  if(pick.dataset.sig!==sig){pick.dataset.sig=sig;pick.replaceChildren(...(list.length?list.map(x=>h('option',{value:x.id,selected:x===a},label(x)+' · '+stage(x).name)):[h('option',{},'Нет активных счетов')]))}
  pick.disabled=!list.length;
- const max=a?plan(a).lev:5;form.lev=Math.min(form.lev,max);$('lever').max=max;setSlider($('lever'),form.lev);$('lev').textContent=form.lev+'×';$('levMax').textContent='Макс. '+max+'×';
+ const max=a?plan(a).lev:5;$('lever').max=max;setText($('levMax'),'Макс. '+max+'×');
  for(const b of $('types').children)b.classList.toggle('on',b.dataset.type===form.type);$('priceRow').hidden=form.type==='market';
  $('long').classList.toggle('on',form.side>0);$('short').classList.toggle('on',form.side<0);
  const s=$('submit');s.className='main wide'+(a?(form.side>0?' buy':' sell'):'');s.textContent=a?(form.type==='market'?'Открыть ':'Поставить ')+(form.side>0?'лонг':'шорт'):'Открыть счёт';
  for(const b of $('tabs').querySelectorAll('[data-tab]')){b.classList.toggle('on',b.dataset.tab===tab)}
  setText($('nPos'),a?.positions.length?String(a.positions.length):'');setText($('nOrd'),a?.orders.length?String(a.orders.length):'');
- rows(a);calculate();Chart.redraw();
+ rows(a);setLev(form.lev);Chart.redraw();
 }
 for(const b of $('tabs').querySelectorAll('[data-tab]'))b.onclick=()=>{tab=b.dataset.tab;rowsSig='';render()};
 $('onlyPair').onchange=()=>{rowsSig='';render()};
