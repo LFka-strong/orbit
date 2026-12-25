@@ -38,6 +38,13 @@ function setup(frame='1',end=Date.parse('2026-12-31T23:59:00Z')){
   pan(to){range={from:0,to};ts.change(range)},pending,flush(){for(const f of [...pending.values()])f()}};
 }
 
+test('touch dragging accepts diagonal movement and releases crosshair tracking on finger lift',()=>{
+ const {options}=setup();
+ assert.equal(options.handleScroll.horzTouchDrag,true);
+ assert.equal(options.handleScroll.vertTouchDrag,true);
+ assert.equal(options.trackingMode.exitMode,0);
+});
+
 for(const [frame,minutes] of [['1',1],['3',3],['5',5],['15',15],['30',30],['60',60],['120',120],['240',240],['D',1440],['W',10080]]){
  test(frame+': future points follow UTC exchange intervals across a year boundary',()=>{
   const next=Date.parse(frame==='W'?'2027-01-04T00:00:00Z':'2027-01-01T00:00:00Z');
