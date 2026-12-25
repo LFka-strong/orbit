@@ -47,6 +47,16 @@ function equityDays(a,month,until,observed=until){
 
 // Для отрисовки сохраняем первый/последний отсчёт и экстремумы в каждом
 // пикселе по времени. Историю не меняем; разрывы никогда не склеиваем.
+function minuteSamples(points){
+ const out=[];
+ for(const p of points){
+  const last=out.at(-1);
+  // Сохраняем начало наблюдений и разрывы; внутри минуты оставляем её итог.
+  if(out.length>1&&p[2]!=='gap'&&last[2]!=='gap'&&Math.floor(last[0]/60000)===Math.floor(p[0]/60000))out[out.length-1]=[...p];
+  else out.push([...p]);
+ }
+ return out;
+}
 function chartSamples(points,width,start,stop){
  const out=[];let group=[],column=null;
  function flush(){

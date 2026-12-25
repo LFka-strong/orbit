@@ -179,7 +179,7 @@ test('idle statistics refresh at midnight even without a new quote or trade',()=
  const timer=ui.slice(ui.indexOf('setInterval(',ui.indexOf('function render()')),ui.indexOf('// ───────── счета'));
  let time=midnight-1,renders=0,refresh;
  const ctx={now:()=>time,S:{view:'stats'},$:()=>({open:false}),uiDirty:false,pressing:false,
-  pageSig:Math.floor(time/1000),setInterval:fn=>refresh=fn,render:()=>{renders++;ctx.pageSig=Math.floor(time/1000)}};
+  pageSig:Math.floor(time/60000),setInterval:fn=>refresh=fn,render:()=>{renders++;ctx.pageSig=Math.floor(time/60000)}};
  vm.runInNewContext(timer,ctx);
  refresh();assert.equal(renders,0);
  time++;refresh();assert.equal(renders,1);
