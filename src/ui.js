@@ -318,7 +318,10 @@ function calendar(a,daily,until,history=[]){
    (total==null&&vals.length?' Итог за выбранные дни неизвестен.':'')+
    (shownDays.some(d=>d?.replay)?' ≈ — есть расчёты по пропущенным свечам.':'')+' Выберите день, чтобы увидеть подробности.'));
 }
-const histTable=(list,format=when)=>table(['Пара','Сторона','Размер','Вход','Выход','PnL','Комиссия','Фандинг','Итог','Причина','Закрыта'],list.map(t=>[coinOf(t.sym),[t.side>0?'Лонг':'Шорт',t.side>0?'ok':'bad'],String(t.qty),t.entry.toFixed(t.dec),t.exit.toFixed(t.dec),[usd(t.pnl,true),tone(t.pnl)],feeAmount(-t.fee),usd(-t.fund),[usd(t.net,true),tone(t.net)],t.reason,format(t.closed)]));
+const histTable=(list,format=when)=>table(['Пара','Сторона','Размер','Вход','Выход','PnL','Комиссия','Фандинг','Итог','Причина','Закрыта'],list.map(t=>[
+ coinOf(t.sym),[t.side>0?'Лонг':'Шорт',t.side>0?'ok':'bad'],String(t.qty),t.entry.toFixed(t.dec),t.exit.toFixed(t.dec),
+ [usd(t.pnl,true),tone(t.pnl)],feeAmount(-t.fee),usd(-t.fund),tradeResult(t),t.reason,format(t.closed)
+]));
 
 // ───────── турниры ─────────
 function pageTours(){

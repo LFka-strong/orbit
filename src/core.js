@@ -193,7 +193,8 @@ function closePos(a,p,price,reason,qty=p.qty){
  recordMskOpen(tm());curve(a);
  const part=qty/p.qty,pnl=p.side*qty*(price-p.entry),charge=qty*price*EXIT_FEE,openFee=p.fee*part,fund=p.fund*part;
  a.bal+=pnl-charge;
- a.hist.unshift({sym:p.sym,side:p.side,qty,entry:p.entry,exit:price,dec:p.dec,step:p.step,pnl,fee:openFee+charge,fund,net:pnl-openFee-charge-fund,opened:p.opened,closed:tm(),reason});
+ // Маржа закрытой доли позволяет восстановить доходность и плечо после доборов.
+ a.hist.unshift({sym:p.sym,side:p.side,qty,margin:p.margin*part,entry:p.entry,exit:price,dec:p.dec,step:p.step,pnl,fee:openFee+charge,fund,net:pnl-openFee-charge-fund,opened:p.opened,closed:tm(),reason});
  recordBalance(a,a.hist[0].closed);
  a.hist.length=Math.min(a.hist.length,1000);
  if(part>=1-1e-9)a.positions=a.positions.filter(x=>x!==p);
