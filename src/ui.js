@@ -144,13 +144,13 @@ function pageStats(){
  const kp=(k,v,c,tip)=>h('section',{class:'card kpi',title:tip},h('span',{},k),h('b',{class:c||''},v));
  const sel=h('select',{'aria-label':'Счёт',onchange:x=>{statAcc=x.target.value;month=null;x.target.blur();render()}},...all.slice().reverse().map(x=>h('option',{value:x.id,selected:x===a},label(x)+' · '+(x.status==='active'?stage(x).name:x.status==='failed'?'провален':'закрыт'))));
  const long=H.filter(t=>t.side>0).length;
- const ranges=h('div',{class:'seg',role:'group','aria-label':'Период статистики'},...[['1d','1Д'],['1w','1Н'],['1m','1М'],['all','Всё']].map(([k,label])=>
+ const ranges=h('div',{class:'seg',role:'group','aria-label':'Период статистики'},...[['1h','1 час'],['1d','1 день'],['1w','1 неделя'],['all','Всё']].map(([k,label])=>
   h('button',{class:statRange===k?'on':'','aria-pressed':String(statRange===k),on:()=>{statRange=k;month=null;render()}},label)));
  return [h('div',{class:'head'},h('div',{},h('h1',{},'Статистика'),h('div',{class:'chips'},chip(label(a)),chip(a.status==='active'?stage(a).name:a.status==='failed'?'Провален':'Закрыт',a.status==='failed'?'red':'blue'))),sel),
   h('div',{class:'head'},ranges,h('small',{class:'dim'},statsWhen(stats.start)+' — '+statsWhen(stats.until))),
   ...stats.warnings.map(text=>h('small',{class:'dim'},text)),
   h('div',{class:'six'},kp('Средний PnL',H.length?usd(sum(H,t=>t.net)/H.length,true):'—',H.length?tone(sum(H,t=>t.net)):'','Средний итог сделки после комиссий и фандинга'),kp('Прибыль к убытку',avgL&&avgW?(avgW/avgL).toFixed(2):'—','','Средняя прибыльная сделка к средней убыточной'),kp('Прибыльных',H.length?pct(w.length/H.length,false,1):'—'),kp('Профит-фактор',gl?(gw/gl).toFixed(2):'—','','Сумма прибылей к сумме убытков'),kp('Лучший день',usd(best,true),tone(best)),kp('Среднее удержание',H.length?dur(sum(H,t=>t.closed-t.opened)/H.length):'—')),
-  h('div',{class:'split even'},curveCard(stats),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
+  h('div',{class:'split even'},curveCard({...stats,activation:statRange==='1d'&&a.created>stats.start&&a.created<=stats.until?[a.created,a.size]:null}),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
   calendar(a,daily,stats.until,H),
   H.length>0&&card('Закрытые сделки',histTable(H.slice(0,100),statsWhen))].filter(Boolean);
 }
@@ -160,9 +160,10 @@ function gauge(a,b,la,lb,mid,sub){
  g.append(h('div',{class:'mid'},h('b',{},mid),h('small',{},sub)));
  return h('div',{class:'inner'},g,h('div',{class:'legend'},h('span',{class:'ok'},la+' '+a),h('span',{class:'bad'},lb+' '+b)));
 }
-function curveCard({start,until,points:history,capital,change}){
+function curveCard({start,until,points:history,capital,change,activation}){
  const points=chartSamples(history,640,start,until);
- const W=640,H=190,ys=points.map(p=>p[1]),lo=ys.length?Math.min(...ys):0,hi=ys.length?Math.max(...ys):0,pad=(hi-lo)*.1||1;
+ const W=640,H=190,ys=points.map(p=>p[1]);if(activation)ys.push(activation[1]);
+ const lo=ys.length?Math.min(...ys):0,hi=ys.length?Math.max(...ys):0,pad=(hi-lo)*.1||1;
  const X=t=>((t-start)/Math.max(1,until-start)*W).toFixed(1),Y=y=>(H-(y-lo+pad)/(hi-lo+2*pad)*H).toFixed(1);
  const col=change==null?'#76ccff':change>=0?'#3dd9aa':'#ff7189';
  const line=points.map(([t,y,source],i)=>(i&&source!=='gap'?'L':'M')+X(t)+' '+Y(y)).join('');
@@ -171,6 +172,7 @@ function curveCard({start,until,points:history,capital,change}){
  const fill=segments.map(s=>'<path d="'+s.map(([t,y],i)=>(i?'L':'M')+X(t)+' '+Y(y)).join('')+'V'+H+'H'+X(s[0][0])+'Z" fill="url(#equityCurveFade)"/>').join('');
  const path=first?'<defs><linearGradient id="equityCurveFade" x1="0" x2="0" y1="0" y2="1"><stop stop-color="'+col+'" stop-opacity=".35"/><stop offset="1" stop-color="'+col+'" stop-opacity="0"/></linearGradient></defs>'+fill+
   '<line x1="0" x2="'+W+'" y1="'+Y(first[1])+'" y2="'+Y(first[1])+'" stroke="#849ab6" stroke-dasharray="4 3"/>'+
+  (activation?'<path d="M0 '+Y(activation[1])+'H'+X(activation[0])+'" fill="none" stroke="'+col+'" stroke-width="2" vector-effect="non-scaling-stroke"/>':'')+
   '<path d="'+line+'" fill="none" stroke="'+col+'" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="'+X(last[0])+'" cy="'+Y(last[1])+'" r="3" fill="'+col+'"/>':'';
  const g=svg(W,H,path,'curve');
  g.firstChild.setAttribute('preserveAspectRatio','none');

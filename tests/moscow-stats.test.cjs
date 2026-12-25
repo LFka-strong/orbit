@@ -29,6 +29,8 @@ test('00:00 Moscow starts a new day, Monday, month and year, without changing UT
   assert.equal(statsStart(range,midnight+day-1),midnight);
  }
  assert.equal(statsStart('1d',midnight-1),midnight-day);
+ assert.equal(statsStart('1h',midnight+65*60000),midnight+60*60000);
+ assert.equal(statsStart('1h',midnight-1),midnight-3600000);
  assert.equal(statsStart('1w',midnight-1),midnight-7*day);
  assert.equal(statsStart('1m',midnight-1),midnight-31*day);
  assert.equal(dayKey(midnight),'2023-12-31');
@@ -82,6 +84,20 @@ test('new account starts at creation, while the time axis remains at midnight',(
  assert.equal(r.points[0][0],midnight+120000);
  assert.match(r.warnings.join(' '),/01.01.2024 00:02 МСК/);
  assert.equal(stats('all').start,midnight+120000);
+});
+
+test('late activation keeps the daily history and PnL limited to actual activity',()=>{
+ const created=midnight+23*3600000,{a,at,stats}=setup(created);
+ at(created+30*60000);a.curve.push([created+10*60000,12]);a.bal+=12;
+ const before=JSON.stringify(a),daily=stats('1d'),hour=stats('1h');
+ assert.equal(daily.start,midnight);
+ assert.deepEqual([...daily.points[0]],[created,10000]);
+ assert.ok(daily.points.some(p=>p[0]===created+10*60000&&p[1]===10012));
+ assert.equal(daily.change,12);
+ assert.equal(hour.start,created);
+ assert.equal(hour.change,12);
+ assert.equal(daily.history.length,0);
+ assert.equal(JSON.stringify(a),before);
 });
 
 for(const side of [1,-1])test('carried '+(side>0?'long at bid':'short at ask')+' uses pre-midnight quotes, survives reload and closure',()=>{
