@@ -1363,13 +1363,17 @@ function hourlySamples(points){
  return out;
 }
 function minuteSamples(points){
- const out=[];
- for(const p of points){
-  const last=out.at(-1);
-  // Сохраняем начало наблюдений и разрывы; внутри минуты оставляем её итог.
-  if(out.length>1&&p[2]!=='gap'&&last[2]!=='gap'&&Math.floor(last[0]/60000)===Math.floor(p[0]/60000))out[out.length-1]=[...p];
-  else out.push([...p]);
+ if(!points.length)return [];
+ const first=points[0],last=points.at(-1),out=[[...first]];
+ let i=0,gap=false;
+ for(let at=(Math.floor(first[0]/60000)+1)*60000;at<=last[0];at+=60000){
+  while(i+1<points.length&&points[i+1][0]<=at){i++;if(points[i][2]==='gap')gap=true}
+  // В пропуске котировок неизвестный капитал не продолжаем.
+  if(points[i+1]?.[2]==='gap'&&points[i][0]<at){gap=true;continue}
+  out.push([at,points[i][1],...(gap?['gap']:[])]);gap=false;
  }
+ while(i+1<points.length){i++;if(points[i][2]==='gap')gap=true}
+ if(last[0]>out.at(-1)[0])out.push([last[0],last[1],...(gap?['gap']:[])]);
  return out;
 }
 function chartSamples(points,width,start,stop){
