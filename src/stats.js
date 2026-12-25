@@ -2,10 +2,11 @@
 function statsStart(range,t,created){
  if(range==='all')return created;
  const d=new Date(mskWall(t));
- d.setUTCHours(0,0,0,0);
+ if(range==='1h')d.setUTCMinutes(0,0,0);
+ else d.setUTCHours(0,0,0,0);
  if(range==='1w')d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
  if(range==='1m')d.setUTCDate(1);
- return mskMidnight(+d);
+ return range==='1h'?+d-3*3600000:mskMidnight(+d);
 }
 function statsWhen(t){
  const s=new Date(mskWall(t)).toISOString();
