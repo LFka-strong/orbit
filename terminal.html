@@ -1327,6 +1327,16 @@ function equityDays(a,month,until,observed=until){
 
 // Для отрисовки сохраняем первый/последний отсчёт и экстремумы в каждом
 // пикселе по времени. Историю не меняем; разрывы никогда не склеиваем.
+function minuteSamples(points){
+ const out=[];
+ for(const p of points){
+  const last=out.at(-1);
+  // Сохраняем начало наблюдений и разрывы; внутри минуты оставляем её итог.
+  if(out.length>1&&p[2]!=='gap'&&last[2]!=='gap'&&Math.floor(last[0]/60000)===Math.floor(p[0]/60000))out[out.length-1]=[...p];
+  else out.push([...p]);
+ }
+ return out;
+}
 function chartSamples(points,width,start,stop){
  const out=[];let group=[],column=null;
  function flush(){
@@ -1579,7 +1589,7 @@ function render(){
 }
 setInterval(()=>{
  if(pressing||$('dialog').open)return;
- if(uiDirty||S.view==='accounts'||S.view==='tours'||S.view==='stats'&&pageSig!==Math.floor(now()/1000))render();
+ if(uiDirty||S.view==='accounts'||S.view==='tours'||S.view==='stats'&&pageSig!==Math.floor(now()/60000))render();
 },1000);
 
 // ───────── счета ─────────
@@ -1630,7 +1640,7 @@ function pageStats(){
  const t=now();
  // Таймер экрана может опередить ближайший тик счёта на границе суток.
  if(t>=nextMskDay)recordMskOpen(t);
- pageSig=Math.floor(t/1000);
+ pageSig=Math.floor(t/60000);
  const all=S.accounts,a=all.find(x=>x.id===statAcc)||current()||all[all.length-1];
  if(!a)return [h('h1',{},'Статистика'),empty('Считать пока нечего','Откройте счёт и закройте первую сделку.',h('button',{class:'main',on:()=>go('new')},'＋ Новый челлендж'))];
  const stats=accountStats(a,statRange,t),{history:H,daily,best}=stats;
@@ -1656,7 +1666,7 @@ function gauge(a,b,la,lb,mid,sub){
  return h('div',{class:'inner'},g,h('div',{class:'legend'},h('span',{class:'ok'},la+' '+a),h('span',{class:'bad'},lb+' '+b)));
 }
 function curveCard({start,until,points:history,capital,change,activation}){
- const points=chartSamples(history,640,start,until);
+ const minutes=minuteSamples(history),points=chartSamples(minutes,640,start,until);
  const W=640,H=190,ys=points.map(p=>p[1]);if(activation)ys.push(activation[1]);
  const lo=ys.length?Math.min(...ys):0,hi=ys.length?Math.max(...ys):0,pad=(hi-lo)*.1||1;
  const X=t=>((t-start)/Math.max(1,until-start)*W).toFixed(1),Y=y=>(H-(y-lo+pad)/(hi-lo+2*pad)*H).toFixed(1);
@@ -1670,6 +1680,21 @@ function curveCard({start,until,points:history,capital,change,activation}){
   (activation?'<path d="M0 '+Y(activation[1])+'H'+X(activation[0])+'" fill="none" stroke="'+col+'" stroke-width="2" vector-effect="non-scaling-stroke"/>':'')+
   '<path d="'+line+'" fill="none" stroke="'+col+'" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="'+X(last[0])+'" cy="'+Y(last[1])+'" r="3" fill="'+col+'"/>':'';
  const g=svg(W,H,path,'curve');
+ g.style.position='relative';
+ const tip=h('div',{class:'eqtip',hidden:true}),cross=h('i',{class:'vline',hidden:true});
+ g.append(cross,tip);
+ g.addEventListener('pointermove',event=>{
+  const rect=g.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
+  const at=start+fraction*(until-start);
+  let point=minutes.reduce((best,p)=>!best||Math.abs(p[0]-at)<Math.abs(best[0]-at)?p:best,null);
+  if(activation&&at<activation[0])point=[Math.floor(at/60000)*60000,activation[1]];
+  if(!point){tip.hidden=cross.hidden=true;return}
+  const x=100*(point[0]-start)/Math.max(1,until-start);
+  cross.style.left=x+'%';cross.hidden=false;
+  tip.textContent=statsWhen(point[0])+' · '+usd(point[1]);
+  tip.style.left=Math.max(0,Math.min(rect.width-154,rect.width*x/100+10))+'px';tip.hidden=false;
+ });
+ g.addEventListener('pointerleave',()=>{tip.hidden=cross.hidden=true});
  g.firstChild.setAttribute('preserveAspectRatio','none');
  if(first)g.title=statsWhen(first[0])+' · '+usd(first[1])+' → '+statsWhen(last[0])+' · '+usd(last[1]);
  const value=(label,v,sign=false)=>h('div',{},h('span',{class:'dim'},label),h('b',{class:'big '+(sign?tone(v):'')},usd(v,sign)));
