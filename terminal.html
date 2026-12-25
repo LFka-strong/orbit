@@ -2119,7 +2119,6 @@ function editLevels(a,p){
   instrumentMeta(p.sym).then(m=>{META[p.sym]??=m;refreshLevels?.()},e=>{error.textContent=e.message});
  }
 }
-
 // ═════════ СТРАНИЦА «СЧЕТА» ═════════
 let showHist=false;
 const left=ms=>{const m=Math.max(0,Math.floor(ms/60000));return m>=1440?Math.floor(m/1440)+' д '+Math.floor(m%1440/60)+' ч':(m>=60?Math.floor(m/60)+' ч ':'')+m%60+' мин'};
@@ -2276,7 +2275,6 @@ const Equity=(()=>{
  return {el,update(a,e){if(acc!==a){acc=a;range='all';win=[0,1];hover=null}eq=e;draw()}};
 })();
 function afterAccounts(){const s=$('page').querySelector('[data-slot=equity]'),a=current();if(!s||!a)return;if(Equity.el.parentNode!==s)s.append(Equity.el);Equity.update(a,equity(a))}
-
 // ═════════ TELEGRAM MINI APP ═════════
 // Скрипт Telegram грузится отдельно. Если он недоступен или страница открыта в браузере, всё работает как обычный сайт.
 let telegramDone=false,TG=null,lastRoot='accounts';
