@@ -26,7 +26,8 @@ const chart=LC.createChart(box,{
   allowShiftVisibleRangeOnWhitespaceReplacement:true,tickMarkMaxCharacterLength:5,
   tickMarkFormatter:(t,k)=>{const s=new Date(t*1000).toISOString();return k===0?s.slice(0,4):k===1?MONTHS[+s.slice(5,7)-1]:k===2?s.slice(8,10)+'.'+s.slice(5,7):s.slice(11,16)}},
  localization:{locale:'ru-RU',timeFormatter:t=>stampOf(t*1000)},
- handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},   // палец вверх-вниз листает страницу
+ handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},
+ trackingMode:{exitMode:0}, // OnTouchEnd: после перекрестия следующий жест сразу двигает график
  handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}}
 });
 const ts=chart.timeScale(),scale=()=>chart.priceScale('right',0);
@@ -266,7 +267,7 @@ function toolsShow(){$('tools').hidden=!CH.tools;$('toolsBtn').classList.toggle(
 const isFull=()=>document.body.classList.contains('full');
 function setFull(on){
  chartHeight.cancel();
- document.body.classList.toggle('full',on);$('fullBtn').classList.toggle('on',on);chart.applyOptions({handleScroll:{vertTouchDrag:on}});
+ document.body.classList.toggle('full',on);$('fullBtn').classList.toggle('on',on);
  const tg=window.Telegram?.WebApp,inTg=tg?.platform&&tg.platform!=='unknown';
  try{
   if(inTg){if(tg.isVersionAtLeast?.('8.0'))on?tg.requestFullscreen():tg.isFullscreen&&tg.exitFullscreen()}
