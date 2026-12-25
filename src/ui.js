@@ -142,7 +142,7 @@ function pageStats(){
  const all=S.accounts,a=all.find(x=>x.id===statAcc)||current()||all[all.length-1];
  if(!a)return [h('h1',{},'Статистика'),empty('Считать пока нечего','Откройте счёт и закройте первую сделку.',h('button',{class:'main',on:()=>go('new')},'＋ Новый челлендж'))];
  const stats=accountStats(a,statRange,t),{history:H,daily,best}=stats;
- const curveStats=statRange==='all'?{...stats,points:dailyCapital(a,t),utc:true}:stats;
+ const curveStats=statRange==='all'?{...stats,points:dailyCapital(a,t),utc:true}:statRange==='1w'?{...stats,points:hourlySamples(stats.points),sampled:true}:stats;
  const w=H.filter(t=>t.net>0),l=H.filter(t=>t.net<=0),sum=(x,f)=>x.reduce((s,t)=>s+f(t),0),gw=sum(w,t=>t.net),gl=-sum(l,t=>t.net);
  const avgW=w.length?gw/w.length:0,avgL=l.length?gl/l.length:0;
  const kp=(k,v,c,tip)=>h('section',{class:'card kpi',title:tip},h('span',{},k),h('b',{class:c||''},v));
@@ -164,9 +164,9 @@ function gauge(a,b,la,lb,mid,sub){
  g.append(h('div',{class:'mid'},h('b',{},mid),h('small',{},sub)));
  return h('div',{class:'inner'},g,h('div',{class:'legend'},h('span',{class:'ok'},la+' '+a),h('span',{class:'bad'},lb+' '+b)));
 }
-function curveCard({start,until,points:history,capital,change,activation,utc=false}){
+function curveCard({start,until,points:history,capital,change,activation,utc=false,sampled=false}){
  const when=utc?utcWhen:statsWhen;
- const minutes=utc?history:minuteSamples(history),points=chartSamples(minutes,640,start,until);
+ const minutes=utc||sampled?history:minuteSamples(history),points=chartSamples(minutes,640,start,until);
  const W=640,H=190,ys=points.map(p=>p[1]);if(activation)ys.push(activation[1]);
  const lo=ys.length?Math.min(...ys):0,hi=ys.length?Math.max(...ys):0,pad=(hi-lo)*.1||1;
  const X=t=>((t-start)/Math.max(1,until-start)*W).toFixed(1),Y=y=>(H-(y-lo+pad)/(hi-lo+2*pad)*H).toFixed(1);
