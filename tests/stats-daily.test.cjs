@@ -17,7 +17,11 @@ test('purchase today has only opening and current point, closed accounts stop at
  const end=created+3600000,{dailyCapital}=setup([[created,10000],[end,10020]]);
  assert.equal(JSON.stringify(dailyCapital({created,size:10000,closed:end},end+day)),JSON.stringify([[created,10000],[end,10020]]));
 });
-test('missing overnight observations do not invent a daily closing value or bridge a gap',()=>{
+test('daily overview connects known endpoints without inventing a missing daily close',()=>{
  const end=midnight+3600000,{dailyCapital}=setup([[created,10000],[end,10030,'gap']]);
- assert.equal(JSON.stringify(dailyCapital({created,size:10000},end)),JSON.stringify([[created,10000],[end,10030,'gap']]));
+ assert.equal(JSON.stringify(dailyCapital({created,size:10000},end)),JSON.stringify([[created,10000],[end,10030]]));
+});
+test('an intraday quote gap still connects purchase to current capital',()=>{
+ const end=created+36*60000,{dailyCapital}=setup([[created,25000],[created+60000,24990],[end,25066,'gap']]);
+ assert.equal(JSON.stringify(dailyCapital({created,size:25000},end)),JSON.stringify([[created,25000],[end,25066]]));
 });
