@@ -40,6 +40,37 @@ class Distribution(unittest.TestCase):
             if asset.is_file():
                 self.assertIn(hashlib.sha256(asset.read_bytes()).hexdigest()[:16], asset.name)
 
+    def test_telegram_back_button(self):
+        html = (DIST / "index.html").read_text(encoding="utf-8")
+        # Only the Telegram navigation bridge belongs inline. It must load before boot.
+        scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", html, re.S)
+        inline = [(attrs.strip(), body) for attrs, body in scripts if "src=" not in attrs]
+        self.assertEqual(len(inline), 1)
+        attrs, code = inline[0]
+        self.assertEqual(attrs, 'id="telegram-back"')
+        self.assertLess(html.index(code), html.index('src="assets/js/app.'))
+        self.assertLess(len(code), 512)
+        probe = """
+const assert = require('node:assert/strict');
+let TG = null, needed = false;
+const backStep = () => needed;
+syncBack();
+const calls = [];
+TG = {isVersionAtLeast: () => true, BackButton: {
+    isVisible: false,
+    show() { this.isVisible = true; calls.push('show'); },
+    hide() { this.isVisible = false; calls.push('hide'); }
+}};
+syncBack();
+needed = true;
+syncBack();
+syncBack();
+needed = false;
+syncBack();
+assert.deepEqual(calls, ['show', 'hide']);
+"""
+        subprocess.run(["node", "-"], input=(code + "\n" + probe).encode(), check=True)
+
     def check_server(self, script):
         handler = runpy.run_path(str(script))["Handler"]
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -95,6 +126,10 @@ class Distribution(unittest.TestCase):
             self.assertEqual(set(data), {"terminal.html", "orbit_site.py"})
             for name, value in data.items():
                 (Path(tmp) / name).write_bytes(base64.b64decode(value, validate=True))
+            # Same preflight as /usr/local/lib/orbit-publish.py on the VPS.
+            page = (Path(tmp) / "terminal.html").read_bytes()
+            self.assertIn(b"function syncBack()", page)
+            self.assertIn(b'id="sharePct"', page)
             self.check_server(Path(tmp) / "orbit_site.py")
 
 

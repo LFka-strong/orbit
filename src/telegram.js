@@ -8,7 +8,6 @@ function haptic(kind){                             // ok, bad: итог дейс
 }
 // «Назад» в шапке Telegram закрывает верхний слой: окно, меню, полный экран, вложенную страницу
 const backStep=()=>$('dialog').open?()=>$('dialog').close():menuBtn?()=>closeMenu():document.body.classList.contains('full')?()=>Chart.leaveFull():SUBS[S.view]?()=>go(lastRoot):null;
-function syncBack(){if(!TG?.isVersionAtLeast('6.1'))return;const on=!!backStep();if(TG.BackButton.isVisible!==on)on?TG.BackButton.show():TG.BackButton.hide()}
 // t.me/бот?startapp=BTC открывает монету, startapp=new, tours, rules и другие названия открывают раздел
 function openStart(p){
  p=String(p||'').toUpperCase();const sym=COIN_LIST.find(s=>coinOf(s)===p),view=p.toLowerCase();
