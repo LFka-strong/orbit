@@ -1772,9 +1772,9 @@ function calendar(a,daily,until,history=[]){
  if(calendarDate!==today){calendarDate=today;calendarInterval=0}
  const currentMonth=dayKey(mskWall(until)).slice(0,7);
  const months=[...new Set(Object.keys(daily).map(date=>date.slice(0,7)))].sort();
- const shown=months.includes(month)?month:months.at(-1)||currentMonth,index=months.indexOf(shown);
+ const shown=month||months.at(-1)||currentMonth;
  const [y,m]=shown.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),off=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7;
- const move=d=>{month=months[index+d]===currentMonth?null:months[index+d];render()};
+ const move=d=>{month=new Date(Date.UTC(y,m-1+d,1)).toISOString().slice(0,7);render()};
  // Пока пропущенные исполнения не обработаны, баланс известен лишь до остановки часов счёта.
  const pending=(a.positions.length||a.orders.length)&&(catching||!leader||!fresh());
  const observed=pending?Math.min(until,Math.max(S.clock,a.curve?.at(-1)?.[0]??0)):until;
@@ -1850,7 +1850,7 @@ function calendar(a,daily,until,history=[]){
  while(cells.length%7)cells.push(emptyCell());
  const name=new Date(mskMidnight(Date.UTC(y,m-1,1))).toLocaleDateString('ru-RU',{month:'long',year:'numeric',timeZone:'Europe/Moscow'});
  return card(null,h('div',{class:'head'},h('div',{},h('span',{class:'dim'},'Изменение капитала по дням, МСК · выбрано дней '+vals.length),h('b',{class:'big '+tone(total)},balanceAmount(total))),
-  h('div',{class:'seg'},h('button',{'aria-label':'Прошлый месяц',disabled:index<=0,on:()=>move(-1)},'‹'),h('span',{},name.charAt(0).toLocaleUpperCase('ru-RU')+name.slice(1)),h('button',{'aria-label':'Следующий месяц',disabled:index>=months.length-1,on:()=>move(1)},'›'))),
+  h('div',{class:'seg'},h('button',{'aria-label':'Прошлый месяц',on:()=>move(-1)},'‹'),h('span',{},name.charAt(0).toLocaleUpperCase('ru-RU')+name.slice(1)),h('button',{'aria-label':'Следующий месяц',on:()=>move(1)},'›'))),
   h('div',{class:'cal'},...['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>h('small',{class:'weekday'},d)),...cells),
   detail,h('small',{class:'calNote'},'Пунктир — начальный капитал, обычно на 00:00 МСК. График включает плавающий PnL всех позиций. Старые редкие точки не восстанавливают движение внутри сделки.'+
    (shownDays.some(d=>d&&d.base==null)?' «С» указывает на первую доступную точку. Она служит базой фрагмента.':'')+

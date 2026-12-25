@@ -16,6 +16,19 @@ function setup(){
 }
 const nodes=tree=>Array.isArray(tree)?tree.flatMap(nodes):tree&&typeof tree==='object'?[tree,...nodes(tree.kids||[])]:[];
 
+test('calendar arrows navigate empty months and across years with a single selected day',()=>{
+ const ctx=setup(),a={id:'a',positions:[],orders:[],created:start,size:10000,bal:10000,banked:0,curve:[[start,0]]};
+ const daily={'2024-01-01':0},render=()=>ctx.api.calendar(a,daily,ctx.t);
+ const click=label=>{const button=nodes(render()).find(n=>n['aria-label']===label);assert.ok(!button.disabled);button.on()};
+ click('Прошлый месяц');assert.equal(ctx.month,'2023-12');
+ assert.match(render()[0].kids[1].kids[1].kids[0],/^Декабрь 2023/);
+ click('Прошлый месяц');assert.equal(ctx.month,'2023-11');
+ click('Следующий месяц');click('Следующий месяц');assert.equal(ctx.month,'2024-01');
+ click('Следующий месяц');assert.equal(ctx.month,'2024-02');
+ assert.match(render()[0].kids[1].kids[1].kids[0],/^Февраль 2024/);
+ assert.equal(JSON.stringify(daily),JSON.stringify({'2024-01-01':0}));
+});
+
 test('window clips stepwise balance, carries previous value and preserves the daily base',()=>{
  const {api}=setup(),original={start,stop:start+day,base:10000,points:[[start,10000],[start+hour,10050],[start+2*hour,9990],[start+3*hour,10020]]};
  const before=JSON.stringify(original),window=api.balanceWindow(original,60,start+2.5*hour);
