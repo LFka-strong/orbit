@@ -125,9 +125,11 @@ ul{margin:0;padding-left:18px;display:grid;gap:7px;color:#c5d2e2;line-height:1.5
 .acclist{display:grid;gap:14px}.acc{display:grid;gap:7px;text-align:left;border-radius:22px;padding:16px;background:#0a0f17;border-color:var(--edge)}.acc.on{border-color:#4d86b0;background:linear-gradient(120deg,#0f2436,#0a0f17 70%)}.acc .sum{font-size:20px}.acc .name{color:#b9c7d9;font-size:13px}.acc .bar{display:block;margin:0}
 .addacc{border:1px dashed #3a5270;border-radius:16px;padding:13px;font-weight:650;background:#0b131d}.addacc.small{font-weight:400;padding:9px;font-size:13px}
 .eqwrap{display:grid;grid-template-columns:minmax(0,1fr) 62px;gap:12px}.eqarea{position:relative;height:240px;touch-action:pan-y;cursor:crosshair}.eqsvg,.eqsvg svg{display:block;width:100%;height:100%}.eqsvg svg{overflow:visible}
-.ylab{position:relative;font-size:12px;color:var(--dim)}.ylab span{position:absolute;transform:translateY(-50%);white-space:nowrap}.xlab{display:grid;grid-template-columns:repeat(6,1fr);margin:10px 74px 0 0;font-size:12px;color:var(--dim)}
+.ylab{position:relative;font-size:12px;color:var(--dim)}.ylab span{position:absolute;transform:translateY(-50%);white-space:nowrap}.xlab{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:10px 74px 0 0;font-size:12px;color:var(--dim)}
 .vline{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed #5b7592;pointer-events:none}.vdot{position:absolute;width:9px;height:9px;margin:-4.5px;border-radius:50%;background:var(--a);box-shadow:0 0 0 3px #04070c;pointer-events:none}.eqtip{position:absolute;top:6px;width:132px;pointer-events:none;background:#101824f2;border:1px solid #2a3a50;border-radius:10px;padding:7px 10px;font-size:12px;display:grid}
 .brush{position:relative;height:56px;margin:22px 74px 0 0;background:#0a111a;border-radius:6px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}.bsel{position:absolute;top:0;bottom:0;background:#76ccff14}.grip{position:absolute;top:0;width:12px;height:56px;margin-left:-6px;padding:0;border:0;border-radius:4px;background:#c3d6ea;color:#0a111a;font-size:13px;line-height:1;cursor:ew-resize;touch-action:none}.grip::before{content:"";position:absolute;inset:0 -12px}
+.eqcard .eqsvg path{stroke-linecap:round;stroke-linejoin:round}
+.eqcard .cardhead{flex-wrap:wrap}
 .btimes{margin:7px 74px 0 0}
 /* торговля */
 #trade{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 315px;grid-template-rows:auto 1fr}
@@ -285,9 +287,13 @@ dialog:has(.tradeCard){padding:16px;max-width:94vw;max-height:92dvh}
  .day b{font-size:clamp(10px,2.9vw,13px)}
  .spark,.noBalance{height:30px}
  .planet{right:-12px}.planet::before{width:900px;height:900px;left:-520px}.eqcard .seg{flex-wrap:nowrap}.eqcard .seg button{padding:5px 9px}.dashmain{gap:12px}.metrics{gap:8px}.mval b{font-size:19px}.mval small{font-size:12px}.metric .row,.metric p{font-size:11px}.mhead{font-size:12px}.strip .btns{width:100%}.strip .btns button:not(.more3){flex:1}.strip .cell{padding-left:12px}.strip{gap:12px}.cell b{font-size:14px}
- .step span{width:42px;height:42px;font-size:18px}.track{top:20px}.eqwrap{grid-template-columns:minmax(0,1fr) 46px;gap:8px}.xlab,.brush,.btimes{margin-right:54px}.xlab{font-size:11px}.xlab,.ylab{font-size:11px}.eqarea{height:200px}
+ .step span{width:42px;height:42px;font-size:18px}.track{top:20px}.eqwrap{grid-template-columns:minmax(0,1fr) 58px;gap:8px}.xlab,.brush,.btimes{margin-right:66px}.btimes,.xlab,.ylab{font-size:11px}.eqarea{height:200px}
+}
+@media(max-width:480px){
+ .eqcard .cardhead{flex-direction:column}.eqcard .seg{width:100%}.eqcard .seg button{flex:1}
 }
 @media(max-width:400px){#retry{display:none}#tabs [data-tab]{padding-inline:6px}}
+@media(max-width:360px){.btimes{margin-right:0}.xlab span:nth-child(even){display:none}.xlab{grid-template-columns:repeat(3,1fr)}}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
@@ -2451,51 +2457,118 @@ function morph(o,n){
 }
 
 // ───────── кривая капитала с выбором участка ─────────
+const ACCOUNT_RANGES=[
+ {label:'1Ч',duration:3600000,title:'За час'},
+ {label:'1Д',duration:DAY,title:'За сутки'},
+ {label:'1Н',duration:7*DAY,title:'За неделю'},
+ {label:'Всё',duration:Infinity,title:'Весь период'}
+];
+
+// Обрезаем линию на границах окна, не продолжая её до открытия счёта или через разрыв.
+function equityAt(points,t){
+ let l=0,r=points.length;
+ while(l<r){const i=(l+r)>>1;if(points[i][0]<=t)l=i+1;else r=i}
+ const prev=points[l-1],next=points[l];
+ if(!prev)return null;
+ if(prev[0]===t)return prev[1];
+ if(!next||next[2]==='gap')return null;
+ return prev[1]+(next[1]-prev[1])*(t-prev[0])/(next[0]-prev[0]);
+}
+function equityWindow(points,a,b){
+ const result=points.filter(p=>p[0]>=a&&p[0]<=b);
+ if(result[0]?.[0]!==a){const y=equityAt(points,a);if(y!=null)result.unshift([a,y])}
+ if(result.at(-1)?.[0]!==b){const y=equityAt(points,b);if(y!=null)result.push([b,y])}
+ return result;
+}
+function accountPeriod(acc,eq,t,duration){
+ const history=(acc.curve||[]).filter(p=>p[2]!=='replay').sort((a,b)=>a[0]-b[0]);
+ const last=history.at(-1),end=Math.max(t,last?.[0]??t);
+ const from=duration===Infinity?Math.min(acc.created??history[0]?.[0]??end,end-1):end-duration;
+ if(eq!=null){
+  const value=+(acc.banked+eq-acc.size).toFixed(8);
+  const gap=last&&end-last[0]>5000&&acc.positions.length;
+  if(last?.[0]!==end||last[1]!==value)history.push([end,value,...(gap?['gap']:[])]);
+ }
+ return {from,end,points:equityWindow(history,from,end)};
+}
+
+// Масштаб зависит от наблюдаемого движения. Размер счёта подавлял мелкие просадки.
+function equityScale(points){
+ const ys=points.map(p=>p[1]),min=ys.length?Math.min(...ys):0,max=ys.length?Math.max(...ys):0;
+ const pad=min===max?1:Math.max((max-min)*.08,.01);
+ const raw=Math.max(.01,(max-min+2*pad)/4),ten=10**Math.floor(Math.log10(raw));
+ const step=[1,2,2.5,5,10].find(k=>k*ten>=raw)*ten;
+ const lo=Math.floor((min-pad)/step)*step,hi=Math.ceil((max+pad)/step)*step;
+ return {lo,hi,step};
+}
+
 const Equity=(()=>{
- const W=1000,H=240,BH=56,MIN=.02,RANGES=[['1d','1Д',DAY,'За сутки'],['1w','1Н',7*DAY,'За неделю'],['1m','1М',30*DAY,'За месяц'],['all','Всё',Infinity,'Весь период']];
- let acc=null,eq=null,range='all',win=[0,1],hover=null,v=null;
+ const W=1000,H=240,BH=56,MIN=.02;
+ let acc=null,eq=null,range=ACCOUNT_RANGES.at(-1),period,win=[0,1],hover=null,v=null;
  const MON=['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'],two=n=>String(n).padStart(2,'0');
- const day=t=>{const d=new Date(t);return d.getUTCDate()+' '+MON[d.getUTCMonth()]},time=t=>{const d=new Date(t);return two(d.getUTCHours())+':'+two(d.getUTCMinutes())};
+ const day=t=>{const d=new Date(t);return d.getUTCDate()+' '+MON[d.getUTCMonth()]};
+ const time=(t,seconds=false)=>{const d=new Date(t);return two(d.getUTCHours())+':'+two(d.getUTCMinutes())+(seconds?':'+two(d.getUTCSeconds()):'')};
  const val=h('b'),of=h('small'),sub=h('p',{class:'dim'}),plot=svg(W,H,'','eqsvg'),mini=svg(W,BH,'','eqsvg'),ylab=h('div',{class:'ylab'}),xlab=h('div',{class:'xlab'}),line=h('i',{class:'vline',hidden:true}),dot=h('i',{class:'vdot',hidden:true}),tip=h('div',{class:'eqtip',hidden:true});
  for(const s of [plot,mini])s.firstChild.setAttribute('preserveAspectRatio','none');
- const segs=RANGES.map(([k,t])=>h('button',{on:()=>{range=k;win=[0,1];draw()}},t));
+ const segs=ACCOUNT_RANGES.map(r=>h('button',{title:r.title,on:()=>{range=r;win=[0,1];hover=null;refresh()}},r.label));
  const area=h('div',{class:'eqarea'},plot,line,dot,tip),sel=h('div',{class:'bsel'}),grips=[0,1].map(i=>h('button',{class:'grip',role:'slider','aria-label':i?'Конец участка':'Начало участка','aria-valuemin':'0','aria-valuemax':'100'},i?'›':'‹')),brush=h('div',{class:'brush'},mini,sel,...grips),t0=h('span'),t1=h('span');
  const el=h('section',{class:'card eqcard'},h('div',{class:'cardhead'},h('div',{},h('span',{class:'dim'},'Кривая капитала'),h('div',{class:'mval'},val,of),sub),h('div',{class:'seg'},...segs)),h('div',{class:'eqwrap'},area,ylab),xlab,brush,h('div',{class:'row dim btimes'},t0,t1));
  const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
- function at(p,t){                                  // значение между двумя точками по прямой
-  if(t<=p[0][0])return p[0][1];
-  for(let i=1;i<p.length;i++)if(p[i][0]>=t){const [x,y]=p[i-1],[X,Y]=p[i];return X===x?Y:y+(Y-y)*(t-x)/(X-x)}
-  return p[p.length-1][1];
+ // Прореживаем только при отрисовке: при увеличении берём исходные тики, а не миниатюру.
+ function paths(points,a,b,lo,hi,ht){
+  let line='',fill='',segment='',first;
+  function close(){
+   if(!segment)return;
+   line+=segment+(segment.includes('L')?'':'l0 0');
+   fill+=segment+'V'+ht+'H'+first+'Z';segment='';
+  }
+  for(const [t,y,source] of chartSamples(points,W,a,b)){
+   const x=((t-a)/(b-a)*W).toFixed(1);
+   if(source==='gap')close();
+   if(!segment)first=x;
+   segment+=(segment?'L':'M')+x+' '+(ht-(y-lo)/(hi-lo)*ht).toFixed(1);
+  }
+  close();
+  return {line,fill};
  }
- const path=(p,a,b,lo,hi,ht)=>p.map((q,i)=>(i?'L':'M')+((q[0]-a)/(b-a)*W).toFixed(1)+' '+(ht-(q[1]-lo)/(hi-lo)*ht).toFixed(1)).join('');
- const cut=(p,a,b)=>[[a,at(p,a)],...p.filter(q=>q[0]>a&&q[0]<b),[b,at(p,b)]];
+ function refresh(){
+  const available=!catching&&acc.positions.every(p=>fresh(p.sym));
+  period=accountPeriod(acc,available?eq:null,now(),range.duration);
+  const {points,from,end}=period,{lo,hi}=equityScale(points);
+  const preview=paths(points,from,end,lo,hi,BH);
+  mini.firstChild.innerHTML='<path d="'+preview.fill+'" fill="#76ccff" fill-opacity=".12"/><path d="'+preview.line+'" fill="none" stroke="#76ccff" stroke-opacity=".7" vector-effect="non-scaling-stroke"/>';
+  draw();
+ }
  function draw(){
-  if(!acc)return;
-  const all=acc.curve.slice().sort((a,b)=>a[0]-b[0]),end=Math.max(now(),all[all.length-1][0],all[0][0]+60000);
-  all.push([end,eq==null?all[all.length-1][1]:acc.banked+eq-acc.size]);
-  const r=RANGES.find(x=>x[0]===range),from=Math.max(all[0][0],end-r[2]),L=end-from,a=from+win[0]*L,b=from+win[1]*L,p=cut(all,a,b),full=cut(all,from,end);
-  const ys=p.map(q=>q[1]);let lo=Math.min(...ys),hi=Math.max(...ys);const least=acc.size*.015,pad=Math.max((hi-lo)*.08,(least-(hi-lo))/2);lo-=pad;hi+=pad;
-  const raw=(hi-lo)/4,ten=10**Math.floor(Math.log10(raw)),step=[1,2,2.5,5,10].find(k=>k*ten>=raw-1e-9)*ten;lo=Math.floor(lo/step+1e-9)*step;hi=Math.ceil(hi/step-1e-9)*step;
+  const {from,end,points}=period,L=end-from,a=from+win[0]*L,b=from+win[1]*L;
+  const p=win[0]===0&&win[1]===1?points:equityWindow(points,a,b);
+  const {lo,hi,step}=equityScale(p);
   const ticks=[];for(let k=0;k<=Math.round((hi-lo)/step);k++)ticks.push(lo+k*step);
   const name=x=>{const s=acc.size+x;return step>=100?'$'+(s/1000).toLocaleString('ru-RU',{maximumFractionDigits:step%1000?step%100?2:1:0})+'K':usd(s,false,step%1?2:0)};
-  const d=path(p,a,b,lo,hi,H),chg=p[p.length-1][1]-p[0][1],goal=goalOf(acc),got=gotOf(acc,eq);
-  plot.firstChild.innerHTML='<defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#76ccff" stop-opacity=".28"/><stop offset="1" stop-color="#76ccff" stop-opacity="0"/></linearGradient></defs>'+ticks.map(x=>'<path d="M0 '+(H-(x-lo)/(hi-lo)*H).toFixed(1)+'H'+W+'" stroke="#1c2636" vector-effect="non-scaling-stroke"/>').join('')+'<path d="'+d+'V'+H+'H0Z" fill="url(#eqg)"/><path d="'+d+'" fill="none" stroke="#76ccff" stroke-width="2" vector-effect="non-scaling-stroke"/>';
-  ylab.replaceChildren(...ticks.map(x=>h('span',{style:'top:'+(100-(x-lo)/(hi-lo)*100).toFixed(2)+'%'},name(x))));
-  const near=b-a<36*3600000;xlab.replaceChildren(...[0,1,2,3,4,5].map(i=>{const t=a+(b-a)*i/6;return near?time(t):day(t)}).map((x,i,m)=>h('span',{},x===m[i-1]?'':x)));
-  const fy=full.map(q=>q[1]);let fl=Math.min(...fy),fh=Math.max(...fy);const fp=Math.max((fh-fl)*.15,acc.size*.002);fl-=fp;fh+=fp;const fd=path(full,from,end,fl,fh,BH);
-  mini.firstChild.innerHTML='<path d="'+fd+'V'+BH+'H0Z" fill="#76ccff" fill-opacity=".12"/><path d="'+fd+'" fill="none" stroke="#76ccff" stroke-opacity=".7" vector-effect="non-scaling-stroke"/>';
+  const d=paths(p,a,b,lo,hi,H),chg=p.length?p.at(-1)[1]-p[0][1]:null,goal=goalOf(acc),got=gotOf(acc,eq);
+  plot.firstChild.innerHTML='<defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#76ccff" stop-opacity=".28"/><stop offset="1" stop-color="#76ccff" stop-opacity="0"/></linearGradient></defs>'+ticks.map(x=>'<path d="M0 '+(H-(x-lo)/(hi-lo)*H).toFixed(1)+'H'+W+'" stroke="#1c2636" vector-effect="non-scaling-stroke"/>').join('')+'<path d="'+d.fill+'" fill="url(#eqg)"/><path d="'+d.line+'" fill="none" stroke="#76ccff" stroke-width="2" vector-effect="non-scaling-stroke"/>';
+  ylab.replaceChildren(...(p.length?ticks:[]).map(x=>h('span',{style:'top:'+(100-(x-lo)/(hi-lo)*100).toFixed(2)+'%'},name(x))));
+  const seconds=b-a<6*60000,stamp=t=>day(t)+' '+time(t,seconds)+' UTC';
+  const labels=[0,1,2,3,4,5].map(i=>{
+   const t=a+(b-a)*i/6;
+   if(seconds&&i%2)return '';
+   return b-a<36*3600000?time(t,seconds):day(t);
+  });
+  xlab.replaceChildren(...labels.map((x,i)=>h('span',{},x===labels[i-1]?'':x)));
   sel.style.left=win[0]*100+'%';sel.style.right=(1-win[1])*100+'%';
-  grips.forEach((g,i)=>{g.style.left=win[i]*100+'%';g.setAttribute('aria-valuenow',Math.round(win[i]*100));g.setAttribute('aria-valuetext',day(i?b:a)+' '+time(i?b:a)+' UTC')});
-  setText(t0,day(a)+' '+time(a)+' UTC');setText(t1,day(b)+' '+time(b)+' UTC');
+  grips.forEach((g,i)=>{g.style.left=win[i]*100+'%';g.setAttribute('aria-valuenow',Math.round(win[i]*100));g.setAttribute('aria-valuetext',stamp(i?b:a))});
+  setText(t0,stamp(a));setText(t1,stamp(b));
   val.textContent=usd(chg,true);val.className=chg<0?'bad':'ok';of.textContent=goal?'/ '+usd(goal,false,0):'';
-  sub.textContent=(win[0]>0||win[1]<1?'Выбранный участок':r[3])+(goal?' · '+whole(got/goal)+' к цели этапа':'')+(acc.banked?' · с учётом прошлых этапов и выплат':'');
-  segs.forEach((s,i)=>{const on=RANGES[i][0]===range;s.className=on?'on':'';s.setAttribute('aria-pressed',String(on))});
+  const title=!p.length?'Нет данных за период':win[0]>0||win[1]<1?'Выбранный участок':range.title;
+  sub.textContent=title+(goal?' · '+whole(got/goal)+' к цели этапа':'')+(acc.banked?' · с учётом прошлых этапов и выплат':'');
+  segs.forEach((s,i)=>{const on=ACCOUNT_RANGES[i]===range;s.className=on?'on':'';s.setAttribute('aria-pressed',String(on))});
   v={a,b,p,lo,hi};point();
  }
  function point(){
-  const on=hover!=null&&v;line.hidden=dot.hidden=tip.hidden=!on;if(!on)return;
-  const t=v.a+hover*(v.b-v.a),y=at(v.p,t),x=hover*100+'%';line.style.left=dot.style.left=x;dot.style.top=100-(y-v.lo)/(v.hi-v.lo)*100+'%';
-  tip.replaceChildren(h('b',{},usd(acc.size+y)),h('span',{class:tone(y)},usd(y,true)),h('small',{},day(t)+' '+time(t)+' UTC'));tip.style.left='clamp(0px,calc('+x+' - 66px),calc(100% - 132px))';
+  const t=v&&hover!=null?v.a+hover*(v.b-v.a):null,y=t==null?null:equityAt(v.p,t);
+  line.hidden=dot.hidden=tip.hidden=y==null;if(y==null)return;
+  const x=hover*100+'%';line.style.left=dot.style.left=x;dot.style.top=100-(y-v.lo)/(v.hi-v.lo)*100+'%';
+  tip.replaceChildren(h('b',{},usd(acc.size+y)),h('span',{class:tone(y)},usd(y,true)),h('small',{},day(t)+' '+time(t,v.b-v.a<=3600000)+' UTC'));tip.style.left='clamp(0px,calc('+x+' - 66px),calc(100% - 132px))';
  }
  const spot=e=>{const r=area.getBoundingClientRect();hover=clamp((e.clientX-r.left)/r.width,0,1);point()};
  area.onpointermove=area.onpointerdown=spot;area.onpointerleave=area.onpointercancel=()=>{hover=null;point()};
@@ -2513,7 +2586,7 @@ const Equity=(()=>{
  };
  brush.onpointerup=brush.onpointercancel=()=>drag=null;
  grips.forEach((g,i)=>g.onkeydown=e=>{const s={ArrowLeft:-.02,ArrowDown:-.02,ArrowRight:.02,ArrowUp:.02,Home:-1,End:1}[e.key];if(s){e.preventDefault();move(i,win[i]+s)}});
- return {el,update(a,e){if(acc!==a){acc=a;range='all';win=[0,1];hover=null}eq=e;draw()}};
+ return {el,update(a,e){if(acc!==a){acc=a;range=ACCOUNT_RANGES.at(-1);win=[0,1];hover=null}eq=e;refresh()}};
 })();
 function afterAccounts(){const s=$('page').querySelector('[data-slot=equity]'),a=current();if(!s||!a)return;if(Equity.el.parentNode!==s)s.append(Equity.el);Equity.update(a,equity(a))}
 // ═════════ TELEGRAM MINI APP ═════════
