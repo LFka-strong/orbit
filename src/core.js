@@ -1,11 +1,13 @@
 // ═════════ СЧЕТА, СДЕЛКИ И ПРАВИЛА ═════════
 // Всё виртуальное и хранится в этом браузере. Заявки никуда не отправляются.
 const H8=28800000,DAY=86400000,KEY='orbit_v1';
+// В симуляторе ставку определяет этап сделки для всех тарифов и типов заявок.
+const ENTRY_FEE=.00055,EXIT_FEE=.00020;
 const PLANS={
- base:{name:'Базовый',sub:'2 этапа',note:'Больше запаса по просадке',stages:[{name:'Этап 1',goal:.05,days:3},{name:'Этап 2',goal:.08,days:5},{name:'Funded',days:5}],daily:.05,total:.10,lev:5,fee:.00008,price:{5000:60,10000:100,25000:220,50000:350,100000:700,200000:1200}},
- fast:{name:'Быстрый',sub:'1 этап',note:'Короче путь, жёстче лимиты',stages:[{name:'Этап 1',goal:.10,days:3},{name:'Funded',days:5}],daily:.03,total:.06,lev:5,fee:.00008,price:{5000:70,10000:115,25000:230,50000:400,100000:800,200000:1300}},
- turbo:{name:'Турбо',sub:'Без этапов',note:'Funded сразу, лимит идёт за максимумом',stages:[{name:'Funded',days:5}],daily:0,total:.06,trail:true,lev:2,fee:.0006,price:{5000:200,10000:400,25000:800}},
- tour:{name:'Турнир',sub:'Неделя',stages:[{name:'Турнир'}],daily:.05,total:.10,lev:5,fee:.00008}
+ base:{name:'Базовый',sub:'2 этапа',note:'Больше запаса по просадке',stages:[{name:'Этап 1',goal:.05,days:3},{name:'Этап 2',goal:.08,days:5},{name:'Funded',days:5}],daily:.05,total:.10,lev:5,price:{5000:60,10000:100,25000:220,50000:350,100000:700,200000:1200}},
+ fast:{name:'Быстрый',sub:'1 этап',note:'Короче путь, жёстче лимиты',stages:[{name:'Этап 1',goal:.10,days:3},{name:'Funded',days:5}],daily:.03,total:.06,lev:5,price:{5000:70,10000:115,25000:230,50000:400,100000:800,200000:1300}},
+ turbo:{name:'Турбо',sub:'Без этапов',note:'Funded сразу, лимит идёт за максимумом',stages:[{name:'Funded',days:5}],daily:0,total:.06,trail:true,lev:2,price:{5000:200,10000:400,25000:800}},
+ tour:{name:'Турнир',sub:'Неделя',stages:[{name:'Турнир'}],daily:.05,total:.10,lev:5}
 };
 const BOOST=.13,SHIELD=.15,WIN_DAY=.005,MIN_FUND=.0002,MAX_ACTIVE=4,MAX_SUM=400000,TOUR_SIZE=100000,START_WALLET=1000;
 const COIN_LIST=[...pair.options].map(o=>o.value),coinOf=s=>s.slice(0,-4);
@@ -33,7 +35,7 @@ const upnl=p=>{const x=exitPx(p.sym,p.side);return x==null?null:p.side*p.qty*(x-
 const used=a=>a.positions.reduce((s,p)=>s+p.margin,0);
 const avail=a=>a.bal-used(a);
 function equity(a){let e=a.bal;for(const p of a.positions){const u=upnl(p);if(u==null)return null;e+=u}return e}
-const closeCost=a=>a.positions.reduce((s,p)=>s+p.qty*(exitPx(p.sym,p.side)||p.entry)*plan(a).fee,0);
+const closeCost=a=>a.positions.reduce((s,p)=>s+p.qty*(exitPx(p.sym,p.side)||p.entry)*EXIT_FEE,0);
 const totalStop=a=>plan(a).trail?a.hwm*(1-plan(a).total):a.size*(1-totalPct(a));
 const dayStop=a=>plan(a).daily?a.dayStart-a.size*plan(a).daily:-Infinity;
 // при плече 1 запас ограничен 95 %, чтобы уровень оставался выше нуля
@@ -160,9 +162,9 @@ const rewardRisk=(profit,risk)=>profit>0&&risk>0&&Number.isFinite(profit/risk)?(
 
 function openPos(a,o,price,trigger=PX[o.sym]?.last){
  if(!Number.isFinite(price)||price<=0||!Number.isFinite(trigger)||trigger<=0)return 'Нет цены исполнения';
- const fee=plan(a).fee,qty=floorTo(o.margin*o.lev/price,o.step);
+ const qty=floorTo(o.margin*o.lev/price,o.step);
  if(!qty||qty<o.min-1e-12)return 'Меньше минимального размера: '+o.min+' '+coinOf(o.sym);
- const cost=qty*price,margin=cost/o.lev,charge=cost*fee;
+ const cost=qty*price,margin=cost/o.lev,charge=cost*ENTRY_FEE;
  if(margin+charge>avail(a)+1e-6)return 'Не хватает свободных средств';
  const p=a.positions.find(x=>x.sym===o.sym&&x.side===o.side);
  const size=p?+(p.qty+qty).toFixed(decimals(o.step)):qty;
@@ -189,7 +191,7 @@ function openPos(a,o,price,trigger=PX[o.sym]?.last){
 function closePos(a,p,price,reason,qty=p.qty){
  if(!(price>0))throw Error('Нет цены для закрытия '+p.sym);   // без настоящей цены сделка не исполняется
  recordMskOpen(tm());curve(a);
- const part=qty/p.qty,pnl=p.side*qty*(price-p.entry),charge=qty*price*plan(a).fee,openFee=p.fee*part,fund=p.fund*part;
+ const part=qty/p.qty,pnl=p.side*qty*(price-p.entry),charge=qty*price*EXIT_FEE,openFee=p.fee*part,fund=p.fund*part;
  a.bal+=pnl-charge;
  a.hist.unshift({sym:p.sym,side:p.side,qty,entry:p.entry,exit:price,dec:p.dec,step:p.step,pnl,fee:openFee+charge,fund,net:pnl-openFee-charge-fund,opened:p.opened,closed:tm(),reason});
  recordBalance(a,a.hist[0].closed);
@@ -219,7 +221,7 @@ function submitOrder(a,o){                               // o.type: market | lim
   if(error)return error;
   const qty=floorTo(o.margin*o.lev/at,m.step);
   if(!qty||qty<m.min-1e-12)return 'Меньше минимального размера: '+m.min+' '+coinOf(o.sym);
-  if(o.margin*(1+o.lev*plan(a).fee)>avail(a)+1e-6)return 'Не хватает свободных средств';
+  if(o.margin*(1+o.lev*ENTRY_FEE)>avail(a)+1e-6)return 'Не хватает свободных средств';
   if(a.orders.length>=30)return 'Не больше 30 активных заявок';
   a.orders.push({...o,tp,sl,dec:m.dec,tick:m.tick,step:m.step,min:m.min,id:S.seq++,price:at,created:now()});
  }

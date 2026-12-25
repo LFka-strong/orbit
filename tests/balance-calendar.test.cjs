@@ -27,18 +27,18 @@ test('fees, averaging and partial closes are persisted separately from floating 
  assert.equal(open(),null);
  const log=a.balanceLog;
  assert.deepEqual([...log[0]],[start,10000]);
- assert.deepEqual([...log[1]],[start+hour,10000-.016]);
+ assert.deepEqual([...log[1]],[start+hour,10000-.11]);
  tick(110);
- assert.equal(stats().daily['2024-01-01'],19.98);
+ assert.equal(stats().daily['2024-01-01'],19.89);
  assert.equal(log.length,2);
  tick(100);at(start+2*hour);
  assert.equal(open(),null);
- assert.equal(log[2][1],10000-.016-.016);
+ assert.equal(log[2][1],10000-.11-.11);
  at(start+3*hour);tick(110);close(1);
- assert.equal(log[3][1],log[2][1]+(10-110*.00008));
+ assert.equal(log[3][1],log[2][1]+(10-110*.00020));
  at(start+4*hour);tick(95);close();
  assert.equal(log.length,5);
- assert.equal(log[4][1],log[3][1]+(-15-3*95*.00008));
+ assert.equal(log[4][1],log[3][1]+(-15-3*95*.00020));
  save();
  assert.deepEqual(loadState().accounts[0].balanceLog,log);
 });
@@ -47,9 +47,9 @@ test('funding uses the settlement time and replayed events are marked',()=>{
  const {a,open,clock,replay,balanceDays}=setup();
  assert.equal(open(),null);
  clock(start+4*hour);
- assert.deepEqual([...a.balanceLog.at(-1)],[start+3*hour,10000-.016-.04]);
+ assert.deepEqual([...a.balanceLog.at(-1)],[start+3*hour,10000-.11-.04]);
  replay(start+12*hour);
- assert.deepEqual([...a.balanceLog.at(-1)],[start+11*hour,10000-.016-.04-.04,'replay']);
+ assert.deepEqual([...a.balanceLog.at(-1)],[start+11*hour,10000-.11-.04-.04,'replay']);
  assert.equal(balanceDays(a,'2024-01',start+12*hour)['2024-01-01'].replay,true);
 });
 
@@ -199,7 +199,7 @@ test('an intraday activation and first real close update the calendar without a 
  assert.equal(d.points[0][0],created);
  assert.equal(d.points.length,3);
  assert.equal(d.change,+stats().history[0].net.toFixed(8));
- assert.equal(d.change,19.9664);
+ assert.equal(d.change,19.846);
 });
 
 test('the first reliable point anchors only the fragment, never a full-day total',()=>{
@@ -260,8 +260,8 @@ test('small commissions determine the calendar result independently of floating 
  at(start+hour);assert.equal(open(),null);tick(110);
  at(start+12*hour);
  const d=balanceDays(a,'2024-01',start+12*hour)['2024-01-01'];
- assert.equal(stats().daily['2024-01-01'],19.98);
- assert.equal(d.change,-.016);
+ assert.equal(stats().daily['2024-01-01'],19.89);
+ assert.equal(d.change,-.11);
  const chart=balanceSpark(d,d.base);
  assert.equal(chart.zero,3);assert.match(chart.path,/V28H80$/);
 });
