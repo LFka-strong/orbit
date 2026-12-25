@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
+ <defs>
+  <radialGradient id="sky" cx="83%" cy="17%" r="80%">
+   <stop stop-color="#0e8882"/><stop offset=".45" stop-color="#0b3042"/><stop offset="1" stop-color="#06111e"/>
+  </radialGradient>
+  <radialGradient id="sphere" cx="67%" cy="75%" r="77%">
+   <stop stop-color="#03111e"/><stop offset=".66" stop-color="#062337"/><stop offset=".9" stop-color="#126e79"/>
+   <stop offset=".98" stop-color="#42d7bc"/><stop offset="1" stop-color="#b9ffdf"/>
+  </radialGradient>
+  <linearGradient id="ring">
+   <stop stop-color="#65efff" stop-opacity=".1"/><stop offset=".32" stop-color="#6df9ce"/><stop offset=".65" stop-color="#dffff2"/><stop offset="1" stop-color="#22c0af"/>
+  </linearGradient>
+  <pattern id="stars" width="339" height="245" patternUnits="userSpaceOnUse" patternTransform="rotate(19)">
+   <path d="M22 109h2m56-87h3m86 138h2m101-31h4m-45-100h2m49 168h2m-177-2h1" stroke="#dcfff8" stroke-linecap="round" stroke-width="2" opacity=".56"/>
+  </pattern>
+ </defs>
+ <rect width="1080" height="1350" fill="url(#sky)"/>
+ <rect width="1080" height="1350" fill="url(#stars)"/>
+ <g transform="translate(943 250) rotate(-34)">
+  <g stroke="#70ffdc" fill="none" opacity=".35">
+   <ellipse rx="706" ry="213"/><ellipse rx="670" ry="199"/><ellipse rx="603" ry="178"/>
+  </g>
+  <circle r="260" fill="url(#sphere)"/>
+  <g fill="none" stroke="url(#ring)">
+   <path d="M-238-105 A510 119 0 1 0 238-105" stroke-width="13" opacity=".42"/>
+   <path d="M-234-115 A550 127 0 1 0 234-115" stroke-width="4"/>
+   <path d="M-229-124 A566 136 0 1 0 229-124" stroke-width="2"/>
+   <path d="M-244-89 A450 105 0 1 0 244-89" stroke-width="3" opacity=".6"/>
+  </g>
+  <circle cx="-334" cy="170" r="20" fill="url(#sphere)"/>
+ </g>
+</svg>
