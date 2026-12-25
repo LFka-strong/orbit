@@ -55,17 +55,17 @@ function utcWhen(t){
 function dailyCapital(a,until){
  const end=Math.min(until,a.closed??until),samples=equitySeries(a,end);
  const out=[[a.created,a.size]];
- let i=0,gap=false;
+ let i=0;
  for(let boundary=(Math.floor(a.created/DAY)+1)*DAY;boundary<=end;boundary+=DAY){
   const at=boundary-1;
-  while(i+1<samples.length&&samples[i+1][0]<=at){i++;if(samples[i][2]==='gap')gap=true}
+  while(i+1<samples.length&&samples[i+1][0]<=at)i++;
   const p=samples[i],next=samples[i+1];
-  if(!p||p[0]>at||next?.[2]==='gap'&&p[0]<at){gap=true;continue}
-  out.push([at,p[1],...(gap?['gap']:[])]);gap=false;
+  if(!p||p[0]>at||next?.[2]==='gap'&&p[0]<at)continue;
+  out.push([at,p[1]]);
  }
- while(i+1<samples.length){i++;if(samples[i][2]==='gap')gap=true}
  const last=samples.at(-1);
- if(last&&last[0]>out.at(-1)[0])out.push([...last.slice(0,2),...(gap||last[2]==='gap'?['gap']:[])]);
+ // Отрезки показывают изменение между дневными итогами, а не путь котировок.
+ if(last&&last[0]>out.at(-1)[0])out.push(last.slice(0,2));
  return out;
 }
 function minuteSamples(points){
