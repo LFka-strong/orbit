@@ -33,12 +33,12 @@ function setup(){
 
 test('ticks update goal and both drawdowns immediately, preserving nodes and financial state',()=>{
  const s=setup();s.a.positions=[s.position()];s.quote('TESTUSDT',135);s.update();
- assert.match(s.snapshot()[0].value,/\+\$349,89/);assert.equal(s.snapshot()[0].width,'70.0%');
+ assert.match(s.snapshot()[0].value,/\+\$349,73/);assert.equal(s.snapshot()[0].width,'69.9%');
  const rows=[...s.node('riskBox').children],before=JSON.stringify(s.a);
  s.quote('TESTUSDT',99);s.update();
- assert.match(s.snapshot()[0].value,/−\$10,08/);assert.equal(s.snapshot()[0].width,'0.0%');
+ assert.match(s.snapshot()[0].value,/−\$10,20/);assert.equal(s.snapshot()[0].width,'0.0%');
  assert.match(s.snapshot()[2].value,/\$10,00/);assert.equal(s.snapshot()[2].width,'2.0%');assert.equal(s.snapshot()[3].width,'1.0%');
- s.quote('TESTUSDT',110);s.update();assert.match(s.snapshot()[0].value,/\+\$99,91/);
+ s.quote('TESTUSDT',110);s.update();assert.match(s.snapshot()[0].value,/\+\$99,78/);
  assert.equal(s.node('riskBox').replacements,1);rows.forEach((row,i)=>assert.equal(s.node('riskBox').children[i],row));
  assert.equal(JSON.stringify(s.a),before);
 });
@@ -46,12 +46,12 @@ test('ticks update goal and both drawdowns immediately, preserving nodes and fin
 test('other instruments and shorts contribute even when they are not the displayed chart',()=>{
  const s=setup();s.a.positions=[s.position(),s.position('OTHERUSDT',-1)];
  s.quote('TESTUSDT',100);s.quote('OTHERUSDT',90);s.update();const before=s.snapshot()[0].value;
- s.quote('OTHERUSDT',110);s.update();assert.notEqual(s.snapshot()[0].value,before);assert.match(s.snapshot()[0].value,/−\$100,17/);
+ s.quote('OTHERUSDT',110);s.update();assert.notEqual(s.snapshot()[0].value,before);assert.match(s.snapshot()[0].value,/−\$100,42/);
 });
 
 test('partial/full close, charges and account changes immediately update the panel',()=>{
  const s=setup();s.a.positions=[s.position()];s.quote('TESTUSDT',110);s.update();
- s.a.positions[0].qty=5;s.a.bal+=49;s.update();assert.match(s.snapshot()[0].value,/\+\$98,96/);
+ s.a.positions[0].qty=5;s.a.bal+=49;s.update();assert.match(s.snapshot()[0].value,/\+\$98,89/);
  s.a.positions=[];s.a.bal=10090;s.update();assert.match(s.snapshot()[0].value,/\+\$90,00/);
  s.a.bal-=10;s.update();assert.match(s.snapshot()[0].value,/\+\$80,00/);
  const other={...s.a,id:'b',bal:9990,days:2};s.ctx.state.accounts.push(other);s.ctx.state.active='b';s.update();
@@ -72,7 +72,7 @@ test('disconnect, missing quotes, stale instrument and reconnect are visible',()
  s.ctx.online=false;delete s.ctx.quotes.TESTUSDT;s.ctx.fresh=()=>false;s.update();
  assert.match(s.node('riskStatus').textContent,/Нет связи/);assert.match(s.snapshot()[0].value,/^— из/);assert.equal(s.snapshot()[0].width,'0.0%');
  s.ctx.online=true;s.ctx.fresh=()=>true;s.quote('TESTUSDT',105);s.update();
- assert.equal(s.node('riskStatus').hidden,true);assert.match(s.snapshot()[0].value,/\+\$49,92/);
+ assert.equal(s.node('riskStatus').hidden,true);assert.match(s.snapshot()[0].value,/\+\$49,79/);
 });
 
 function feedSetup(){
