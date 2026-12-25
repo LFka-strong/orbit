@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
+ <defs>
+  <radialGradient id="sky" cx="86%" cy="18%" r="77%">
+   <stop stop-color="#ff714f"/><stop offset=".28" stop-color="#ac3056"/><stop offset=".51" stop-color="#421d3d"/><stop offset="1" stop-color="#100f20"/>
+  </radialGradient>
+  <radialGradient id="flare">
+   <stop offset=".64" stop-color="#ffae6c"/><stop offset=".7" stop-color="#fff5c8"/><stop offset=".76" stop-color="#ff815b"/><stop offset="1" stop-color="#ff4769" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="moon" x2=".8" y2="1">
+   <stop stop-color="#762542"/><stop offset=".45" stop-color="#290f26"/><stop offset="1" stop-color="#100d20"/>
+  </linearGradient>
+  <pattern id="stars" width="413" height="219" patternUnits="userSpaceOnUse" patternTransform="rotate(-25)">
+   <path d="M23 15h1m68 104h1m52-57h4m74 40h1m90 104h3m-7-183h1m64 142h1" stroke="#ffe0da" stroke-linecap="round" stroke-width="2" opacity=".5"/>
+  </pattern>
+ </defs>
+ <rect width="1080" height="1350" fill="url(#sky)"/>
+ <rect width="1080" height="1350" fill="url(#stars)"/>
+ <g transform="translate(938 246)">
+  <circle r="375" fill="url(#flare)"/>
+  <g fill="none" stroke="#ffbcaa" opacity=".44">
+   <circle r="316"/><circle r="344" stroke-dasharray="2 12" stroke-width="4"/><circle r="406"/>
+   <path d="M-562-230 Q-467 274 171 378" stroke-width="2"/>
+  </g>
+  <circle cx="23" cy="16" r="275" fill="url(#moon)"/>
+  <circle cx="-363" cy="98" r="30" fill="url(#moon)" stroke="#ffb5a2" stroke-width="2"/>
+  <path d="M-181-180l-68-87m89 73-43-70M-239-72l-180-45" stroke="#ffe7cd" opacity=".45"/>
+ </g>
+</svg>
