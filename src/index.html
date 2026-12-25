@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Orbit · Виртуальный проп</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%2376ccff' stroke-width='4'/%3E%3Cpath d='M5 16a11 11 0 0 0 22 0z' fill='%2376ccff'/%3E%3C/svg%3E">
+<script src="https://telegram.org/js/telegram-web-app.js" async onload="window.initTelegram&&initTelegram()"></script>
+<link rel="stylesheet" href="@STYLE@">
+</head>
+<body>
+<header id="top"><b id="brand">◒ ORBIT</b><nav id="topnav" aria-label="Разделы"></nav><span id="status" role="status"></span><button id="retry">Обновить</button><button id="bell" data-n="" aria-label="Уведомления"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 21h4"/></svg></button><button id="newBtn" class="main">＋ Новый челлендж</button></header>
+<div id="banner" hidden></div>
+<main id="page" hidden></main>
+<main id="trade">
+<article>
+ <div class="stats">
+  <div><small>Бессрочный контракт</small><button id="pairBtn" aria-haspopup="menu" aria-expanded="false" class="moreBtn" aria-label="Выбрать монету"></button><select id="pair" hidden></select></div>
+  <div><small>Последняя сделка · USD</small><strong id="price">—</strong></div>
+  <div><small>За 24 ч</small><b id="change">—</b></div>
+  <div><small>Оборот · USD</small><b id="vol">—</b></div>
+  <div><small>Фандинг</small><b id="fund">—</b></div>
+  <div><small>До списания</small><b id="timer">—</b></div>
+  <div><small>Капитал счёта</small><b id="eq">—</b></div>
+  <div><small>Сегодня</small><b id="eqDay">—</b></div>
+ </div>
+ <div class="chartControls">
+  <nav id="frames" class="fr" aria-label="Интервал и масштаб"></nav>
+  <div id="exchangeClock" class="waiting"><span role="timer" aria-label="Время биржи"><span id="exchangeTime">--:--:--</span> <b>UTC</b></span><small id="clockStatus" role="status">Синхронизация…</small></div>
+ </div>
+ <div id="work"><div id="tools" role="toolbar" aria-label="Инструменты рисования" aria-orientation="vertical"></div>
+  <div id="stage"><div id="chart" role="img" aria-label="Свечи Last Price и объёмы"></div><div id="legend"></div><div id="objbar" hidden></div><div id="staleNote">Загружаем свечи…</div><div id="loadNote" hidden>Загружаем историю…</div><button id="full2" aria-label="На весь экран" title="На весь экран">⛶</button><button id="toNow" hidden>К текущей цене →</button></div></div>
+ <div id="chartResize" role="separator" aria-orientation="horizontal" aria-controls="work" aria-label="Высота графика" tabindex="0" title="Потяните вверх или вниз. Двойное нажатие или Enter — стандартная высота"></div>
+ <div id="info"></div>
+ <details><summary>Точность данных</summary><div class="foot"><span id="audit">Сверка с биржей: —</span><span id="stamp"></span><button id="check">Сверить 10 баров</button></div><div id="report"></div><p>Свечи рисует TradingView Lightweight Charts™, © TradingView, Inc. <a href="https://www.tradingview.com/" target="_blank" rel="noopener">tradingview.com</a>, лицензия Apache 2.0.</p></details>
+</article>
+<section id="book">
+ <div id="tabs"><button data-tab="pos">Позиции<sup id="nPos"></sup></button><button data-tab="ord">Заявки<sup id="nOrd"></sup></button><button data-tab="hist">История</button><i></i><label><input type="checkbox" id="onlyPair">Только эта пара</label><button id="closeAll">Закрыть всё</button></div>
+ <div id="rows"></div>
+</section>
+<aside class="panel">
+ <select id="accPick" aria-label="Счёт"></select>
+ <div class="types" id="types"></div>
+ <div class="sides"><button id="long">Лонг ↗</button><button id="short">Шорт ↘</button></div>
+ <label id="priceRow">Цена заявки · USD<input id="ordPrice" type="number" inputmode="decimal" min="0" step="any"></label>
+ <div class="orderSize">
+  <label><span class="line">Маржа · USD<span>Доступно <b id="avail">—</b></span></span><input id="margin" type="number" inputmode="decimal" min="0" step="any" value="1000"></label>
+  <div class="field">
+   <span class="line"><span>Размер <b id="sizeOut">—</b></span><label class="shareValue"><input id="sharePct" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="0" aria-label="Доля свободных средств в процентах"><span>%</span></label></span>
+   <div class="levelScale">
+    <input type="range" min="0" max="100" step="0.1" value="0" id="share" aria-label="Доля свободных средств">
+    <div class="levelTicks" aria-hidden="true"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+   </div>
+  </div>
+ </div>
+ <div class="field orderLeverage">
+  <span>Плечо</span>
+  <div class="levrow"><button id="levDown" aria-label="Меньше плечо">−</button><b id="lev">2×</b><button id="levUp" aria-label="Больше плечо">+</button></div>
+  <span id="levMax"></span>
+  <div class="levelScale"><input type="range" min="1" max="5" value="2" id="lever" aria-label="Плечо"></div>
+ </div>
+ <label class="switch">Тейк-профит / Стоп-лосс<input type="checkbox" id="tpsl"></label>
+ <div id="levels" hidden>
+  <small>Проценты от маржи с учётом плеча, до комиссий, спреда и фандинга. 0% — цена входа. Пустое поле — без уровня.</small>
+  <small id="addLevelNote" hidden>При доборе расчёт идёт по новой заявке. Заданные уровни действуют на всю позицию.</small>
+  <div id="orderTP"></div><div id="orderSL"></div>
+  <div class="orderRatio">Прибыль / риск (RR)<b id="orderRR">—</b></div>
+  <p id="orderError" class="bad" role="status"></p>
+ </div>
+ <button id="submit" class="main wide"></button>
+ <div id="out"><div class="kv"><span>Маржа / Позиция</span><b></b></div><div class="kv"><span>Вход → Ликвидация</span><b></b></div><div class="kv" title="Маржа × плечо × ставка входа. Итог зависит от цены и объёма исполнения."><span>Комиссия входа ≈</span><b></b></div><div class="kv"><span>Спред при входе</span><b></b></div></div>
+ <p id="why"></p>
+ <div id="riskBox"></div>
+ <p id="riskStatus" role="status" hidden></p>
+</aside>
+</main>
+<nav id="botnav" aria-label="Разделы"></nav>
+<div id="menu" role="menu" aria-label="Ещё" hidden></div>
+<div id="accMenu" role="menu" aria-label="Действия со счётом" hidden></div>
+<div id="coins" role="menu" aria-label="Монеты" hidden></div>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status"></div>
+<script src="@CHARTS@"></script>
+<script src="@APP@"></script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+// Скрипты Orbit разделяют глобальную область видимости, порядок загрузки важен.
+const fs = require('node:fs');
+const path = require('node:path');
+const {createHash} = require('node:crypto');
+const {transformSync} = require('esbuild');
+
+const output = path.join(__dirname, 'dist');
+const source = name => path.join(__dirname, 'src', name);
+const read = name => fs.readFileSync(source(name), 'utf8').replace(/\r\n/g, '\n');
+const scripts = names => names.map(name => read(name + '.js')).join('\n');
+const assets = new Map();
+
+function minify(code, loader) {
+  const result = transformSync(code, {loader, minify:true, charset:'utf8', target:'es2022'});
+  if (result.warnings.length) throw Error(result.warnings.map(w => w.text).join('\n'));
+  return result.code;
+}
+
+function asset(name, suffix, data) {
+  const version = createHash('sha256').update(data).digest('hex').slice(0, 16);
+  const url = 'assets/' + name + '.' + version + '.' + suffix;
+  assets.set(url, data);
+  return url;
+}
+
+function background(name) {
+  for (const ext of ['webp', 'png', 'jpg', 'jpeg', 'svg']) {
+    const file = source('cards/' + name + '.' + ext);
+    if (fs.existsSync(file)) return asset('images/' + name, ext, fs.readFileSync(file));
+  }
+  throw Error('Нет фона карточки ' + name);
+}
+
+// Поставляемая production-версия уже минифицирована и содержит лицензию.
+const charts = asset('js/charts', 'min.js', fs.readFileSync(source('vendor/lightweight-charts.standalone.production.js')));
+const css = asset('css/style', 'min.css', minify(read('style.css'), 'css'));
+const cards = read('trade-card.js').replace('@PROFIT@', background('profit')).replace('@LOSS@', background('loss'));
+const app = [
+  scripts(['feed', 'core', 'stats']), cards, scripts(['ui', 'accounts', 'telegram']),
+  'const Chart=(()=>{',
+  scripts(['indicators', 'chart', 'chart-height', 'chart-price-touch', 'draw']),
+  'return {start,sync,reset,stale,redraw,precision:precisionOf,loading:on=>{$("loadNote").hidden=!on},show(){full=true;sync();redraw()},leaveFull(){if(isFull())setFull(false)}};',
+  '})();', read('boot.js')
+].join('\n');
+const script = asset('js/app', 'min.js', minify(app, 'js'));
+const html = read('index.html').replace('@STYLE@', css).replace('@CHARTS@', charts).replace('@APP@', script)
+  .replace(/\n[ \t]+(?=<)/g, ' ');
+
+for (const [url, data] of assets) {
+  const file = path.join(output, url);
+  fs.mkdirSync(path.dirname(file), {recursive:true});
+  fs.writeFileSync(file, data);
+}
+fs.writeFileSync(path.join(output, 'index.html'), html);
+// Удаляем только файлы предыдущей сборки с версиями в имени.
+for (const dir of ['js', 'css', 'images']) {
+  for (const file of fs.readdirSync(path.join(output, 'assets', dir))) {
+    const url = 'assets/' + dir + '/' + file;
+    if (/^(app|charts|style|profit|loss)\.[0-9a-f]{16}\.(min\.(css|js)|webp|png|jpe?g|svg)$/.test(file) && !assets.has(url))
+      fs.unlinkSync(path.join(output, url));
+  }
+}
+console.log('dist/index.html', Buffer.byteLength(html), 'bytes,', assets.size, 'assets');

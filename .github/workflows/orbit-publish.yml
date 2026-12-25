@@ -24,21 +24,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 build.py
-          python3 -m py_compile orbit_site.py
-          python3 - <<'PY'
-          import base64, json, os, re, subprocess
-          from pathlib import Path
-          page = Path('terminal.html').read_text(encoding='utf-8')
-          scripts = re.findall(r'<script>(.*?)</script>',page,re.S)
-          assert scripts and 'ORBIT' in page and '</html>' in page
-          for script in scripts:
-              subprocess.run(['node','--check'],input=script.encode(),check=True)
-          bundle = {f:base64.b64encode(Path(f).read_bytes()).decode()
-                    for f in ('terminal.html','orbit_site.py')}
-          bundle['sha'] = os.environ['GITHUB_SHA']
-          Path(os.environ['RUNNER_TEMP'],'orbit.json').write_text(json.dumps(bundle))
-          PY
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          node --test tests/*.test.cjs
+          python3 -m py_compile orbit_site.py build.py deploy/package.py
+          python3 tests/test_distribution.py -v
+          python3 deploy/package.py "$RUNNER_TEMP/orbit.json"
       - name: Publish latest main and verify HTTPS
         shell: bash
         env:
@@ -54,7 +45,7 @@ jobs:
           fi
           umask 077
           dir=$(mktemp -d)
-          trap 'rm -f "$dir/key" "$dir/known_hosts"; rmdir "$dir"' EXIT
+          trap 'rm -f "$dir/key" "$dir/known_hosts" "$dir/public"; rmdir "$dir"' EXIT
           printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
           printf '%s\n' "$SERVER" > "$dir/known_hosts"
           host=${SERVER%% *}
@@ -63,13 +54,21 @@ jobs:
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
             -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 \
             "orbit-push@$host" publish < "$RUNNER_TEMP/orbit.json"
+          verify_site() {
+            local file url
+            for file in dist/index.html dist/assets/*/*; do
+              url="${file#dist/}"
+              if [[ "$url" == index.html ]]; then url=""; fi
+              curl -fsS --max-time 12 "https://prop.lfka.net/$url?deploy=$GITHUB_SHA" -o "$dir/public" || return 1
+              cmp -s "$file" "$dir/public" || { echo "Mismatch: $file"; return 1; }
+            done
+          }
           for attempt in 1 2 3 4; do
-            if curl -fsS --max-time 12 "https://prop.lfka.net/?deploy=$GITHUB_SHA" \
-                -o "$RUNNER_TEMP/public.html" && cmp -s terminal.html "$RUNNER_TEMP/public.html"; then
-              echo "Published $GITHUB_SHA"
+            if verify_site; then
+              echo "Published and verified $GITHUB_SHA"
               exit 0
             fi
             sleep 3
           done
-          echo "::error::VPS accepted revision but public HTTPS page differs. Check reverse proxy."
+          echo "::error::VPS accepted revision but public HTTPS files differ. Check the service and reverse proxy."
           exit 1

@@ -8,3 +8,6 @@ __pycache__/
 /quotes.py
 /start.bat
 /deploy/https.sh
+/node_modules/
+/dist/
+/release/

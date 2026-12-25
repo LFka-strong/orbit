@@ -18,19 +18,15 @@ jobs:
           persist-credentials: false
       - name: Run regression tests
         run: node --test tests/*.test.cjs
-      - name: Build and verify generated page
+      - name: Build and verify reproducibility
         run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          cp -r dist "$RUNNER_TEMP/first-build"
           python3 build.py
-          git diff --exit-code -- terminal.html
-          python3 -m py_compile orbit_site.py build.py
-      - name: Check JavaScript syntax
+          diff -r "$RUNNER_TEMP/first-build" dist
+          git diff --exit-code
+      - name: Check scripts, HTTP responses and VPS bundle
         run: |
-          python3 - <<'PY'
-          import re
-          import subprocess
-          from pathlib import Path
-          scripts = re.findall(r'<script>(.*?)</script>', Path('terminal.html').read_text(encoding='utf-8'), re.S)
-          assert scripts, 'No scripts found in terminal.html'
-          for script in scripts:
-              subprocess.run(['node', '--check'], input=script, text=True, check=True)
-          PY
+          python3 -m py_compile orbit_site.py build.py deploy/package.py
+          python3 tests/test_distribution.py -v

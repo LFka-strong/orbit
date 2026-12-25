@@ -1,43 +1,69 @@
-"""Отдаёт одну страницу Orbit (terminal.html) по адресу /. Цены страница берёт сама, сервер в этом не участвует."""
+"""Сервер Orbit. Локально читает dist, на VPS получает ресурсы от deploy/package.py."""
+import base64
+import gzip
 import os
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import re
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
-OLD = {"/terminal.html", "/index.html", "/fantik", "/zec.html"}  # прежние адреса ведут на главную
+ROOT = Path(__file__).resolve().parent
+OLD = {"/terminal.html", "/index.html", "/fantik", "/zec.html"}
+ASSET = re.compile(r"/assets/(?:js/(?:app|charts)\.[0-9a-f]{16}\.min\.js|css/style\.[0-9a-f]{16}\.min\.css|images/(?:profit|loss)\.[0-9a-f]{16}\.(?:webp|png|jpe?g|svg))")
+MIME = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
+        ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml",
+        ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".png": "image/png"}
+
+# При публикации подставляются только статические файлы. На диск сервис не пишет.
+PACKED = {}
+ASSETS = {url: gzip.decompress(base64.b64decode(data)) for url, data in PACKED.items()}
 
 
-class Handler(SimpleHTTPRequestHandler):
+def content(url):
+    if url == "/":
+        return (ROOT / ("terminal.html" if ASSETS else "dist/index.html")).read_bytes(), ".html"
+    if not ASSET.fullmatch(url):
+        raise FileNotFoundError
+    if ASSETS:
+        if url not in ASSETS:
+            raise FileNotFoundError
+        data = ASSETS[url]
+    else:
+        data = (ROOT / "dist" / url[1:]).read_bytes()
+    return data, Path(url).suffix
+
+
+class Handler(BaseHTTPRequestHandler):
     timeout = 30
 
-    def __init__(self, *a, **k):
-        super().__init__(*a, directory=ROOT, **k)
-
-    def route(self):
-        path = self.path.split("?")[0]
-        if path in OLD:
+    def serve(self, head=False):
+        url = self.path.partition("?")[0]
+        if url in OLD:
             self.send_response(302)
             self.send_header("Location", "/")
             self.send_header("Content-Length", "0")
             self.end_headers()
-        elif path != "/":
+            return
+        try:
+            data, ext = content(url)
+        except FileNotFoundError:
             self.send_error(404)
-        else:
-            self.path = "/terminal.html"
-            return True
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", MIME[ext])
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache" if url == "/" else "public, max-age=31536000, immutable")
+        self.end_headers()
+        if not head:
+            self.wfile.write(data)
 
     def do_GET(self):
-        if self.route():
-            super().do_GET()
+        self.serve()
 
     def do_HEAD(self):
-        if self.route():
-            super().do_HEAD()
+        self.serve(head=True)
 
-    def end_headers(self):
-        self.send_header("Cache-Control", "no-cache")
-        super().end_headers()
-
-    def log_message(self, *a):
+    def log_message(self, *args):
         pass
 
 
