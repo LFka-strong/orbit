@@ -68,6 +68,20 @@ function dailyCapital(a,until){
  if(last&&last[0]>out.at(-1)[0])out.push(last.slice(0,2));
  return out;
 }
+function hourlySamples(points){
+ if(!points.length)return [];
+ const hour=3600000,first=points[0],last=points.at(-1),out=[first.slice(0,2)];
+ let i=0;
+ for(let boundary=(Math.floor(first[0]/hour)+1)*hour;boundary<=last[0];boundary+=hour){
+  const at=boundary-1;
+  while(i+1<points.length&&points[i+1][0]<=at)i++;
+  // Не подставляем старую оценку на конец часа внутри неизвестного участка.
+  if(points[i+1]?.[2]==='gap'&&points[i][0]<at)continue;
+  out.push([at,points[i][1]]);
+ }
+ if(last[0]>out.at(-1)[0])out.push(last.slice(0,2));
+ return out;
+}
 function minuteSamples(points){
  const out=[];
  for(const p of points){
