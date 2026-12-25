@@ -82,6 +82,7 @@
 <dialog id="dialog"></dialog>
 <div id="toast" role="status"></div>
 <script src="@CHARTS@"></script>
+<script id="telegram-back">function syncBack(){if(!TG?.isVersionAtLeast('6.1'))return;const on=!!backStep();if(TG.BackButton.isVisible!==on)on?TG.BackButton.show():TG.BackButton.hide()}</script>
 <script src="@APP@"></script>
 </body>
 </html>
