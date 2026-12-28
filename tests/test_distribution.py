@@ -21,13 +21,16 @@ DIST = ROOT / "dist"
 class Distribution(unittest.TestCase):
     def test_browser_files(self):
         html = (DIST / "index.html").read_text(encoding="utf-8")
-        self.assertIn("PEAKfunded", html)
+        self.assertIn("<title>PeakFunded</title>", html)
         self.assertIn("</html>", html)
-        self.assertNotRegex(html, r"<style\b|<script>|@(STYLE|APP|CHARTS|BRAND)@")
+        self.assertNotRegex(html, r"<style\b|<script>|@(STYLE|APP|CHARTS|BRAND|FAVICON)@")
         refs = re.findall(r'(?:src|href)="(assets/[^"]+)"', html)
         brand, = (DIST / "assets/images").glob("brand.*")
         self.assertIn(brand.relative_to(DIST).as_posix(), refs)
-        self.assertIn('alt="PEAKfunded"', html)
+        self.assertIn('alt="PeakFunded"', html)
+        favicon, = (DIST / "assets/images").glob("favicon.*")
+        self.assertIn(favicon.relative_to(DIST).as_posix(), refs)
+        self.assertRegex(html, r'<link rel="icon" type="image/png" href="assets/images/favicon\.[0-9a-f]{16}\.png">')
         refs = [ref for ref in refs if not ref.startswith("assets/images/")]
         self.assertEqual(len(refs), 3)
         self.assertTrue(refs[0].startswith("assets/css/style."))
@@ -132,6 +135,8 @@ assert.deepEqual(calls, ['show', 'hide']);
                 (Path(tmp) / name).write_bytes(base64.b64decode(value, validate=True))
             # Same preflight as /usr/local/lib/orbit-publish.py on the VPS.
             page = (Path(tmp) / "terminal.html").read_bytes()
+            self.assertIn(b'</html>', page)
+            self.assertIn(b'ORBIT', page)  # Existing VPS receiver still requires the stable application ID.
             self.assertIn(b"function syncBack()", page)
             self.assertIn(b'id="sharePct"', page)
             self.check_server(Path(tmp) / "orbit_site.py")
