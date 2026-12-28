@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from . import telegram
 from .auth import check_origin, current
 from .db import connect
-from .trading import account_db
+from .trading import account_db, require_admission
 
 router = APIRouter(prefix="/api/sync")
 logger = logging.getLogger(__name__)
@@ -186,6 +186,7 @@ def save_settings(request: Request, data: Settings):
     if len(json.dumps(chart)) > 1_000_000:
         raise HTTPException(422, "invalid chart")
     with account_db(request) as (db, uid):
+        require_admission(db)
         row = db.execute("""
             UPDATE peak.user_settings SET preferences=%s, chart=%s, updated_at=now(), revision=revision+1
             WHERE user_id=%s AND revision=%s RETURNING revision
@@ -203,6 +204,7 @@ class ReadNotes(BaseModel):
 def read_notes(request: Request, data: ReadNotes):
     check_origin(request)
     with account_db(request) as (db, uid):
+        require_admission(db)
         db.execute("""UPDATE peak.notifications SET read_at=now()
                       WHERE user_id=%s AND id=ANY(%s) AND read_at IS NULL""", (uid, data.ids))
     return {"ok": True}

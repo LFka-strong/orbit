@@ -1,7 +1,9 @@
 import logging
+import time
 
 import psycopg
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 
 from .auth import router
 from .trading import router as trading_router
@@ -15,6 +17,35 @@ app.include_router(trading_router)
 app.include_router(sync_router)
 expected = manifest(MIGRATIONS)
 logger = logging.getLogger(__name__)
+last_failure = float("-inf")
+
+
+@app.middleware("http")
+async def observe(request, call_next):
+    global last_failure
+    try:
+        response = await call_next(request)
+    except psycopg.Error as error:
+        logger.error("Database unavailable (%s)", type(error).__name__)
+        response = JSONResponse({"detail": "database unavailable"}, status_code=503)
+    except Exception:
+        last_failure = time.monotonic()
+        raise
+    if response.status_code >= 500 and request.url.path != "/internal/runtime":
+        last_failure = time.monotonic()
+    return response
+
+
+@app.get("/internal/runtime")
+def runtime():
+    with connect() as db:
+        engine, quotes, queue, errors = db.execute("SELECT * FROM peak.runtime_health()").fetchone()
+    flags = dict(engine=engine, quotes=quotes, queue=queue, transactions=not errors,
+                 api=time.monotonic()-last_failure >= 120)
+    ok = all(flags.values())
+    if not ok:
+        logger.warning("Runtime check failed: %s", [name for name, healthy in flags.items() if not healthy])
+    return JSONResponse({"status": "ready" if ok else "degraded", **flags}, status_code=200 if ok else 503)
 
 
 @app.get("/api/health")

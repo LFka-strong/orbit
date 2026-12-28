@@ -91,6 +91,12 @@ def account_db(request):
         yield db, uid
 
 
+def require_admission(db):
+    allowed, = db.execute("SELECT peak.admitted(telegram_id) FROM peak.users").fetchone()
+    if not allowed:
+        raise HTTPException(423, "writes paused")
+
+
 @router.post("/commands")
 def submit(request: Request, response: Response, command: Payload):
     check_origin(request)
@@ -102,9 +108,17 @@ def submit(request: Request, response: Response, command: Payload):
                              (uid, command.account_id)).fetchone()
             if not row:
                 raise HTTPException(404, "account not found")
-        db.execute("""INSERT INTO peak.trade_commands(user_id,request_id,payload) VALUES (%s,%s,%s)
-                      ON CONFLICT (user_id,request_id) DO NOTHING""", (uid, command.request_id, Jsonb(payload)))
-        original, result = db.execute("""SELECT payload,result FROM peak.trade_commands
+        # A retry must still return a committed result during a pause or outage.
+        previous = db.execute("""SELECT payload,result FROM peak.trade_commands
+            WHERE user_id=%s AND request_id=%s""", (uid, command.request_id)).fetchone()
+        if previous is None:
+            require_admission(db)
+            fresh, = db.execute("SELECT engine_ok AND quotes_ok FROM peak.runtime_health()").fetchone()
+            if not fresh:
+                raise HTTPException(503, "trading unavailable")
+            db.execute("""INSERT INTO peak.trade_commands(user_id,request_id,payload) VALUES (%s,%s,%s)
+                          ON CONFLICT (user_id,request_id) DO NOTHING""", (uid, command.request_id, Jsonb(payload)))
+        original, result = previous or db.execute("""SELECT payload,result FROM peak.trade_commands
             WHERE user_id=%s AND request_id=%s""", (uid, command.request_id)).fetchone()
         if original != payload:
             raise HTTPException(409, "request_id already used")

@@ -1,0 +1,21 @@
+[Unit]
+Description=PeakFunded virtual trading engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=peak_engine
+Group=peak_engine
+WorkingDirectory=/opt/peak-api/current
+EnvironmentFile=/etc/peak-api/engine.env
+ExecStart=/usr/bin/node backend/engine/run.cjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

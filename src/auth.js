@@ -2,11 +2,21 @@
 const TelegramAuth=(()=>{
  const api='/api/auth/';
  let profile=null,enabled=false,busy=false,message='',generation=0;
+ const marker='peak_server_v1';
+ let local=false,seen=false;
+ try{seen=localStorage.getItem(marker)==='1'}catch{seen=false}
+ function serverOnly(){
+  if(seen)return;
+  seen=true;
+  try{localStorage.setItem(marker,'1')}catch{console.warn('Не удалось запомнить режим профиля')}
+ }
  const url=new URL(location.href),result=url.searchParams.get('login');
- const returning=['ok','failed','cancelled'].includes(result);
+ const returning=['ok','failed','cancelled','paused'].includes(result);
  if(returning){
   url.searchParams.delete('login');
   history.replaceState(history.state,'',url);
+  serverOnly();
+  if(result==='paused')message='Вход временно ограничен. Повторите попытку позже.';
   if(result==='cancelled')message='Вход отменён.';
   if(result==='failed')message='Не удалось подтвердить вход. Попробуйте ещё раз.';
  }
@@ -27,6 +37,8 @@ const TelegramAuth=(()=>{
    const info=await request('session');
    if(id!==generation)return;
    enabled=info.enabled;
+   if(enabled)serverOnly();
+   local=!enabled&&!seen;
    if(!enabled)message='Вход через Telegram пока не настроен.';
    profile=info.profile;
    if(profile){message='';ProfileSync.enter(profile)}
@@ -39,9 +51,10 @@ const TelegramAuth=(()=>{
     else message='Не удалось проверить сессию.';
     return;
    }
+   local=error.cause===404&&!seen;
    profile=null;
    enabled=false;
-   message=error.cause===401?'Срок входа истёк. Откройте приложение заново.':'Вход через Telegram временно недоступен.';
+   message=error.cause===423?'Вход временно ограничен. Повторите попытку позже.':error.cause===401?'Срок входа истёк. Откройте приложение заново.':'Вход через Telegram временно недоступен.';
   }finally{
    if(id===generation){busy=false;refresh()}
   }
@@ -63,15 +76,16 @@ const TelegramAuth=(()=>{
   const button=(label,on)=>h('button',{on,disabled:busy},label);
   const controls=profile?h('div',{class:'btns'},button('Выйти',()=>logout(false)),button('Выйти на всех устройствах',()=>logout(true))):
    enabled&&!TG?h('form',{method:'post',action:api+'telegram/start'},h('button',{type:'submit',class:'main',disabled:busy},'Войти через Telegram')):
-   !busy&&button('Повторить проверку',()=>load(TG?.initData));
+   !busy&&button('Повторить проверку',()=>location.reload());
   return h('section',{class:'card auth-panel'},
    h('div',{},h('h2',{},profile?profile.name||'Профиль Telegram':'Telegram'),
     profile?h('p',{class:'dim'},'ID '+profile.telegramId+' · Баланс на сервере '+cash(S.remote?S.wallet:Number(profile.balance))):
-     h('p',{class:'dim'},'Один профиль для сайта и Telegram. После входа счета и настройки синхронизируются. Локальные данные останутся в браузере отдельно.'),
+     h('p',{class:'dim'},'Сайт и Mini App используют один профиль. При первом входе вы начнёте с нуля. Старые счета и настройки останутся в этом браузере и не появятся в профиле.'),
     (busy||message)&&h('p',{role:'status',class:'dim'},busy?'Проверяем сессию…':message)),
    controls);
  }
  addEventListener('pageshow',e=>{if(e.persisted&&!busy)load()});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy&&profile)load()});
- return {load,panel,returning};
+ addEventListener('storage',e=>{if(e.key===marker&&e.newValue==='1'&&local)location.reload()});
+ return {load,panel,returning,allowLocal:()=>local&&!seen};
 })();

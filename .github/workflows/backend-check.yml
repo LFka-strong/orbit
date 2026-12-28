@@ -5,7 +5,9 @@ on:
     branches: [main]
     paths:
       - 'backend/**'
-      - 'src/core.js'
+      - 'src/**'
+      - 'build.cjs'
+      - 'package*.json'
       - '.github/workflows/backend-check.yml'
   workflow_dispatch:
 
@@ -24,6 +26,13 @@ jobs:
         run: |
           npm ci --prefix backend/engine --ignore-scripts --no-audit --no-fund
           node --test backend/engine/*.test.cjs
+      - name: Build the pilot site for the Chrome drill
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          npm install --prefix "$RUNNER_TEMP/pilot" --no-audit --no-fund --ignore-scripts playwright-core@1.58.2
+          echo "NODE_PATH=$RUNNER_TEMP/pilot/node_modules" >> "$GITHUB_ENV"
+          google-chrome --version
       - name: Install API and test dependencies
         run: |
           /usr/bin/python3 -m venv "$RUNNER_TEMP/venv"

@@ -120,14 +120,23 @@ async function processUser(db,uid,batch,wall=Date.now) {
 }
 
 async function cycle(db,batch) {
+  let failures = 0;
   const {rows}=await db.query('SELECT peak.engine_users() AS uid');
   for (const {uid} of rows) {
     try { await processUser(db,uid,batch) }
     catch (error) {
+      failures++;
       console.error('Account transaction rolled back',error.code||error.message);
       if (error.code?.startsWith('08')) throw error;
     }
   }
+  const quotes={...batch.initial};
+  for (const {sym,quote} of batch.events) quotes[sym]=quote;
+  const oldest=Math.min(...Object.values(quotes).map(q=>q.ts));
+  await db.query(`UPDATE peak.engine_status
+      SET completed_at=clock_timestamp(),quote_at=$1,failures=failures+$2::bigint,
+          failed_at=CASE WHEN $2::bigint>0 THEN clock_timestamp() ELSE failed_at END
+      WHERE singleton`,[new Date(oldest),failures]);
 }
 
 module.exports={acquire,processUser,cycle};

@@ -81,6 +81,8 @@ function liveCoins(){
 function pairLabel(){const c=coinOf(pair.value);$('pairBtn').replaceChildren(badge(c),h('span',{},h('b',{},c),h('small',{},COINS[c][0])));for(const r of coinRows){r.el.classList.toggle('on',r.s===pair.value);r.el.setAttribute('aria-checked',String(r.s===pair.value))}}
 $('pairBtn').onclick=()=>{toggleMenu($('pairBtn'),$('coins'));for(const r of coinRows)r.el.classList.toggle('on',r.s===pair.value);liveCoins()};
 function go(v){
+ document.body.classList.toggle('login-only',!!S.locked);
+ if(S.locked)v='profile';
  if(v!==S.view)haptic('pick');if(!SUBS[v])lastRoot=v;
  S.view=v;$('page').hidden=v==='trade';$('trade').hidden=v!=='trade';$('newBtn').hidden=v==='new';
  for(const b of document.querySelectorAll('[data-go]')){
@@ -114,6 +116,7 @@ function startSliderDrag(e){
 addEventListener('pointerdown',startSliderDrag,true);
 const PAGES={accounts:pageAccounts,stats:pageStats,tours:pageTours,new:pageNew,records:pageRecords,certs:()=>pageCerts(),rules:()=>pageRules(),profile:pageProfile,notes:pageNotes};
 function render(){
+ if(S.locked){$('page').replaceChildren(TelegramAuth.panel());uiDirty=false;return}
  const unread=S.notes.filter(n=>!n.read).length;$('bell').dataset.n=unread||'';
  if(S.remote)ProfileSync.banner();else{
  $('banner').hidden=leader&&storeOk;$('banner').textContent=!leader?'Orbit открыт в другой вкладке. Здесь только просмотр.':'Браузер не сохраняет данные: после закрытия страницы счета пропадут.';}

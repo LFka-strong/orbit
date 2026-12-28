@@ -118,6 +118,12 @@ ul{margin:0;padding-left:18px;display:grid;gap:7px;color:#c5c8bf;line-height:1.5
  .account-picker option::checkmark{order:1;margin-left:auto;color:var(--a)}
 }
 
+.login-only #top>:not(#brand),.login-only #botnav,.login-only #trade{display:none}
+.login-only #top{justify-content:center}
+.login-only #page{max-width:560px;margin:6vh auto}
+.login-only .auth-panel{padding:clamp(20px,5vw,36px);gap:24px}
+.login-only .auth-panel p{line-height:1.55}
+.login-only .auth-panel form,.login-only .auth-panel button{width:100%}
 .auth-panel{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .auth-panel h2{font-size:20px;overflow-wrap:anywhere}
 .auth-panel p{margin:6px 0 0}
