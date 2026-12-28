@@ -15,7 +15,6 @@ const TelegramAuth=(()=>{
  if(returning){
   url.searchParams.delete('login');
   history.replaceState(history.state,'',url);
-  serverOnly();
   if(result==='paused')message='Вход временно ограничен. Повторите попытку позже.';
   if(result==='cancelled')message='Вход отменён.';
   if(result==='failed')message='Не удалось подтвердить вход. Попробуйте ещё раз.';
@@ -33,8 +32,13 @@ const TelegramAuth=(()=>{
   if(initData)profile=null;
   refresh();
   try{
-   if(initData)await request('telegram/mini',{initData});
-   const info=await request('session');
+   let info=await request('session');
+   if(id!==generation)return;
+   if(initData&&info.enabled){
+    serverOnly();
+    await request('telegram/mini',{initData});
+    info=await request('session');
+   }
    if(id!==generation)return;
    enabled=info.enabled;
    if(enabled)serverOnly();

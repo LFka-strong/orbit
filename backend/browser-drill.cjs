@@ -53,7 +53,8 @@ async function drill(){
     await mini.getByText('Активных счетов нет').waitFor();
     await mini.locator('#banner').waitFor({state:'hidden'});
     cycle(100);
-    await web.locator('#newBtn').click();
+    await web.locator('#topnav [data-go="accounts"]').click();
+    await web.locator('#page').getByRole('button',{name:/Новый челлендж/}).click();
     const accepted=web.waitForResponse(r=>r.url().endsWith('/trading/commands'));
     await web.getByRole('button',{name:'Открыть счёт',exact:true}).click();
     assert.equal((await accepted).status(),202);
