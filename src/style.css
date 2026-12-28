@@ -20,7 +20,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .ghost{background:none;border-color:transparent;font-size:20px;line-height:1;padding:4px 10px;color:var(--dim)}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 /* шапка */
-#top{display:flex;align-items:center;gap:12px;padding:calc(9px + var(--st)) 18px 9px;border-bottom:1px solid var(--edge);background:var(--panel);position:sticky;top:0;z-index:5}
+#top{display:flex;align-items:center;gap:12px;padding:calc(9px + var(--st)) 18px 9px;border-bottom:1px solid var(--edge);background:var(--panel)}
 #brand{letter-spacing:3px;color:var(--a);font-size:17px;white-space:nowrap}
 #topnav{display:flex;gap:4px;flex:1}
 #topnav button,#botnav button{background:none;border-color:transparent;color:var(--dim)}
@@ -282,7 +282,7 @@ dialog:has(.tradeCard){padding:16px;max-width:94vw;max-height:92dvh}
 
 /* ORBIT · mountain overview */
 .overview-side h2{display:flex;align-items:center;gap:12px}.overview-icon{display:inline-flex;width:24px;height:24px;flex:none}.overview-icon svg{display:block;width:24px;height:24px}
-#top{max-width:1680px;width:100%;margin:auto;border-bottom:0;padding:24px 32px;gap:32px;background:var(--bg)}
+#top{max-width:1680px;width:100%;margin:0 auto;border-bottom:0;padding:24px 32px;gap:32px;background:var(--bg)}
 #brand{display:flex;align-items:center;gap:12px;color:var(--text);font-size:27px;font-weight:800;letter-spacing:1px}
 #brand svg{width:48px;height:34px;fill:var(--a)}
 #topnav{justify-content:center;gap:30px}#topnav button{font-size:17px;padding:8px 4px}#topnav .on{background:none;color:#fff}#topnav .on::before{content:'•';color:var(--a);margin-right:9px}

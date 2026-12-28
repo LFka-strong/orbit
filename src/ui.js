@@ -45,6 +45,8 @@ function toggleMenu(b,m=$('menu')){
  m.style.left=Math.max(8,Math.min(r.left,innerWidth-m.offsetWidth-8))+'px';m.style.top=up?'auto':r.bottom+6+'px';m.style.bottom=up?innerHeight-r.top+8+'px':'auto';
 }
 addEventListener('pointerdown',e=>{if(menuBtn&&!menuBox.contains(e.target)&&!menuBtn.contains(e.target))closeMenu()},true);
+// Верхняя кнопка «Ещё» уезжает со страницей, нижняя остаётся на экране.
+addEventListener('scroll',()=>{if(menuBtn&&$('top').contains(menuBtn))closeMenu()},{passive:true});
 let menuWidth=innerWidth;addEventListener('resize',()=>{if(innerWidth!==menuWidth){menuWidth=innerWidth;closeMenu()}});   // высота меняется и от адресной строки телефона
 addEventListener('keydown',e=>{
  if(!menuBtn)return;if(e.key==='Escape')return closeMenu(true);
