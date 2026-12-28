@@ -34,6 +34,8 @@ class BrowserTest(unittest.TestCase):
             uid, = db.execute("SELECT user_id FROM peak.users WHERE telegram_id=61001").fetchone()
             self.assertEqual(db.execute("SELECT balance FROM peak.wallets WHERE user_id=%s", (uid,)).fetchone(), (780,))
             self.assertEqual(db.execute("SELECT count(*) FROM peak.transactions WHERE user_id=%s", (uid,)).fetchone(), (2,))
+            self.assertEqual(db.execute("SELECT preferences,chart FROM peak.user_settings WHERE user_id=%s",
+                                        (uid,)).fetchone(), ({}, {}))
             trade, = db.execute("SELECT details FROM peak.trades WHERE user_id=%s", (uid,)).fetchall()
             self.assertEqual(trade[0]["exit"], 110)
             self.assertEqual(trade[0]["reason"], "Тейк-профит")
