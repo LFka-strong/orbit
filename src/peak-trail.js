@@ -31,10 +31,10 @@
         .back {stroke:white;stroke-width:5;stroke-dasharray:13 15}
         .done {stroke:var(--lime);stroke-width:7}
         .shade {stroke:#080908;stroke-opacity:.56;stroke-width:12}
-        @container (max-width:760px){.scenery{mask:url(#photo-mask-vertical)}}
+        .scenery {mask:var(--trail-side-mask,url(#photo-mask))}
         @container (max-width:760px){svg{--s:1.26}.done{stroke-width:8}.back{stroke-width:6}}
         @container (max-width:570px){svg{--s:1.6}.done{stroke-width:10}.back{stroke-width:7;stroke-dasharray:19 20}.shade{stroke-width:15}}
-        @container (max-width:420px){svg{--s:2}.done{stroke-width:12}.back{stroke-width:9;stroke-dasharray:22 22}.shade{stroke-width:19}}
+        @container (max-width:420px){svg{--s:2}.summit .pin{transform:scale(1.4)}.done{stroke-width:12}.back{stroke-width:9;stroke-dasharray:22 22}.shade{stroke-width:19}}
         @container (max-width:570px){.summit .badge{transform:translate(-273px,126px) scale(var(--s))}}
       </style>
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 682"
@@ -42,20 +42,22 @@
         <defs>
           <radialGradient id="halo"><stop stop-color="#d0fa38" stop-opacity=".85"/><stop offset="1" stop-color="#d0fa38" stop-opacity="0"/></radialGradient>
           <linearGradient id="photo-fade" x1="0" y1="0" x2="1" y2="0">
-            <stop stop-color="white" stop-opacity="0"/><stop offset=".1" stop-color="white" stop-opacity=".08"/>
-            <stop offset=".22" stop-color="white" stop-opacity=".35"/><stop offset=".38" stop-color="white" stop-opacity=".75"/>
-            <stop offset=".55" stop-color="white"/>
+            <stop stop-color="white" stop-opacity="0"/><stop offset=".1" stop-color="white" stop-opacity=".35"/>
+            <stop offset=".22" stop-color="white" stop-opacity=".8"/>
+            <stop offset=".35" stop-color="white"/>
           </linearGradient>
           <linearGradient id="photo-fade-vertical" x1="0" y1="0" x2="0" y2="1">
-            <stop stop-color="white" stop-opacity="0"/><stop offset=".15" stop-color="white" stop-opacity=".12"/>
-            <stop offset=".35" stop-color="white" stop-opacity=".6"/><stop offset=".55" stop-color="white"/>
+            <stop stop-color="white" stop-opacity="0"/><stop offset=".1" stop-color="white" stop-opacity=".65"/>
+            <stop offset=".2" stop-color="white"/>
           </linearGradient>
           <mask id="photo-mask" x="0" y="0" width="2048" height="682" maskUnits="userSpaceOnUse"><rect width="2048" height="682" fill="url(#photo-fade)"/></mask>
           <mask id="photo-mask-vertical" x="0" y="0" width="2048" height="682" maskUnits="userSpaceOnUse"><rect width="2048" height="682" fill="url(#photo-fade-vertical)"/></mask>
         </defs>
-        <g class="scenery" mask="url(#photo-mask)">
-          <image href="${photo}" width="2048" height="682"/>
-          <rect width="2048" height="682" fill="#060809" opacity=".14"/>
+        <g mask="url(#photo-mask-vertical)">
+          <g class="scenery">
+            <image href="${photo}" width="2048" height="682"/>
+            <rect width="2048" height="682" fill="#060809" opacity=".14"/>
+          </g>
         </g>
         ${['shade','back','done'].map(c => tracks.map(d => '<path class="'+c+'" d="'+d+'"/>').join('')).join('')}
         ${names.map((label,i)=>`
@@ -71,8 +73,9 @@
           <g class="badge"><rect x="-90" y="-103" width="180" height="66" rx="18"/>
           <text y="-57">${label}</text></g>
         </g>`).join('')}
-        <g id="marker"><g class="pin"><circle r="60" fill="url(#halo)"/>
-          <circle r="17" fill="#d0fa38" stroke="#293409" stroke-width="3"/></g></g>
+        <g id="marker"><circle r="60" fill="url(#halo)"/>
+          <g class="pin">
+            <circle r="17" fill="#d0fa38" stroke="#293409" stroke-width="3"/></g></g>
       </svg>`;
     }
     connectedCallback() {
