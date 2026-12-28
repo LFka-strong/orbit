@@ -18,7 +18,7 @@ def package():
     assets = {"/" + f.relative_to(dist).as_posix(): encode(gzip.compress(f.read_bytes(), mtime=0))
               for f in sorted((dist / "assets").rglob("*")) if f.is_file()}
     server = (ROOT / "orbit_site.py").read_text(encoding="utf-8")
-    if len(assets) != 5 or server.count("PACKED = {}") != 1:
+    if len(assets) != 6 or server.count("PACKED = {}") != 1:
         raise ValueError("Проверьте состав сборки и шаблон сервера")
     server = server.replace("PACKED = {}", "PACKED = " + json.dumps(assets))
     return {"terminal.html": (dist / "index.html").read_bytes(), "orbit_site.py": server.encode()}

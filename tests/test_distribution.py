@@ -33,7 +33,7 @@ class Distribution(unittest.TestCase):
             subprocess.run(["node", "--check", str(DIST / script)], check=True)
         app = (DIST / refs[2]).read_text(encoding="utf-8")
         self.assertNotIn("data:image/", app)
-        for name in ("profit", "loss"):
+        for name in ("profit", "loss", "mountains"):
             image, = (DIST / "assets/images").glob(name + ".*")
             self.assertIn(image.relative_to(DIST).as_posix(), app)
         for asset in (DIST / "assets").rglob("*"):

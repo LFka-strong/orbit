@@ -35,8 +35,9 @@ function background(name) {
 const charts = asset('js/charts', 'min.js', fs.readFileSync(source('vendor/lightweight-charts.standalone.production.js')));
 const css = asset('css/style', 'min.css', minify(read('style.css'), 'css'));
 const cards = read('trade-card.js').replace('@PROFIT@', background('profit')).replace('@LOSS@', background('loss'));
+const trail = read('peak-trail.js').replace("'mountains.webp'", JSON.stringify(background('mountains')));
 const app = [
-  scripts(['feed', 'core', 'stats']), cards, scripts(['ui', 'accounts', 'telegram']),
+  scripts(['feed', 'core', 'stats']), cards, trail, scripts(['ui', 'accounts', 'telegram']),
   'const Chart=(()=>{',
   scripts(['indicators', 'chart', 'chart-height', 'chart-price-touch', 'draw']),
   'return {start,sync,reset,stale,redraw,precision:precisionOf,loading:on=>{$("loadNote").hidden=!on},show(){full=true;sync();redraw()},leaveFull(){if(isFull())setFull(false)}};',
@@ -56,7 +57,7 @@ fs.writeFileSync(path.join(output, 'index.html'), html);
 for (const dir of ['js', 'css', 'images']) {
   for (const file of fs.readdirSync(path.join(output, 'assets', dir))) {
     const url = 'assets/' + dir + '/' + file;
-    if (/^(app|charts|style|profit|loss)\.[0-9a-f]{16}\.(min\.(css|js)|webp|png|jpe?g|svg)$/.test(file) && !assets.has(url))
+    if (/^(app|charts|style|profit|loss|mountains)\.[0-9a-f]{16}\.(min\.(css|js)|webp|png|jpe?g|svg)$/.test(file) && !assets.has(url))
       fs.unlinkSync(path.join(output, url));
   }
 }

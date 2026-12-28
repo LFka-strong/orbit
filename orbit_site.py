@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 OLD = {"/terminal.html", "/index.html", "/fantik", "/zec.html"}
-ASSET = re.compile(r"/assets/(?:js/(?:app|charts)\.[0-9a-f]{16}\.min\.js|css/style\.[0-9a-f]{16}\.min\.css|images/(?:profit|loss)\.[0-9a-f]{16}\.(?:webp|png|jpe?g|svg))")
+ASSET = re.compile(r"/assets/(?:js/(?:app|charts)\.[0-9a-f]{16}\.min\.js|css/style\.[0-9a-f]{16}\.min\.css|images/(?:profit|loss|mountains)\.[0-9a-f]{16}\.(?:webp|png|jpe?g|svg))")
 MIME = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
         ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml",
         ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".png": "image/png"}
