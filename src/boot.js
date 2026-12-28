@@ -1,9 +1,17 @@
 // ═════════ ЗАПУСК ═════════
-function boot(){
+async function boot(){
+ document.body.inert=true;
+ const guest=S;
+ S={name:'',wallet:0,active:null,accounts:[],notes:[],certs:[],payouts:[],clock:0,view:'accounts',pending:true};
+ initTelegram();
+ if(!TG)await TelegramAuth.load();
+ if(telegramLogin)await telegramLogin;
+ if(!S.remote)S=guest;
+ document.body.inert=false;
  if(COIN_LIST.includes(S.pair))pair.value=S.pair;
- pairLabel();initTelegram();Chart.start();
+ pairLabel();Chart.start();
  go(TelegramAuth.returning?'profile':PAGES[S.view]||S.view==='trade'?S.view:'accounts');
- if(!TG)TelegramAuth.load();
+
  connect();
 }
 // две вкладки не должны вести одни и те же счета одновременно

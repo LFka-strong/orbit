@@ -91,7 +91,10 @@ async function processUser(db,uid,batch,wall=Date.now) {
       daily:dailyTotals(a)
     }]));
     const {rows:[wallet]}=await db.query('SELECT balance FROM peak.wallets WHERE user_id=$1',[uid]);
-    const result=await settle({accounts,wallet:Number(wallet.balance),
+    const previousTours=commands.some(c=>c.payload.action==='join_tour')
+      ? (await db.query("SELECT progress->>'tour' AS week FROM peak.accounts WHERE user_id=$1 AND status<>'active' AND progress->>'tour' IS NOT NULL",[uid])).rows.map(x=>x.week)
+      : [];
+    const result=await settle({accounts,previousTours,wallet:Number(wallet.balance),
       commands:commands.map(cmd=>({...cmd,submitted:cmd.submitted_at.getTime()}))},batch,wall);
     for (const a of accounts) await persist(db,uid,a,before.get(a.id));
     for (const {request_id,result:out,delta} of result.results) {
@@ -104,10 +107,10 @@ async function processUser(db,uid,batch,wall=Date.now) {
       await db.query('UPDATE peak.trade_commands SET result=$3 WHERE user_id=$1 AND request_id=$2',
         [uid,request_id,out]);
     }
-    for (const n of result.notes) await db.query('INSERT INTO peak.notifications(user_id,message,created_at) VALUES ($1,$2,$3)',
-      [uid,n.text,new Date(n.t)]);
-    for (const c of result.certs) await db.query('INSERT INTO peak.certificates(user_id,account_id,title,issued_at) VALUES ($1,$2,$3,$4)',
-      [uid,c.accountId,c.title,new Date(c.t)]);
+    for (const n of result.notes) await db.query('INSERT INTO peak.notifications(user_id,message,created_at,kind) VALUES ($1,$2,$3,$4)',
+      [uid,n.text,new Date(n.t),n.kind]);
+    for (const c of result.certs) await db.query('INSERT INTO peak.certificates(user_id,account_id,title,issued_at,amount) VALUES ($1,$2,$3,$4,$5)',
+      [uid,c.accountId,c.title,new Date(c.t),c.sum]);
     await db.query('COMMIT');
     return result;
   } catch (error) {

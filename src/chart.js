@@ -3,15 +3,15 @@
 const LC=LightweightCharts,CHART_KEY='orbit_chart_v1',GLIDE=25,ANIM=120,OSC=112;   // OSC: высота панели осциллятора
 const box=$('chart'),stageBox=$('stage'),nav=$('frames');
 let CH=loadCH();
-function loadCH(){
+function loadCH(source){
  const d={v:1,frame:'1',tools:true,inds:[newInd('vol'),newInd('ema')],draw:{}};
  try{
-  const s=JSON.parse(localStorage.getItem(CHART_KEY));if(!s||s.v!==1)return d;
-  s.inds=(s.inds||[]).filter(i=>IND[i.type]).map(i=>{const n=newInd(i.type);return {...n,...i,p:{...n.p,...i.p},c:n.c.map((x,k)=>i.c?.[k]||x),w:n.w.map((x,k)=>i.w?.[k]??x)}});
+  const s=source===undefined?JSON.parse(localStorage.getItem(CHART_KEY)):source;if(!s||s.v!==1)return d;
+  s.inds=(s.inds||[]).filter(i=>i&&Object.hasOwn(IND,i.type)).map(i=>{const n=newInd(i.type);return {...n,...i,p:{...n.p,...i.p},c:n.c.map((x,k)=>i.c?.[k]||x),w:n.w.map((x,k)=>i.w?.[k]??x)}});
   return {...d,...s,draw:s.draw||{}};
  }catch{return d}
 }
-function saveCH(){if(!leader)return;try{localStorage.setItem(CHART_KEY,JSON.stringify(CH))}catch{toast('Браузер не сохраняет настройки графика и рисунки: место закончилось или хранилище закрыто','bad')}}
+function saveCH(){if(S.remote)return ProfileSync.preferences();if(!leader)return;try{localStorage.setItem(CHART_KEY,JSON.stringify(CH))}catch{toast('Браузер не сохраняет настройки графика и рисунки: место закончилось или хранилище закрыто','bad')}}
 if(FRAMES.some(f=>f[0]===CH.frame))frame=CH.frame;
 
 const MONTHS=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
@@ -277,7 +277,21 @@ function setFull(on){
 }
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&isFull())setFull(false)});
 
+function replaceSettings(data,symbol){
+ const prev=frame,old=pair.value;
+ chartHeight.cancel();cancelTradeDrag();
+ draft=drag=sel=null;held=false;hits=[];
+ for(const key of Object.keys(undoOf))delete undoOf[key];
+ CH=loadCH(data);
+ frame=FRAMES.some(f=>f[0]===CH.frame)?CH.frame:'1';
+ pair.value=S.pair=COIN_LIST.includes(symbol)?symbol:COIN_LIST[0];
+ pairLabel();
+ for(const b of nav.querySelectorAll('[data-frame]'))b.classList.toggle('on',b.dataset.frame===frame);
+ toolsShow();applyLog();build();toolState();objBar();redraw();
+ if(old!==pair.value){$('ordPrice').value='';orderTP.reset();orderSL.reset();rowsSig=''}
+ if(online&&(prev!==frame||old!==pair.value))openChart(true);
+}
 function start(){                                  // после загрузки всех частей
  toolsShow();applyLog();build();toolState();
- addEventListener('storage',e=>{if(e.key===CHART_KEY&&!drag&&!draft){CH=loadCH();build();toolsShow()}});
+ addEventListener('storage',e=>{if(!S.remote&&e.key===CHART_KEY&&!drag&&!draft){CH=loadCH();build();toolsShow()}});
 }

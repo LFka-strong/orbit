@@ -8,7 +8,7 @@ const goalOf=a=>stage(a).goal?a.size*stage(a).goal:0;
 const gotOf=(a,e)=>e==null?null:e-a.size-closeCost(a);          // результат этапа после закрытия сделок
 const share=a=>Math.max(0,a.bal-a.size)*(a.boost?.9:.8);
 const canOpen=()=>!online?'Дождитесь связи с биржей':live().filter(a=>!a.tour).length>=MAX_ACTIVE?'Можно держать не больше '+MAX_ACTIVE+' активных счетов':null;
-const openDemo=act(()=>{const w=canOpen();if(w)return w;createAccount('base',10000,{demo:true});showHist=false});
+const openDemo=act(()=>{const w=canOpen();if(w)return w;if(S.remote)return ProfileSync.command({action:'demo'});createAccount('base',10000,{demo:true});showHist=false});
 function explain(title,text){const d=$('dialog');d.replaceChildren(h('h3',{},title),h('p',{},text),h('div',{class:'btns'},h('button',{class:'main',on:()=>d.close()},'Понятно')));d.showModal()}
 
 function pageAccounts(){
@@ -68,7 +68,7 @@ function strip(a,e){
 function accMenu(btn,a){
  const it=(t,fn,c='')=>h('button',{role:'menuitem',class:c,on:()=>{closeMenu();fn()}},t);
  if(menuBtn!==btn)$('accMenu').replaceChildren(it('Статистика счёта',()=>{statAcc=a.id;go('stats')}),it('Правила',()=>go('rules')),h('hr'),
-  it('Закрыть счёт',()=>ask('Закрыть счёт '+label(a)+'?','Позиции закроются по рынку, вернуть счёт нельзя.','Закрыть счёт',()=>{const w=tradeBlock({...a,paused:false},...a.positions.map(p=>p.sym));if(w)return w;finish(a,'closed','Закрыт вручную')}),'bad'));
+  it('Закрыть счёт',()=>ask('Закрыть счёт '+label(a)+'?','Позиции закроются по рынку, вернуть счёт нельзя.','Закрыть счёт',()=>{if(S.remote)return ProfileSync.command({action:'close_account',account_id:a.id});const w=tradeBlock({...a,paused:false},...a.positions.map(p=>p.sym));if(w)return w;finish(a,'closed','Закрыт вручную')}),'bad'));
  toggleMenu(btn,$('accMenu'));
 }
 function progress(a,e){

@@ -29,10 +29,16 @@ const TelegramAuth=(()=>{
    enabled=info.enabled;
    if(!enabled)message='Вход через Telegram пока не настроен.';
    profile=info.profile;
-   if(profile)message='';
+   if(profile){message='';ProfileSync.enter(profile)}
+   else if(S.remote)ProfileSync.leave();
    else if(initData||result==='ok')message='Сессия не создана. Проверьте разрешение на cookie и повторите вход.';
   }catch(error){
    if(id!==generation)return;
+   if(S.remote){
+    if(error.cause===401)ProfileSync.leave();
+    else message='Не удалось проверить сессию.';
+    return;
+   }
    profile=null;
    enabled=false;
    message=error.cause===401?'Срок входа истёк. Откройте приложение заново.':'Вход через Telegram временно недоступен.';
@@ -47,6 +53,7 @@ const TelegramAuth=(()=>{
   try{
    await request(everywhere?'logout?everywhere=true':'logout',{});
    profile=null;
+   ProfileSync.leave();
    message=everywhere?'Вы вышли на всех устройствах.':'Вы вышли из профиля.';
   }catch{
    message='Не удалось выйти. Проверьте подключение и повторите попытку.';
@@ -59,8 +66,8 @@ const TelegramAuth=(()=>{
    !busy&&button('Повторить проверку',()=>load(TG?.initData));
   return h('section',{class:'card auth-panel'},
    h('div',{},h('h2',{},profile?profile.name||'Профиль Telegram':'Telegram'),
-    profile?h('p',{class:'dim'},'ID '+profile.telegramId+' · Баланс на сервере '+cash(Number(profile.balance))):
-     h('p',{class:'dim'},'Один профиль для сайта и Telegram. Счета и сделки пока остаются в этом браузере.'),
+    profile?h('p',{class:'dim'},'ID '+profile.telegramId+' · Баланс на сервере '+cash(S.remote?S.wallet:Number(profile.balance))):
+     h('p',{class:'dim'},'Один профиль для сайта и Telegram. После входа счета и настройки синхронизируются. Локальные данные останутся в браузере отдельно.'),
     (busy||message)&&h('p',{role:'status',class:'dim'},busy?'Проверяем сессию…':message)),
    controls);
  }

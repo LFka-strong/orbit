@@ -5,12 +5,14 @@ from fastapi import FastAPI, HTTPException
 
 from .auth import router
 from .trading import router as trading_router
+from .sync import router as sync_router
 from .db import connect
 from .migrate import MIGRATIONS, manifest
 
 app = FastAPI(title="PeakFunded", docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(router)
 app.include_router(trading_router)
+app.include_router(sync_router)
 expected = manifest(MIGRATIONS)
 logger = logging.getLogger(__name__)
 
