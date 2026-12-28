@@ -21,10 +21,14 @@ DIST = ROOT / "dist"
 class Distribution(unittest.TestCase):
     def test_browser_files(self):
         html = (DIST / "index.html").read_text(encoding="utf-8")
-        self.assertIn("ORBIT", html)
+        self.assertIn("PEAKfunded", html)
         self.assertIn("</html>", html)
-        self.assertNotRegex(html, r"<style\b|<script>|@(STYLE|APP|CHARTS)@")
+        self.assertNotRegex(html, r"<style\b|<script>|@(STYLE|APP|CHARTS|BRAND)@")
         refs = re.findall(r'(?:src|href)="(assets/[^"]+)"', html)
+        brand, = (DIST / "assets/images").glob("brand.*")
+        self.assertIn(brand.relative_to(DIST).as_posix(), refs)
+        self.assertIn('alt="PEAKfunded"', html)
+        refs = [ref for ref in refs if not ref.startswith("assets/images/")]
         self.assertEqual(len(refs), 3)
         self.assertTrue(refs[0].startswith("assets/css/style."))
         self.assertTrue(refs[1].startswith("assets/js/charts."))

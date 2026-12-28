@@ -45,6 +45,7 @@ const app = [
 ].join('\n');
 const script = asset('js/app', 'min.js', minify(app, 'js'));
 const html = read('index.html').replace('@STYLE@', css).replace('@CHARTS@', charts).replace('@APP@', script)
+  .replace('@BRAND@', background('brand'))
   .replace(/\n[ \t]+(?=<)/g, ' ');
 
 for (const [url, data] of assets) {
@@ -57,7 +58,7 @@ fs.writeFileSync(path.join(output, 'index.html'), html);
 for (const dir of ['js', 'css', 'images']) {
   for (const file of fs.readdirSync(path.join(output, 'assets', dir))) {
     const url = 'assets/' + dir + '/' + file;
-    if (/^(app|charts|style|profit|loss|mountains)\.[0-9a-f]{16}\.(min\.(css|js)|webp|png|jpe?g|svg)$/.test(file) && !assets.has(url))
+    if (/^(app|charts|style|profit|loss|mountains|brand)\.[0-9a-f]{16}\.(min\.(css|js)|webp|png|jpe?g|svg)$/.test(file) && !assets.has(url))
       fs.unlinkSync(path.join(output, url));
   }
 }
