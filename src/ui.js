@@ -31,7 +31,7 @@ function ask(title,text,yes,fn){
 
 // ───────── навигация ─────────
 const VIEWS={accounts:'Обзор',trade:'Торговля',stats:'Статистика',tours:'Турниры',more:'Ещё'};
-const SUBS={new:'more',records:'more',certs:'more',rules:'more',profile:'more',notes:'more'};
+const SUBS={new:'more',records:'more',certs:'more',rules:'more',profile:'more',accountHistory:'more',notes:'more'};
 const NAV_ICONS={
  accounts:'<rect x="3" y="3" width="7.2" height="7.2" rx="1.7"/><rect x="13.8" y="3" width="7.2" height="7.2" rx="1.7"/><rect x="3" y="13.8" width="7.2" height="7.2" rx="1.7"/><rect x="13.8" y="13.8" width="7.2" height="7.2" rx="1.7"/>',
  trade:'<path d="M6.5 6v4m0 8v3m11-18v3m0 8v4"/><rect x="3.5" y="10" width="6" height="8" rx="1.4"/><rect x="14.5" y="6" width="6" height="8" rx="1.4"/>',
@@ -83,6 +83,8 @@ $('pairBtn').onclick=()=>{toggleMenu($('pairBtn'),$('coins'));for(const r of coi
 function go(v){
  document.body.classList.toggle('login-only',!!S.locked);
  if(S.locked)v='profile';
+ if(v==='profile'||v==='accountHistory')$('profileBtn').setAttribute('aria-current','page');
+ else $('profileBtn').removeAttribute('aria-current');
  if(v!==S.view)haptic('pick');if(!SUBS[v])lastRoot=v;
  S.view=v;$('page').hidden=v==='trade';$('trade').hidden=v!=='trade';$('newBtn').hidden=v==='new';
  for(const b of document.querySelectorAll('[data-go]')){
@@ -92,6 +94,7 @@ function go(v){
  }
  uiDirty=true;pageSig='';save();render();scrollTo(0,0);syncBack();if(v==='trade')Chart.show()
 }
+$('profileBtn').onclick=()=>go('profile');
 $('bell').onclick=()=>go('notes');$('newBtn').onclick=()=>go('new');
 
 let statAcc=null,statRange='all',month=null,picking={plan:'base',size:25000,boost:false,shield:false},tourTab='all',pageSig='',pageView='',pressing=false;
@@ -114,7 +117,7 @@ function startSliderDrag(e){
  for(const type of ['pointerup','pointercancel','blur'])addEventListener(type,finish,{signal:listeners.signal});
 }
 addEventListener('pointerdown',startSliderDrag,true);
-const PAGES={accounts:pageAccounts,stats:pageStats,tours:pageTours,new:pageNew,records:pageRecords,certs:()=>pageCerts(),rules:()=>pageRules(),profile:pageProfile,notes:pageNotes};
+const PAGES={accounts:pageAccounts,stats:pageStats,tours:pageTours,new:pageNew,records:pageRecords,certs:()=>pageCerts(),rules:()=>pageRules(),profile:pageProfile,accountHistory:pageAccountHistory,notes:pageNotes};
 function render(){
  if(S.locked){$('page').replaceChildren(TelegramAuth.panel());uiDirty=false;return}
  const unread=S.notes.filter(n=>!n.read).length;$('bell').dataset.n=unread||'';
@@ -385,9 +388,25 @@ function pageRecords(){
 }
 const pageCerts=()=>[h('h1',{},'Сертификаты'),S.certs.length?h('div',{class:'grid2'},...S.certs.map(c=>h('section',{class:'card cert'},h('small',{class:'dim'},'ORBIT · '+dayKey(c.t)),h('b',{class:'big'},c.title),h('p',{},(S.name||'Трейдер')+' · '+c.acc),h('b',{class:'ok big'},c.title==='Выплата'?'+'+cash(c.sum):usd(c.sum,true)),h('small',{class:'dim'},'Игровой сертификат, счёт виртуальный')))):empty('Сертификатов пока нет','Они появляются за пройденный этап и за выплату.')];
 function pageNotes(){const list=S.notes.map(n=>h('div',{class:'note '+n.kind},h('span',{},n.text),h('small',{class:'dim'},when(n.t))));if(S.remote)ProfileSync.read();else for(const n of S.notes)n.read=true;save();$('bell').dataset.n='';return [h('h1',{},'Уведомления'),list.length?card(null,...list):empty('Пока тихо','Здесь появятся исполнения, стопы и предупреждения о лимитах.')]}
+// У истории есть собственный шаг назад в браузере. В Mini App его обрабатывает Telegram.
+function openAccountHistory(){
+ if(!TG&&!history.state?.peakAccountHistory)history.pushState({...history.state,peakAccountHistory:true},'');
+ go('accountHistory');
+}
+function backToProfile(){
+ if(!TG&&history.state?.peakAccountHistory)history.back();
+ else go('profile');
+}
+addEventListener('popstate',event=>{
+ if(TG||S.locked)return;
+ if(S.view==='accountHistory'&&!event.state?.peakAccountHistory)go('profile');
+ else if(S.view==='profile'&&event.state?.peakAccountHistory)go('accountHistory');
+});
 function pageProfile(){
  const poor=!S.remote&&S.wallet<60&&!live().some(a=>!a.tour&&!a.demo);
- return [h('h1',{},'Профиль'),TelegramAuth.panel(),h('div',{class:'grid2'},card('Имя',h('input',{value:S.name,maxLength:30,placeholder:'Как вас называть','aria-label':'Имя',onchange:e=>{if(S.remote)return ProfileSync.rename(e.target.value.trim());S.name=e.target.value.trim();save();toast('Сохранено','ok')}})),
+ return [h('div',{class:'profile-heading'},h('h1',{},'Профиль'),
+  h('button',{on:openAccountHistory},'История счетов')),
+  TelegramAuth.panel(),h('div',{class:'grid2'},card('Имя',h('input',{value:S.name,maxLength:30,placeholder:'Как вас называть','aria-label':'Имя',onchange:e=>{if(S.remote)return ProfileSync.rename(e.target.value.trim());S.name=e.target.value.trim();save();toast('Сохранено','ok')}})),
   card(S.remote?'Баланс профиля, USD':'Баланс в этом браузере, USD',h('b',{class:'big'},cash(S.wallet)),h('p',{class:'dim'},'Виртуальные доллары для челленджей. Выплаты с Funded зачисляются сюда. Вывести их нельзя.'),poor&&h('button',{class:'main',on:act(()=>{S.wallet=START_WALLET;changed()},'Баланс пополнен')},'Получить $1 000')),
   !S.remote&&card('Данные браузера',h('p',{class:'dim'},'Счета и сделки хранятся только в этом браузере. На другом устройстве их не будет, очистка браузера их удалит.'),h('button',{class:'danger',on:()=>ask('Стереть всё?','Счета, сделки, баланс и сертификаты удалятся без возврата.','Стереть всё',()=>{S={v:1,name:'',wallet:START_WALLET,active:null,accounts:[],notes:[],certs:[],payouts:[],clock:0,view:'profile',seq:1};changed()})},'Начать заново')),
   S.payouts.length>0&&card('Выплаты',table(['Дата','Счёт','Сумма'],S.payouts.map(p=>[when(p.t),p.acc,['+'+cash(p.sum),'ok']]))))];

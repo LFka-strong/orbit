@@ -24,7 +24,7 @@ function device(){
    return {ok:true,json:async()=>({result:{ok:true}})};
   }};
  vm.runInNewContext(source+`
-   let showHist=false,rowsSig='',pressing=false;
+   let rowsSig='',pressing=false;
    ProfileSync.enter({telegramId:'42'});
    globalThis.api={state:()=>S,profile:ProfileSync,save,clock,onPrice,submitOrder,setLevels};
  `,ctx);

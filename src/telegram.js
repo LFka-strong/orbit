@@ -7,7 +7,7 @@ function haptic(kind){                             // ok, bad: итог дейс
  try{kind==='pick'?f.selectionChanged():f.notificationOccurred(kind==='bad'?'error':'success')}catch{}
 }
 // «Назад» в шапке Telegram закрывает верхний слой: окно, меню, полный экран, вложенную страницу
-const backStep=()=>$('dialog').open?()=>$('dialog').close():menuBtn?()=>closeMenu():document.body.classList.contains('full')?()=>Chart.leaveFull():SUBS[S.view]?()=>go(lastRoot):null;
+const backStep=()=>$('dialog').open?()=>$('dialog').close():menuBtn?()=>closeMenu():document.body.classList.contains('full')?()=>Chart.leaveFull():S.view==='accountHistory'?backToProfile:SUBS[S.view]?()=>go(lastRoot):null;
 // t.me/бот?startapp=BTC открывает монету, startapp=new, tours, rules и другие названия открывают раздел
 function openStart(p){
  p=String(p||'').toUpperCase();const sym=COIN_LIST.find(s=>coinOf(s)===p),view=p.toLowerCase();

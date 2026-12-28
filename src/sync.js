@@ -17,7 +17,7 @@ const ProfileSync=(()=>{
   const fromLogin=S.locked;
   owner=profile.telegramId;
   S={remote:true,name:'',wallet:0,active:null,accounts:[],notes:[],certs:[],payouts:[],clock:0,view:'accounts'};
-  catching=false;showHist=false;rowsSig='';
+  catching=false;rowsSig='';
   $('dialog').close();closeMenu();$('page').replaceChildren();
   Chart.replaceSettings({},null);
   go('accounts');open();

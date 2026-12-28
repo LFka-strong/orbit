@@ -27,13 +27,50 @@ async function device(browser,mini){
   await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
   await page.routeWebSocket('wss://stream.bybit.com/**',ws=>ws.close());
   await page.addInitScript(({legacy,mini,initData})=>{
-    if(mini)window.Telegram={WebApp:{platform:'android',isVersionAtLeast:()=>false,initData}};
+    if(mini)window.Telegram={WebApp:{platform:'android',isVersionAtLeast:v=>v==='6.1',initData,
+      BackButton:{isVisible:false,show(){this.isVisible=true},hide(){this.isVisible=false}},
+      HapticFeedback:{selectionChanged(){},notificationOccurred(){}},
+      onEvent(name,fn){if(name==='backButtonClicked')window.telegramBack=fn}
+    }};
     else if(!sessionStorage.seeded){
       Object.entries(legacy).forEach(([key,value])=>localStorage.setItem(key,value));
       sessionStorage.seeded='1';
     }
   },{legacy,mini,initData});
   return page;
+}
+
+async function profileNavigation(page,mini){
+  const nav=page.locator(mini?'#botnav':'#topnav');
+  const top=page.locator('#top');
+  const profile=top.getByRole('button',{name:'Профиль',exact:true});
+  const bell=top.getByRole('button',{name:'Уведомления',exact:true});
+  const history=page.getByRole('button',{name:'История счетов',exact:true});
+  if(mini)await page.setViewportSize({width:320,height:780});
+  await nav.locator('[data-go="accounts"]').click();
+  await page.getByText('Ваш путь к Funded',{exact:true}).waitFor();
+  assert.equal(await page.locator('.overview').getByText(/История счетов|Профиль/).count(),0);
+  const unread=await bell.getAttribute('data-n');
+  const left=await bell.boundingBox(),right=await profile.boundingBox();
+  assert.ok(left.x+left.width<=right.x&&right.x<=left.x+left.width+16);
+  await profile.click();
+  await history.click();
+  await page.getByText('Закрытых счетов пока нет.').waitFor();
+  assert.equal(await bell.getAttribute('data-n'),unread);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
+  if(mini){
+    assert.ok(await page.evaluate(()=>Telegram.WebApp.BackButton.isVisible));
+    await page.evaluate(()=>window.telegramBack());
+  }else await page.goBack();
+  await history.click();
+  await page.getByRole('button',{name:'← В профиль'}).click();
+  await page.getByRole('heading',{name:'Профиль',exact:true}).waitFor();
+  await bell.click();
+  await page.getByRole('heading',{name:'Уведомления',exact:true}).waitFor();
+  await profile.click();
+  await history.waitFor();
+  if(mini)await page.setViewportSize({width:390,height:900});
+  await nav.locator('[data-go="accounts"]').click();
 }
 
 async function drill(){
@@ -52,6 +89,8 @@ async function drill(){
     await mini.goto(origin);
     await mini.getByText('Активных счетов нет').waitFor();
     await mini.locator('#banner').waitFor({state:'hidden'});
+    await profileNavigation(web,false);
+    await profileNavigation(mini,true);
     cycle(100);
     await web.locator('#topnav [data-go="accounts"]').click();
     await web.locator('#page').getByRole('button',{name:/Новый челлендж/}).click();
