@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {transformSync} = require('esbuild');
+const sharp = require('sharp');
 
 const output = path.join(__dirname, 'dist');
 const source = name => path.join(__dirname, 'src', name);
@@ -44,23 +45,41 @@ const app = [
   '})();', read('boot.js')
 ].join('\n');
 const script = asset('js/app', 'min.js', minify(app, 'js'));
-const html = read('index.html').replace('@STYLE@', css).replace('@CHARTS@', charts).replace('@APP@', script)
-  .replace('@BRAND@', background('brand'))
-  .replace('@FAVICON@', background('favicon'))
-  .replace(/\n[ \t]+(?=<)/g, ' ');
 
-for (const [url, data] of assets) {
-  const file = path.join(output, url);
-  fs.mkdirSync(path.dirname(file), {recursive:true});
-  fs.writeFileSync(file, data);
+// В шапке логотип занимает до 269 CSS-пикселей. Сохраняем запас для экранов 3×.
+async function branding(name, width) {
+  const png = await sharp(source('cards/' + name + '.png'))
+    .resize({width, withoutEnlargement: true})
+    .png({compressionLevel: 9})
+    .toBuffer();
+  return asset('images/' + name, 'png', png);
 }
-fs.writeFileSync(path.join(output, 'index.html'), html);
-// Удаляем только файлы предыдущей сборки с версиями в имени.
-for (const dir of ['js', 'css', 'images']) {
-  for (const file of fs.readdirSync(path.join(output, 'assets', dir))) {
-    const url = 'assets/' + dir + '/' + file;
-    if (/^(app|charts|style|profit|loss|mountains|brand|favicon)\.[0-9a-f]{16}\.(min\.(css|js)|webp|png|jpe?g|svg)$/.test(file) && !assets.has(url))
-      fs.unlinkSync(path.join(output, url));
+
+async function build() {
+  const [brand, favicon] = await Promise.all([branding('brand', 810), branding('favicon', 128)]);
+  const html = read('index.html').replace('@STYLE@', css).replace('@CHARTS@', charts).replace('@APP@', script)
+    .replace('@BRAND@', brand)
+    .replace('@FAVICON@', favicon)
+    .replace(/\n[ \t]+(?=<)/g, ' ');
+
+  for (const [url, data] of assets) {
+    const file = path.join(output, url);
+    fs.mkdirSync(path.dirname(file), {recursive:true});
+    fs.writeFileSync(file, data);
   }
+  fs.writeFileSync(path.join(output, 'index.html'), html);
+  // Удаляем только файлы предыдущей сборки с версиями в имени.
+  for (const dir of ['js', 'css', 'images']) {
+    for (const file of fs.readdirSync(path.join(output, 'assets', dir))) {
+      const url = 'assets/' + dir + '/' + file;
+      if (/^(app|charts|style|profit|loss|mountains|brand|favicon)\.[0-9a-f]{16}\.(min\.(css|js)|webp|png|jpe?g|svg)$/.test(file) && !assets.has(url))
+        fs.unlinkSync(path.join(output, url));
+    }
+  }
+  console.log('dist/index.html', Buffer.byteLength(html), 'bytes,', assets.size, 'assets');
 }
-console.log('dist/index.html', Buffer.byteLength(html), 'bytes,', assets.size, 'assets');
+
+build().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

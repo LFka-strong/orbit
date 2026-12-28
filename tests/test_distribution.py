@@ -6,6 +6,7 @@ import json
 import os
 import re
 import runpy
+import struct
 import subprocess
 import sys
 import tempfile
@@ -46,6 +47,17 @@ class Distribution(unittest.TestCase):
         for asset in (DIST / "assets").rglob("*"):
             if asset.is_file():
                 self.assertIn(hashlib.sha256(asset.read_bytes()).hexdigest()[:16], asset.name)
+
+    def test_branding_png_sizes(self):
+        for name, limit in (("brand", 810), ("favicon", 128)):
+            image, = (DIST / "assets/images").glob(name + ".*.png")
+            original = (ROOT / "src/cards" / (name + ".png")).read_bytes()
+            data = image.read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+            w, h = struct.unpack(">II", data[16:24])
+            src_w, src_h = struct.unpack(">II", original[16:24])
+            self.assertEqual(w, min(limit, src_w))
+            self.assertAlmostEqual(h, src_h * w / src_w, delta=0.5)
 
     def test_telegram_back_button(self):
         html = (DIST / "index.html").read_text(encoding="utf-8")
@@ -105,8 +117,8 @@ assert.deepEqual(calls, ['show', 'hide']);
                         self.assertEqual(headers["Cache-Control"], "no-cache")
                     else:
                         self.assertIn("immutable", headers["Cache-Control"])
-                    if file.suffix in (".css", ".js", ".svg"):
-                        expected = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
+                    if file.suffix in (".css", ".js", ".svg", ".png"):
+                        expected = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png"}
                         self.assertEqual(headers.get_content_type(), expected[file.suffix])
                     status, head, body = request(url, "HEAD")
                     self.assertEqual((status, head["Content-Length"], body), (200, str(file.stat().st_size), b""))
@@ -134,6 +146,9 @@ assert.deepEqual(calls, ['show', 'hide']);
             for name, value in data.items():
                 (Path(tmp) / name).write_bytes(base64.b64decode(value, validate=True))
             # Same preflight as /usr/local/lib/orbit-publish.py on the VPS.
+            size = (Path(tmp) / "orbit_site.py").stat().st_size
+            self.assertGreater(size, 1)
+            self.assertLess(size, 1024 * 1024)
             page = (Path(tmp) / "terminal.html").read_bytes()
             self.assertIn(b'</html>', page)
             self.assertIn(b'ORBIT', page)  # Existing VPS receiver still requires the stable application ID.
