@@ -1,0 +1,39 @@
+[Unit]
+Description=PeakFunded private pilot health checks
+After=peak-api.service peak-engine.service peak-daily.timer
+
+[Service]
+Type=oneshot
+User=peak_watch
+Group=peak_watch
+Slice=peakpilot.slice
+StateDirectory=peak-pilot-watch
+StateDirectoryMode=0700
+UMask=0077
+LoadCredential=telegram:/etc/peak-api/watch.json
+Environment=PEAK_ORIGIN=https://prop.lfka.net
+ExecStart=/opt/peak-api/current/.venv/bin/python -IB /opt/peak-tools/pilot_watch.py
+TimeoutStartSec=45
+Nice=19
+CPUWeight=5
+CPUQuota=8%
+MemoryHigh=64M
+MemoryMax=96M
+TasksMax=12
+IOWeight=5
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SocketBindDeny=ipv4
+SocketBindDeny=ipv6
+InaccessiblePaths=/var/lib/peak-daily /var/lib/peak-backup /etc/peak-api -/etc/x-ui -/usr/local/x-ui
