@@ -118,6 +118,10 @@ ul{margin:0;padding-left:18px;display:grid;gap:7px;color:#c5c8bf;line-height:1.5
  .account-picker option::checkmark{order:1;margin-left:auto;color:var(--a)}
 }
 
+.auth-panel{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.auth-panel h2{font-size:20px;overflow-wrap:anywhere}
+.auth-panel p{margin:6px 0 0}
+.auth-panel>.btns{margin:0}
 /* счета */
 #page[data-view=accounts]{max-width:1640px;padding-top:0}
 .dash{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 262px}

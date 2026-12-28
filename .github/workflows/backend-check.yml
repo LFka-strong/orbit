@@ -27,5 +27,5 @@ jobs:
       - name: Test API with a disposable PostgreSQL cluster on the runner
         run: |
           set -euo pipefail
-          python -m unittest backend.test_api -v
+          python -m unittest backend.test_api backend.test_telegram -v
           pg_virtualenv bash backend/test_database.sh

@@ -11,4 +11,4 @@ CREATE DATABASE peak_ci OWNER peak_owner;
 SQL
 export MIGRATION_DATABASE_URL="postgresql://peak_owner:$owner_pass@127.0.0.1:$PGPORT/peak_ci"
 export DATABASE_URL="postgresql://peak_api:$api_pass@127.0.0.1:$PGPORT/peak_ci"
-python -m unittest backend.test_postgres -v
+python -m unittest backend.test_postgres backend.test_auth_db -v

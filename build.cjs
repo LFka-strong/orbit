@@ -38,7 +38,7 @@ const css = asset('css/style', 'min.css', minify(read('style.css'), 'css'));
 const cards = read('trade-card.js').replace('@PROFIT@', background('profit')).replace('@LOSS@', background('loss'));
 const trail = read('peak-trail.js').replace("'mountains.webp'", JSON.stringify(background('mountains')));
 const app = [
-  scripts(['feed', 'core', 'stats']), cards, trail, scripts(['ui', 'accounts', 'telegram']),
+  scripts(['feed', 'core', 'stats']), cards, trail, scripts(['ui', 'accounts', 'auth', 'telegram']),
   'const Chart=(()=>{',
   scripts(['indicators', 'chart', 'chart-height', 'chart-price-touch', 'draw']),
   'return {start,sync,reset,stale,redraw,precision:precisionOf,loading:on=>{$("loadNote").hidden=!on},show(){full=true;sync();redraw()},leaveFull(){if(isFull())setFull(false)}};',
