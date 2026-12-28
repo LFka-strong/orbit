@@ -85,7 +85,8 @@ def authorization(config):
 
 
 def exchange(config, code, nonce, verifier):
-    response = httpx.post(ISSUER + "/token", timeout=6, auth=(config.client_id, config.secret),
+    response = httpx.post(ISSUER + "/token", timeout=6, headers={"Accept-Encoding": "identity"},
+                          auth=(config.client_id, config.secret),
                           data={"grant_type": "authorization_code", "code": code,
                                 "client_id": config.client_id, "redirect_uri": config.callback,
                                 "code_verifier": verifier})
@@ -100,4 +101,9 @@ def exchange(config, code, nonce, verifier):
                                  "strict_aud": True})
     if claims["nonce"] != nonce or not claims["sub"]:
         raise ValueError("Incorrect OIDC binding")
+    # Only normalize a canonical decimal ID from the verified OIDC claims.
+    # The OIDC subject is a different identifier and must never be used here.
+    uid = claims["id"]
+    if isinstance(uid, str) and 1 <= len(uid) <= 19 and uid.isascii() and uid.isdecimal() and uid[0] != "0":
+        claims["id"] = int(uid)
     return identity(claims)

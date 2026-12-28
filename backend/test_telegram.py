@@ -60,6 +60,7 @@ def signed_login(browser, key, *, verification_key=None, **overrides):
             telegram.httpx, "post", return_value=reply) as post:
         lookup.return_value.key = verification_key or key.public_key()
         result = callback(browser, query, code="fake-code")
+        assert post.call_args.kwargs["headers"]["Accept-Encoding"] == "identity"
         data = post.call_args.kwargs["data"]
         challenge = base64.urlsafe_b64encode(hashlib.sha256(data["code_verifier"].encode()).digest())
         assert challenge.decode().rstrip("=") == query["code_challenge"]
@@ -101,6 +102,24 @@ class TelegramTest(unittest.TestCase):
             issue.assert_not_called()
             self.assertEqual(signed_login(c, key).headers["location"], "/?login=ok")
             self.assertEqual(issue.call_args.args[2], (23001, "Alice"))
+
+    def test_decimal_string_id_from_verified_oidc_only(self):
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        with client() as c, patch("backend.auth.issue_session") as issue:
+            for bad in ("", "0", "0123", "+123", "-123", "123 ", "1.0", "1e2", "１２３",
+                        str(2**63), "1"*100, True, 123.0, ["123"]):
+                with self.subTest(bad=bad):
+                    result = signed_login(c, key, id=bad, sub="123")
+                    self.assertEqual(result.headers["location"], "/?login=failed")
+            other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            bad = signed_login(c, other, verification_key=key.public_key(), id="23001")
+            self.assertEqual(bad.headers["location"], "/?login=failed")
+            issue.assert_not_called()
+            result = signed_login(c, key, id="23001", sub="91234")
+            self.assertEqual(result.headers["location"], "/?login=ok")
+            self.assertEqual(issue.call_args.args[2], (23001, "Alice"))
+        with self.assertRaises(ValueError):
+            telegram.identity({"id": "23001"})
 
     def test_disabled_without_credentials(self):
         with patch.dict(os.environ, TELEGRAM_BOT_TOKEN=""), client() as c:
