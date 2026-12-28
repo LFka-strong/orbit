@@ -68,6 +68,8 @@ class RestoreDrill(unittest.TestCase):
                 after = original(db)
             result = restore(blob, receipt["sha256"], key, root / "cluster")
             self.assertEqual(result["release"], revision)
+            config_text = (root / "cluster" / "postgresql.conf").read_text()
+            self.assertTrue(config_text.endswith("listen_addresses = ''\nunix_socket_directories = ''\n"))
             counts = result["tables"]
             self.assertEqual(counts["peak.users"] + 1, after["peak.users"]["rows"])
             for name in ("users", "wallets", "transactions", "accounts", "positions", "orders", "trades",

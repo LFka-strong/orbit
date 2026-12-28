@@ -24,6 +24,9 @@ def isolated_cluster(target):
         subprocess.run(["initdb", "-D", str(target), "--auth-local=peer", "--auth-host=reject",
                         "--encoding=UTF8", "--no-locale", "--data-checksums"],
                        check=True, env=env, stdout=subprocess.DEVNULL)
+        # A later manual start must not silently expose the restored data on a default listener.
+        with (target / "postgresql.conf").open("a", encoding="utf-8") as config:
+            config.write("\nlisten_addresses = ''\nunix_socket_directories = ''\n")
         ctl = ["pg_ctl", "-D", str(target), "-w"]
         subprocess.run([*ctl, "-l", str(target / "recovery.log"), "-o",
                         f"-h '' -k {sock} -c unix_socket_permissions=0700", "start"], check=True, env=env)
@@ -84,6 +87,8 @@ def main():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--fingerprint"]:
         with psycopg.connect("") as db:
+            if db.info.dbname != "peak_restore" or not db.info.host.startswith("/tmp/peak-"):
+                raise RuntimeError("Expected the private recovery cluster")
             print(json.dumps(fingerprint(db)))
     else:
         main()
