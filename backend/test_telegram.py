@@ -48,7 +48,7 @@ def callback(browser, query, **params):
     return browser.get(TG + "callback", params={"state": query["state"], **params})
 
 
-def signed_login(browser, key, **overrides):
+def signed_login(browser, key, *, verification_key=None, **overrides):
     query = begin(browser)
     now = int(time.time())
     claims = dict(iss=telegram.ISSUER, aud="123", sub="unrelated-subject", id=23001, name="Alice",
@@ -58,7 +58,7 @@ def signed_login(browser, key, **overrides):
     reply = httpx.Response(200, json={"id_token": token}, request=httpx.Request("POST", telegram.ISSUER))
     with patch.object(telegram.KEYS, "get_signing_key_from_jwt") as lookup, patch.object(
             telegram.httpx, "post", return_value=reply) as post:
-        lookup.return_value.key = key.public_key()
+        lookup.return_value.key = verification_key or key.public_key()
         result = callback(browser, query, code="fake-code")
         data = post.call_args.kwargs["data"]
         challenge = base64.urlsafe_b64encode(hashlib.sha256(data["code_verifier"].encode()).digest())
@@ -95,12 +95,9 @@ class TelegramTest(unittest.TestCase):
         with client() as c, patch("backend.auth.issue_session") as issue:
             for change in ({"exp": 1}, {"iss": "wrong"}, {"aud": "other"}, {"nonce": "wrong"}, {"id": None}):
                 self.assertEqual(signed_login(c, key, **change).headers["location"], "/?login=failed")
-            with patch.object(telegram.KEYS, "get_signing_key_from_jwt") as lookup, patch.object(
-                    telegram.httpx, "post") as post:
-                lookup.return_value.key = key.public_key()
-                other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-                post.return_value.json.return_value = {"id_token": jwt.encode({}, other, algorithm="RS256")}
-                self.assertEqual(callback(c, begin(c), code="x").headers["location"], "/?login=failed")
+            other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            bad = signed_login(c, other, verification_key=key.public_key())
+            self.assertEqual(bad.headers["location"], "/?login=failed")
             issue.assert_not_called()
             self.assertEqual(signed_login(c, key).headers["location"], "/?login=ok")
             self.assertEqual(issue.call_args.args[2], (23001, "Alice"))

@@ -1,4 +1,4 @@
-// РџСЂРѕС„РёР»СЊ Telegram С…СЂР°РЅРёС‚СЃСЏ С‚РѕР»СЊРєРѕ РЅР° СЃРµСЂРІРµСЂРµ. Р›РѕРєР°Р»СЊРЅРѕРµ СЃРѕСЃС‚РѕСЏРЅРёРµ S РЅРµ РѕС‚РїСЂР°РІР»СЏРµРј.
+// Профиль Telegram хранится только на сервере. Локальное состояние S не отправляем.
 const TelegramAuth=(()=>{
  const api='/api/auth/';
  let profile=null,enabled=false,busy=false,message='',generation=0;
@@ -7,8 +7,8 @@ const TelegramAuth=(()=>{
  if(returning){
   url.searchParams.delete('login');
   history.replaceState(history.state,'',url);
-  if(result==='cancelled')message='Р’С…РѕРґ РѕС‚РјРµРЅС‘РЅ.';
-  if(result==='failed')message='РќРµ СѓРґР°Р»РѕСЃСЊ РїРѕРґС‚РІРµСЂРґРёС‚СЊ РІС…РѕРґ. РџРѕРїСЂРѕР±СѓР№С‚Рµ РµС‰С‘ СЂР°Р·.';
+  if(result==='cancelled')message='Вход отменён.';
+  if(result==='failed')message='Не удалось подтвердить вход. Попробуйте ещё раз.';
  }
  function refresh(){if(S.view==='profile'){uiDirty=true;render()}}
  async function request(path,data){
@@ -30,12 +30,12 @@ const TelegramAuth=(()=>{
    if(!enabled)message='Вход через Telegram пока не настроен.';
    profile=info.profile;
    if(profile)message='';
-   else if(initData||result==='ok')message='РЎРµСЃСЃРёСЏ РЅРµ СЃРѕР·РґР°РЅР°. РџСЂРѕРІРµСЂСЊС‚Рµ СЂР°Р·СЂРµС€РµРЅРёРµ РЅР° cookie Рё РїРѕРІС‚РѕСЂРёС‚Рµ РІС…РѕРґ.';
+   else if(initData||result==='ok')message='Сессия не создана. Проверьте разрешение на cookie и повторите вход.';
   }catch(error){
    if(id!==generation)return;
    profile=null;
    enabled=false;
-   message=error.cause===401?'РЎСЂРѕРє РІС…РѕРґР° РёСЃС‚С‘Рє. РћС‚РєСЂРѕР№С‚Рµ РїСЂРёР»РѕР¶РµРЅРёРµ Р·Р°РЅРѕРІРѕ.':'Р’С…РѕРґ С‡РµСЂРµР· Telegram РІСЂРµРјРµРЅРЅРѕ РЅРµРґРѕСЃС‚СѓРїРµРЅ.';
+   message=error.cause===401?'Срок входа истёк. Откройте приложение заново.':'Вход через Telegram временно недоступен.';
   }finally{
    if(id===generation){busy=false;refresh()}
   }
@@ -47,21 +47,21 @@ const TelegramAuth=(()=>{
   try{
    await request(everywhere?'logout?everywhere=true':'logout',{});
    profile=null;
-   message=everywhere?'Р’С‹ РІС‹С€Р»Рё РЅР° РІСЃРµС… СѓСЃС‚СЂРѕР№СЃС‚РІР°С….':'Р’С‹ РІС‹С€Р»Рё РёР· РїСЂРѕС„РёР»СЏ.';
+   message=everywhere?'Вы вышли на всех устройствах.':'Вы вышли из профиля.';
   }catch{
-   message='РќРµ СѓРґР°Р»РѕСЃСЊ РІС‹Р№С‚Рё. РџСЂРѕРІРµСЂСЊС‚Рµ РїРѕРґРєР»СЋС‡РµРЅРёРµ Рё РїРѕРІС‚РѕСЂРёС‚Рµ РїРѕРїС‹С‚РєСѓ.';
+   message='Не удалось выйти. Проверьте подключение и повторите попытку.';
   }finally{busy=false;refresh()}
  }
  function panel(){
   const button=(label,on)=>h('button',{on,disabled:busy},label);
-  const controls=profile?h('div',{class:'btns'},button('Р’С‹Р№С‚Рё',()=>logout(false)),button('Р’С‹Р№С‚Рё РЅР° РІСЃРµС… СѓСЃС‚СЂРѕР№СЃС‚РІР°С…',()=>logout(true))):
-   enabled&&!TG?h('form',{method:'post',action:api+'telegram/start'},h('button',{type:'submit',class:'main',disabled:busy},'Р’РѕР№С‚Рё С‡РµСЂРµР· Telegram')):
-   !busy&&button('РџРѕРІС‚РѕСЂРёС‚СЊ РїСЂРѕРІРµСЂРєСѓ',()=>load(TG?.initData));
+  const controls=profile?h('div',{class:'btns'},button('Выйти',()=>logout(false)),button('Выйти на всех устройствах',()=>logout(true))):
+   enabled&&!TG?h('form',{method:'post',action:api+'telegram/start'},h('button',{type:'submit',class:'main',disabled:busy},'Войти через Telegram')):
+   !busy&&button('Повторить проверку',()=>load(TG?.initData));
   return h('section',{class:'card auth-panel'},
-   h('div',{},h('h2',{},profile?profile.name||'РџСЂРѕС„РёР»СЊ Telegram':'Telegram'),
-    profile?h('p',{class:'dim'},'ID '+profile.telegramId+' В· Р‘Р°Р»Р°РЅСЃ РЅР° СЃРµСЂРІРµСЂРµ '+cash(Number(profile.balance))):
-     h('p',{class:'dim'},'РћРґРёРЅ РїСЂРѕС„РёР»СЊ РґР»СЏ СЃР°Р№С‚Р° Рё Telegram. РЎС‡РµС‚Р° Рё СЃРґРµР»РєРё РїРѕРєР° РѕСЃС‚Р°СЋС‚СЃСЏ РІ СЌС‚РѕРј Р±СЂР°СѓР·РµСЂРµ.'),
-    (busy||message)&&h('p',{role:'status',class:'dim'},busy?'РџСЂРѕРІРµСЂСЏРµРј СЃРµСЃСЃРёСЋвЂ¦':message)),
+   h('div',{},h('h2',{},profile?profile.name||'Профиль Telegram':'Telegram'),
+    profile?h('p',{class:'dim'},'ID '+profile.telegramId+' · Баланс на сервере '+cash(Number(profile.balance))):
+     h('p',{class:'dim'},'Один профиль для сайта и Telegram. Счета и сделки пока остаются в этом браузере.'),
+    (busy||message)&&h('p',{role:'status',class:'dim'},busy?'Проверяем сессию…':message)),
    controls);
  }
  addEventListener('pageshow',e=>{if(e.persisted&&!busy)load()});

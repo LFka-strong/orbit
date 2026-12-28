@@ -55,6 +55,7 @@ class LoginTest(unittest.TestCase):
             self.assertIsNone(profile(replay))
             self.assertIsNotNone(profile(mini))
             signed_login(web, key)
+            self.assertEqual(Decimal(profile(web)["balance"]), 1000)
             self.assertEqual(mini.post(AUTH+"logout?everywhere=true").status_code, 200)
             self.assertIsNone(profile(web))
             self.assertIsNone(profile(mini))

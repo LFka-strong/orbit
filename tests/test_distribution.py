@@ -48,6 +48,15 @@ class Distribution(unittest.TestCase):
             if asset.is_file():
                 self.assertIn(hashlib.sha256(asset.read_bytes()).hexdigest()[:16], asset.name)
 
+    def test_telegram_login_bundle(self):
+        script, = (DIST / "assets/js").glob("app.*.min.js")
+        app = script.read_text(encoding="utf-8")
+        for label in ("Войти через Telegram", "Выйти на всех устройствах", "Вход отменён."):
+            self.assertIn(label, app)
+        self.assertNotIn("initDataUnsafe", app)
+        self.assertNotIn("TELEGRAM_CLIENT_SECRET", app)
+        self.assertNotIn("TELEGRAM_BOT_TOKEN", app)
+
     def test_branding_png_sizes(self):
         for name, limit in (("brand", 810), ("favicon", 128)):
             image, = (DIST / "assets/images").glob(name + ".*.png")
