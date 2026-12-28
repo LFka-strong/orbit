@@ -1,0 +1,146 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const {randomUUID}=require('node:crypto');
+const {settle}=require('./rules.cjs');
+const {mergeTicker,historyFor}=require('./market.cjs');
+const sym='BTCUSDT', T=Date.UTC(2026,1,1,12), hour=3600000;
+const meta={dec:2,tick:0.01,step:0.01,min:0.01};
+const quote=(ts,price)=>({ts,last:price,bid:price,ask:price,mark:price,rate:0.001});
+const batch=(t,price=100)=>({at:t,end:t,events:[],meta:{[sym]:meta},initial:{[sym]:quote(t,price)}});
+const entry={action:'order',sym,side:1,type:'market',lev:2,margin:500};
+const command=(payload,t)=>({request_id:randomUUID(),submitted:t,payload});
+
+async function open(t=T,options={}) {
+  const x=await settle({accounts:[],wallet:1000,commands:[command({
+    action:'create',plan:'base',size:10000,...options},t)]},batch(t),()=>t);
+  assert.equal(x.results[0].result.ok,true);
+  return x.accounts[0];
+}
+function tick(a,b,...payloads) {
+  const commands=payloads.map(c=>command({...c,account_id:a.id},b.end));
+  return settle({accounts:[a],wallet:900,commands},b,()=>b.end);
+}
+
+test('same fills as browser core: fees, partial close, funding and TP',async()=>{
+  const a=await open();
+  const t=Date.UTC(2026,1,1,16);
+  const c={pair:{options:[]},now:()=>c.time,online:true,fresh:()=>true,time:T,
+    decimals:()=>2,localStorage:{getItem:()=>null,setItem(){}},addEventListener(){},setInterval(){},
+    toast(){},usd:String,cash:String,sym,meta,order:{...entry,tp:110}};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../../src/core.js'),'utf8')+`
+    const a=createAccount('base',10000);
+    META[sym]=meta; setFlat(sym,100);PX[sym].rate=.001;
+    submitOrder(a,order);
+    globalThis.account=a;
+  `,c);
+  await tick(a,batch(T),{...entry,tp:110});
+  assert.equal(a.bal,c.account.bal);
+  assert.equal(a.bal,9999.45);
+  c.time=t-1000;
+  vm.runInNewContext("clock(now());setFlat(sym,105);closePos(a,a.positions[0],105,'Вручную',5)",c);
+  a.clock=t-1001;
+  await tick(a,batch(t-1000,105),{action:'close',position_id:a.positions[0].id,percent:50});
+  c.time=t;
+  vm.runInNewContext("clock(now());setFlat(sym,111);onPrice(sym,111)",c);
+  const b=batch(t,105);
+  b.events=[{sym,quote:quote(t,111)}];
+  await tick(a,b);
+  assert.equal(a.bal,c.account.bal);
+  assert.deepEqual(a.hist,JSON.parse(JSON.stringify(c.account.hist)));
+  assert.equal(a.hist[0].fund,0.525);
+  assert.equal(a.positions.length,0);
+});
+
+test('server rejects excessive leverage, margin, tiny size and invalid prices',async()=>{
+  const a=await open();
+  for(const opts of [{lev:6},{margin:10000},{margin:0.001},{sl:10},{tp:99},{price:1},
+    {type:'limit',price:101},{type:'stop',price:95},{tpPct:10,tp:125}]){
+    const out=await tick(a,batch(T),{...entry,...opts});
+    assert.ok(out.results[0].result.error,JSON.stringify(opts));
+  }
+  assert.equal(a.bal,10000);
+  assert.equal(a.positions.length+a.orders.length,0);
+});
+
+test('ticks between checkpoints fill limit and stop, levels, cancel and liquidation',async()=>{
+  const a=await open();
+  await tick(a,batch(T),{...entry,type:'limit',price:98},{...entry,type:'stop',price:103},
+    {...entry,type:'stop',price:105});
+  assert.equal(a.orders.length,3);
+  await tick(a,batch(T),{action:'cancel',order_id:a.orders[2].id});
+  const b=batch(T); b.end=T+500;
+  b.events=[97,104,101].map((p,i)=>({sym,quote:quote(T+i*100,p)}));
+  await tick(a,b);
+  assert.equal(a.orders.length,0);
+  assert.equal(a.positions.length,1);
+  assert.ok(a.positions[0].qty>19);
+  await tick(a,batch(T+700),{action:'levels',position_id:a.positions[0].id,tp:106,sl:99});
+  await tick(a,batch(T+800,98));
+  assert.equal(a.hist[0].reason,'Стоп-лосс');
+  await tick(a,batch(T+1000),entry);
+  const end=batch(T+1500);
+  end.initial[sym].mark=1;
+  await tick(a,end);
+  assert.equal(a.hist[0].reason,'Ликвидация');
+});
+
+test('restart replays candles, including a crossed target while disconnected',async()=>{
+  const a=await open();
+  await tick(a,batch(T),{...entry,tp:106});
+  const restored=structuredClone(a);
+  const b=batch(T+90000);
+  b.history=historyFor(b.at,async()=>({result:{list:[
+    [T+60000,100,101,99,100],[T,100,108,99,100]
+  ]}}));
+  await tick(restored,b);
+  assert.equal(restored.positions.length,0);
+  assert.equal(restored.hist[0].exit,106);
+  const gap=batch(T+90000);
+  gap.history=historyFor(gap.at,async()=>({result:{list:[]}}));
+  await assert.rejects(tick(a,gap),/Incomplete Bybit history/);
+});
+
+test('stale quotes and expired commands are never used',async()=>{
+  const a=await open(), b=batch(T);
+  b.initial[sym].ts=T-11000;
+  assert.ok((await tick(a,b,entry)).results[0].result.error);
+  const old=command({...entry,account_id:a.id},T-15000);
+  const result=await settle({accounts:[a],wallet:50,commands:[old]},batch(T),()=>T);
+  assert.ok(result.results[0].result.error);
+  assert.equal(a.positions.length,0);
+});
+
+test('drawdown shield pauses until UTC, total loss fails, profitable days lead to Funded',async()=>{
+  const a=await open(T,{shield:true});
+  await tick(a,batch(T),{...entry,margin:2000});
+  await tick(a,batch(T+500,86));
+  assert.ok(a.paused && a.shieldUsed);
+  assert.ok((await tick(a,batch(T+1000),entry)).results[0].result.error);
+  await tick(a,batch(T+12*hour));
+  assert.equal(a.paused,false);
+  await tick(a,batch(T+12*hour+100),{...entry,margin:2000});
+  await tick(a,batch(T+12*hour+200,80));
+  assert.equal(a.status,'failed');
+  const winner=await open();
+  for(let day=0;day<8;day++){
+    winner.bal+=200;
+    await tick(winner,batch(T+12*hour+day*24*hour));
+    if(day===2)assert.equal(winner.stage,1);
+  }
+  assert.equal(winner.stage,2);
+  assert.equal(winner.banked,1600);
+  assert.equal(winner.bal,10000);
+});
+
+test('public ticker: merge deltas, reject stale data and snapshots without prices',()=>{
+  const m={topic:'tickers.'+sym,ts:T,type:'snapshot',data:{symbol:sym,lastPrice:'100',
+    markPrice:'99',bid1Price:'99',ask1Price:'101',fundingRate:'0.001'}};
+  const first=mergeTicker(null,m,T);
+  const delta={...m,type:'delta',ts:T+1,data:{symbol:sym,lastPrice:'102'}};
+  assert.equal(mergeTicker(first,delta,T+2).quote.ask,101);
+  assert.throws(()=>mergeTicker(null,delta,T+2));
+  assert.throws(()=>mergeTicker(null,m,T+12000));
+  assert.throws(()=>mergeTicker(first,{...delta,type:'snapshot'},T+1));
+});

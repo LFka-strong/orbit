@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'backend/**'
+      - 'src/core.js'
       - '.github/workflows/backend-check.yml'
   workflow_dispatch:
 
@@ -19,6 +20,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+      - name: Test virtual execution against browser rules
+        run: |
+          npm ci --prefix backend/engine --ignore-scripts --no-audit --no-fund
+          node --test backend/engine/*.test.cjs
       - name: Install API and test dependencies
         run: |
           /usr/bin/python3 -m venv "$RUNNER_TEMP/venv"

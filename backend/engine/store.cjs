@@ -1,0 +1,121 @@
+'use strict';
+const {Client} = require('pg');
+const {settle} = require('./rules.cjs');
+
+async function acquire(connectionString) {
+  const db = new Client({connectionString,application_name:'peak-engine',connectionTimeoutMillis:5000});
+  await db.connect();
+  try {
+    const {rows:[row]} = await db.query("SELECT current_user AS role, pg_try_advisory_lock(9156088) AS leader");
+    if (row.role!=='peak_engine' || !row.leader) throw Error('Wrong database role or another engine owns the lock');
+    return db;
+  } catch (e) {
+    await db.end();
+    throw e;
+  }
+}
+
+async function persist(db, uid, account, before) {
+  const {hist,curve,balanceLog,...a} = account;
+  const key = [uid,a.id];
+  // The checkpoint retains exact rule inputs (including tick size and fees).
+  // Time series and closed trades live outside it, so it stays bounded per trade.
+  const snapshot = {...a,curve:curve.slice(-1),balanceLog:balanceLog.slice(-1),hist:[]};
+  await db.query(`INSERT INTO peak.accounts(user_id,account_id,plan,size,balance,stage,status,progress,created_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+      ON CONFLICT (user_id,account_id) DO UPDATE SET balance=excluded.balance,
+        stage=excluded.stage,status=excluded.status,progress=excluded.progress`,
+    [...key,a.plan,a.size,a.bal,a.stage,a.status,snapshot,new Date(a.created)]);
+  if (before?.positions!==JSON.stringify(a.positions)) {
+    await db.query('DELETE FROM peak.positions WHERE user_id=$1 AND account_id=$2',key);
+    for (const p of a.positions) await db.query(`INSERT INTO peak.positions
+      (user_id,account_id,id,symbol,side,quantity,entry_price,margin,take_profit,stop_loss,opened_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [...key,p.id,p.sym,p.side,p.qty,p.entry,p.margin,p.tp||null,p.sl||null,new Date(p.opened)]);
+  }
+  if (before?.orders!==JSON.stringify(a.orders)) {
+    await db.query('DELETE FROM peak.orders WHERE user_id=$1 AND account_id=$2',key);
+    for (const o of a.orders) await db.query(`INSERT INTO peak.orders
+      (user_id,account_id,id,symbol,side,kind,quantity,price,take_profit,stop_loss,created_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [...key,o.id,o.sym,o.side,o.type,Math.floor(o.margin*o.lev/o.price/o.step+1e-9)*o.step,
+       o.price,o.tp||null,o.sl||null,new Date(o.created)]);
+  }
+  for (const h of hist) await db.query(`INSERT INTO peak.trades
+    (user_id,account_id,symbol,side,quantity,entry_price,exit_price,fees,funding,net,opened_at,closed_at,details)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+    [...key,h.sym,h.side,h.qty,h.entry,h.exit,h.fee,h.fund,h.net,new Date(h.opened),new Date(h.closed),h]);
+  for (const [at,balance] of balanceLog.slice(before?.logLength||0))
+    await db.query('INSERT INTO peak.balance_history(user_id,account_id,recorded_at,balance) VALUES ($1,$2,$3,$4)',
+      [...key,new Date(at),balance]);
+  for (const [at,value,kind] of curve) {
+    if (at===before?.curveTime && value===before.curveValue) continue;
+    await db.query(`INSERT INTO peak.equity_history(user_id,account_id,recorded_at,equity,kind)
+      VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id,account_id,recorded_at)
+      DO UPDATE SET equity=excluded.equity,kind=excluded.kind`,[...key,new Date(at),a.size+value,kind||'live']);
+  }
+  const daily={...a.daily};
+  if (a.status==='active') {
+    const day = new Date(a.clock).toISOString().slice(0,10);
+    daily[day]=(daily[day]||0)+a.equity-a.dayStart;
+  }
+  for (const [day,value] of Object.entries(daily)) {
+    if (before?.daily[day]===value) continue;
+    await db.query(`INSERT INTO peak.daily_stats(user_id,account_id,day,net) VALUES ($1,$2,$3,$4)
+      ON CONFLICT (user_id,account_id,day) DO UPDATE SET net=excluded.net`,[...key,day,value]);
+  }
+}
+
+async function processUser(db,uid,batch,wall=Date.now) {
+  await db.query('BEGIN');
+  try {
+    await db.query("SELECT set_config('peak.user_id',$1,true)",[uid]);
+    const {rows:commands}=await db.query(`SELECT request_id,payload,submitted_at FROM peak.trade_commands
+      WHERE user_id=$1 AND result IS NULL AND submitted_at<=$2 ORDER BY seq LIMIT 32 FOR UPDATE`,
+      [uid,new Date(batch.end)]);
+    const {rows}=await db.query(`SELECT progress FROM peak.accounts
+      WHERE user_id=$1 AND status='active' ORDER BY created_at,account_id FOR UPDATE`,[uid]);
+    const accounts=rows.map(row=>row.progress);
+    const before=new Map(accounts.map(a=>[a.id,{
+      positions:JSON.stringify(a.positions), orders:JSON.stringify(a.orders),
+      curveTime:a.curve.at(-1)?.[0], curveValue:a.curve.at(-1)?.[1],
+      logLength:a.balanceLog.length,daily:{...a.daily}
+    }]));
+    const {rows:[wallet]}=await db.query('SELECT balance FROM peak.wallets WHERE user_id=$1',[uid]);
+    const result=await settle({accounts,wallet:Number(wallet.balance),
+      commands:commands.map(cmd=>({...cmd,submitted:cmd.submitted_at.getTime()}))},batch,wall);
+    for (const a of accounts) await persist(db,uid,a,before.get(a.id));
+    for (const {request_id,result:out,delta} of result.results) {
+      if (delta) {
+        const reason=delta>0?'payout':'challenge';
+        await db.query('SELECT peak.post_entry($1,$2,$3)',[request_id,reason,delta]);
+        if (delta>0) await db.query('INSERT INTO peak.payouts(user_id,account_id,operation_id) VALUES ($1,$2,$3)',
+          [uid,out.account_id,request_id]);
+      }
+      await db.query('UPDATE peak.trade_commands SET result=$3 WHERE user_id=$1 AND request_id=$2',
+        [uid,request_id,out]);
+    }
+    for (const n of result.notes) await db.query('INSERT INTO peak.notifications(user_id,message,created_at) VALUES ($1,$2,$3)',
+      [uid,n.text,new Date(n.t)]);
+    for (const c of result.certs) await db.query('INSERT INTO peak.certificates(user_id,account_id,title,issued_at) VALUES ($1,$2,$3,$4)',
+      [uid,c.accountId,c.title,new Date(c.t)]);
+    await db.query('COMMIT');
+    return result;
+  } catch (error) {
+    await db.query('ROLLBACK');
+    throw error;
+  }
+}
+
+async function cycle(db,batch) {
+  const {rows}=await db.query('SELECT peak.engine_users() AS uid');
+  for (const {uid} of rows) {
+    try { await processUser(db,uid,batch) }
+    catch (error) {
+      console.error('Account transaction rolled back',error.code||error.message);
+      if (error.code?.startsWith('08')) throw error;
+    }
+  }
+}
+
+module.exports={acquire,processUser,cycle};

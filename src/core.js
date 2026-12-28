@@ -339,7 +339,7 @@ function midnight(a,b){
  if(a.tour){if(b>=a.ends){a.dayStart=e;finish(a,'finished','Турнир завершён');return}a.dayStart=e;return}
  if(res>=a.size*WIN_DAY-1e-6)a.days++;
  if(st.goal&&a.days>=st.days&&e-a.size-closeCost(a)>=a.size*st.goal-1e-6){
-  closeAll(a,'Переход этапа');a.banked+=a.bal-a.size;S.certs.unshift({t:b,title:st.name+' пройден',acc:label(a),sum:a.bal-a.size});
+  closeAll(a,'Переход этапа');a.banked+=a.bal-a.size;S.certs.unshift({accountId:a.id,t:b,title:st.name+' пройден',acc:label(a),sum:a.bal-a.size});
   a.stage++;a.bal=a.hwm=a.size;recordBalance(a,b);a.days=0;a.period={};note(label(a)+': '+st.name+' пройден, открыт '+stage(a).name,'ok');
  }
  a.dayStart=equity(a);
@@ -358,7 +358,7 @@ function payout(a){
  const profit=a.bal-a.size,sum=+(profit*(a.boost?.9:.8)).toFixed(2);
  add(a.daily,dayKey(now()),a.bal-a.dayStart);curve(a);a.banked+=profit;a.bal=a.dayStart=a.hwm=a.size;a.days=0;a.period={};
  recordBalance(a);
- S.wallet+=sum;S.payouts.unshift({t:now(),sum,acc:label(a)});S.certs.unshift({t:now(),title:'Выплата',acc:label(a),sum});note('Выплата '+cash(sum)+' зачислена на баланс','ok');changed();return null;
+ S.wallet+=sum;S.payouts.unshift({t:now(),sum,acc:label(a)});S.certs.unshift({accountId:a.id,t:now(),title:'Выплата',acc:label(a),sum});note('Выплата '+cash(sum)+' зачислена на баланс','ok');changed();return null;
 }
 
 // ───────── турнир ─────────
