@@ -1,6 +1,5 @@
 
 // ═════════ СТРАНИЦА «СЧЕТА» ═════════
-let showHist=false;
 const left=ms=>{const m=Math.max(0,Math.floor(ms/60000));return m>=1440?Math.floor(m/1440)+' д '+Math.floor(m%1440/60)+' ч':(m>=60?Math.floor(m/60)+' ч ':'')+m%60+' мин'};
 const whole=x=>Math.min(100,Math.max(0,Math.floor((x||0)*100+1e-6)))+'%';
 const plural=(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>1&&n%10<5&&(n%100<10||n%100>20)?b:c;
@@ -8,15 +7,16 @@ const goalOf=a=>stage(a).goal?a.size*stage(a).goal:0;
 const gotOf=(a,e)=>e==null?null:e-a.size-closeCost(a);          // результат этапа после закрытия сделок
 const share=a=>Math.max(0,a.bal-a.size)*(a.boost?.9:.8);
 const canOpen=()=>!online?'Дождитесь связи с биржей':live().filter(a=>!a.tour).length>=MAX_ACTIVE?'Можно держать не больше '+MAX_ACTIVE+' активных счетов':null;
-const openDemo=act(()=>{const w=canOpen();if(w)return w;if(S.remote)return ProfileSync.command({action:'demo'});createAccount('base',10000,{demo:true});showHist=false});
+const openDemo=act(()=>{const w=canOpen();if(w)return w;if(S.remote)return ProfileSync.command({action:'demo'});createAccount('base',10000,{demo:true})});
 function explain(title,text){const d=$('dialog');d.replaceChildren(h('h3',{},title),h('p',{},text),h('div',{class:'btns'},h('button',{class:'main',on:()=>d.close()},'Понятно')));d.showModal()}
 
 function pageAccounts(){
  const list=live(),a=current()||list[0]||null,e=a?equity(a):null;
  if(a&&S.active!==a.id)S.active=a.id;
- const main=showHist?histCard():a?[overviewHero(a,e,list),h('div',{class:'overview-grid'},h('div',{'data-slot':'equity'}),h('div',{class:'overview-side'},overviewGoals(a,e),overviewLimits(a,e)))]:
+ const main=a?[overviewHero(a,e,list),h('div',{class:'overview-grid'},h('div',{'data-slot':'equity'}),h('div',{class:'overview-side'},overviewGoals(a,e),overviewLimits(a,e)))]:
   h('section',{class:'hero'},h('div',{class:'rings'}),empty('Активных счетов нет','Откройте челлендж или бесплатный демо-счёт на $10 000. Доллары виртуальные, цены настоящие.',h('button',{class:'main',on:()=>go('new')},'＋ Новый челлендж'),h('button',{on:openDemo},'Открыть демо')));
- return h('div',{class:'overview'},h('div',{class:'overview-tools'},h('span',{class:'dim'},'Ваш путь к Funded'),h('div',{class:'btns'},h('button',{class:'text-btn',on:()=>{showHist=!showHist;render()}},showHist?'← К обзору':'История счетов'),h('button',{class:'text-btn',on:()=>go('profile')},S.name||'Профиль'))),h('div',{class:'dashmain','data-key':showHist?'hist':a?a.id:'none'},main));
+ return h('div',{class:'overview'},h('div',{class:'overview-caption dim'},'Ваш путь к Funded'),
+  h('div',{class:'dashmain','data-key':a?a.id:'none'},main));
 }
 function overviewHero(a,e,list){
  const result=e==null?null:e-a.size,st=stage(a);
@@ -47,7 +47,7 @@ function overviewLimits(a,e){
 function accCard(a,on){
  const e=equity(a),st=stage(a),goal=goalOf(a),res=e==null?null:e-a.size;
  const [name,part,text]=a.tour?['До финиша',1-(a.ends-now())/604800000,left(a.ends-now())]:goal?['Прогресс',gotOf(a,e)/goal,whole(gotOf(a,e)/goal)]:['Дни до вывода',a.days/st.days,a.days+' из '+st.days];
- return h('button',{class:'acc'+(on?' on':''),'data-key':a.id,'aria-pressed':String(on),on:()=>{S.active=a.id;showHist=false;save();render()}},
+ return h('button',{class:'acc'+(on?' on':''),'data-key':a.id,'aria-pressed':String(on),on:()=>{S.active=a.id;save();render()}},
   h('span',{class:'row'},chip(a.demo?'Демо':a.tour?'Неделя':'Челлендж','blue'),chip(st.name)),
   h('b',{class:'sum'},usd(e,false,0)),h('span',{class:'name'},(a.demo?'Демо · ':'')+plan(a).name+' · $'+a.size/1000+'K'),
   h('span',{class:'row'},h('b',{class:tone(res)},usd(res,true)),h('small',{},a.tour?'за неделю':'за этап')),bar(part,'good'),
@@ -94,9 +94,11 @@ function metrics(a,e){
  out.push(box('Дневной доход',a.tour?'Изменение капитала с 00:00 UTC.':'Изменение капитала с 00:00 UTC. Если к сбросу набрать '+usd(need,false,0)+' или больше, день станет прибыльным.',usd(day,true),a.tour?'':'/ '+usd(need,false,0),{t:a.tour?pct(day==null?null:day/a.size,true):whole(day/need),v:a.tour?0:day/need,c:'ok'},'good','','',!a.tour&&day>=need-1e-6?'День станет прибыльным через '+toReset:'До сброса '+toReset,tone(day)));
  return out;
 }
-function histCard(){
+function pageAccountHistory(){
  const old=S.accounts.filter(a=>a.status!=='active').reverse();
- return card('История счетов',old.length?table(['Счёт','Этап','Итог','Причина','Закрыт',''],old.map(a=>{const r=a.banked+a.bal-a.size;return [label(a),stage(a).name,[usd(r,true),tone(r)],[a.reason,a.status==='failed'?'bad':''],when(a.closed),h('button',{on:()=>{statAcc=a.id;go('stats')}},'Статистика')]})):h('p',{class:'dim'},'Закрытых счетов пока нет.'));
+ return [h('div',{class:'profile-heading'},h('h1',{},'История счетов'),
+  h('button',{on:backToProfile},'← В профиль')),
+  card(null,old.length?table(['Счёт','Этап','Итог','Причина','Закрыт',''],old.map(a=>{const r=a.banked+a.bal-a.size;return [label(a),stage(a).name,[usd(r,true),tone(r)],[a.reason,a.status==='failed'?'bad':''],when(a.closed),h('button',{on:()=>{statAcc=a.id;go('stats')}},'Статистика')]})):h('p',{class:'dim'},'Закрытых счетов пока нет.'))];
 }
 
 // Обновление по месту: узлы остаются теми же, поэтому не сбиваются фокус, прокрутка и меню
