@@ -112,50 +112,56 @@ function morph(o,n){
 
 // ───────── кривая капитала с выбором участка ─────────
 const Equity=(()=>{
- const W=1000,H=240,BH=56,MIN=.02,RANGES=[['1d','1Д',DAY,'За сутки'],['1w','1Н',7*DAY,'За неделю'],['1m','1М',30*DAY,'За месяц'],['all','Всё',Infinity,'Весь период']];
- let acc=null,eq=null,range='all',win=[0,1],hover=null,v=null;
+ const W=1000,H=240,BH=56,MIN=.02,RANGES=[['1h','1Ч','За час'],['1d','1Д','За день'],['1w','1Н','За неделю'],['all','Всё','Весь период']];
+ let acc=null,eq=null,range='all',win=[0,1],hover=null,v=null,model=null,signature='';
  const MON=['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'],two=n=>String(n).padStart(2,'0');
  const day=t=>{const d=new Date(t);return d.getUTCDate()+' '+MON[d.getUTCMonth()]},time=t=>{const d=new Date(t);return two(d.getUTCHours())+':'+two(d.getUTCMinutes())};
  const val=h('b'),of=h('small'),sub=h('p',{class:'dim'}),plot=svg(W,H,'','eqsvg'),mini=svg(W,BH,'','eqsvg'),ylab=h('div',{class:'ylab'}),xlab=h('div',{class:'xlab'}),line=h('i',{class:'vline',hidden:true}),dot=h('i',{class:'vdot',hidden:true}),tip=h('div',{class:'eqtip',hidden:true});
  for(const s of [plot,mini])s.firstChild.setAttribute('preserveAspectRatio','none');
- const segs=RANGES.map(([k,t])=>h('button',{on:()=>{range=k;win=[0,1];draw()}},t));
+ const segs=RANGES.map(([k,t,name])=>h('button',{'aria-label':name,on:()=>{range=k;win=[0,1];refresh()}},t));
  const area=h('div',{class:'eqarea'},plot,line,dot,tip),sel=h('div',{class:'bsel'}),grips=[0,1].map(i=>h('button',{class:'grip',role:'slider','aria-label':i?'Конец участка':'Начало участка','aria-valuemin':'0','aria-valuemax':'100'},i?'›':'‹')),brush=h('div',{class:'brush'},mini,sel,...grips),t0=h('span'),t1=h('span');
  const el=h('section',{class:'card eqcard'},h('div',{class:'cardhead'},h('div',{},h('span',{class:'dim'},'Кривая капитала'),h('div',{class:'mval'},val,of),sub),h('div',{class:'seg'},...segs)),h('div',{class:'eqwrap'},area,ylab),xlab,brush,h('div',{class:'row dim btimes'},t0,t1));
  const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
- function at(p,t){                                  // значение между двумя точками по прямой
-  if(t<=p[0][0])return p[0][1];
-  for(let i=1;i<p.length;i++)if(p[i][0]>=t){const [x,y]=p[i-1],[X,Y]=p[i];return X===x?Y:y+(Y-y)*(t-x)/(X-x)}
-  return p[p.length-1][1];
+ const path=(p,a,b,lo,hi,ht)=>p.map((q,i)=>(i&&q[2]!=='gap'?'L':'M')+((q[0]-a)/Math.max(1,b-a)*W).toFixed(1)+' '+(ht-(q[1]-lo)/(hi-lo)*ht).toFixed(1)).join('');
+ const fills=(p,a,b,lo,hi,ht)=>{
+  const segments=[];for(const q of p){if(!segments.length||q[2]==='gap')segments.push([]);segments.at(-1).push(q)}
+  return segments.map(s=>'<path d="'+path(s,a,b,lo,hi,ht)+'V'+ht+'H'+((s[0][0]-a)/Math.max(1,b-a)*W).toFixed(1)+'Z" fill="url(#eqg)"/>').join('');
+ };
+ const updateKey=()=>[acc.id,range,Math.floor(now()/60000),acc.bal,acc.banked,acc.hist.length,acc.positions.length,acc.stage,acc.status].join('/');
+ function refresh(){
+  const t=now();if(t>=nextMskDay)recordMskOpen(t);
+  model=capitalCurve(acc,range,t);signature=updateKey();draw();
  }
- const path=(p,a,b,lo,hi,ht)=>p.map((q,i)=>(i?'L':'M')+((q[0]-a)/(b-a)*W).toFixed(1)+' '+(ht-(q[1]-lo)/(hi-lo)*ht).toFixed(1)).join('');
- const cut=(p,a,b)=>[[a,at(p,a)],...p.filter(q=>q[0]>a&&q[0]<b),[b,at(p,b)]];
  function draw(){
-  if(!acc)return;
-  const all=acc.curve.slice().sort((a,b)=>a[0]-b[0]),end=Math.max(now(),all[all.length-1][0],all[0][0]+60000);
-  all.push([end,eq==null?all[all.length-1][1]:acc.banked+eq-acc.size]);
-  const r=RANGES.find(x=>x[0]===range),from=Math.max(all[0][0],end-r[2]),L=end-from,a=from+win[0]*L,b=from+win[1]*L,p=cut(all,a,b),full=cut(all,from,end);
-  const ys=p.map(q=>q[1]);let lo=Math.min(...ys),hi=Math.max(...ys);const least=acc.size*.015,pad=Math.max((hi-lo)*.08,(least-(hi-lo))/2);lo-=pad;hi+=pad;
+  if(!acc||!model)return;
+  const all=model.points.map(([t,value,source])=>[t,value-acc.size,...(source? [source]:[])]),end=model.until,from=model.start;
+  if(model.activation)all.unshift([from,model.activation[1]-acc.size]);
+  const r=RANGES.find(x=>x[0]===range),L=end-from,a=from+win[0]*L,b=from+win[1]*L,p=curveWindow(all,a,b),full=all;
+  const ys=p.map(q=>q[1]);let lo=ys.length?Math.min(...ys):0,hi=ys.length?Math.max(...ys):0;const least=acc.size*.015,pad=Math.max((hi-lo)*.08,(least-(hi-lo))/2);lo-=pad;hi+=pad;
   const raw=(hi-lo)/4,ten=10**Math.floor(Math.log10(raw)),step=[1,2,2.5,5,10].find(k=>k*ten>=raw-1e-9)*ten;lo=Math.floor(lo/step+1e-9)*step;hi=Math.ceil(hi/step-1e-9)*step;
   const ticks=[];for(let k=0;k<=Math.round((hi-lo)/step);k++)ticks.push(lo+k*step);
   const name=x=>{const s=acc.size+x;return step>=100?'$'+(s/1000).toLocaleString('ru-RU',{maximumFractionDigits:step%1000?step%100?2:1:0})+'K':usd(s,false,step%1?2:0)};
-  const d=path(p,a,b,lo,hi,H),chg=p[p.length-1][1]-p[0][1],goal=goalOf(acc),got=gotOf(acc,eq);
-  plot.firstChild.innerHTML='<defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d0fa38" stop-opacity=".28"/><stop offset="1" stop-color="#d0fa38" stop-opacity="0"/></linearGradient></defs>'+ticks.map(x=>'<path d="M0 '+(H-(x-lo)/(hi-lo)*H).toFixed(1)+'H'+W+'" stroke="#30332b" vector-effect="non-scaling-stroke"/>').join('')+'<path d="'+d+'V'+H+'H0Z" fill="url(#eqg)"/><path d="'+d+'" fill="none" stroke="#d0fa38" stroke-width="2" vector-effect="non-scaling-stroke"/>';
+  const d=path(p,a,b,lo,hi,H),selected=win[0]>0||win[1]<1,first=curveValue(all,a),last=curveValue(all,b),chg=selected?(first==null||last==null?null:balanceChange(last,first)):model.change,goal=goalOf(acc),got=gotOf(acc,eq);
+  plot.firstChild.innerHTML='<defs><linearGradient id="eqg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="'+H+'"><stop offset="0" stop-color="#d0fa38" stop-opacity=".28"/><stop offset="1" stop-color="#d0fa38" stop-opacity="0"/></linearGradient></defs>'+ticks.map(x=>'<path d="M0 '+(H-(x-lo)/(hi-lo)*H).toFixed(1)+'H'+W+'" stroke="#30332b" vector-effect="non-scaling-stroke"/>').join('')+fills(p,a,b,lo,hi,H)+'<path d="'+d+'" fill="none" stroke="#d0fa38" stroke-width="2" vector-effect="non-scaling-stroke"/>';
   ylab.replaceChildren(...ticks.map(x=>h('span',{style:'top:'+(100-(x-lo)/(hi-lo)*100).toFixed(2)+'%'},name(x))));
-  const near=b-a<36*3600000;xlab.replaceChildren(...[0,1,2,3,4,5].map(i=>{const t=a+(b-a)*i/6;return near?time(t):day(t)}).map((x,i,m)=>h('span',{},x===m[i-1]?'':x)));
-  const fy=full.map(q=>q[1]);let fl=Math.min(...fy),fh=Math.max(...fy);const fp=Math.max((fh-fl)*.15,acc.size*.002);fl-=fp;fh+=fp;const fd=path(full,from,end,fl,fh,BH);
-  mini.firstChild.innerHTML='<path d="'+fd+'V'+BH+'H0Z" fill="#d0fa38" fill-opacity=".12"/><path d="'+fd+'" fill="none" stroke="#d0fa38" stroke-opacity=".7" vector-effect="non-scaling-stroke"/>';
+  const wall=t=>model.utc?t:mskWall(t),near=b-a<36*3600000;xlab.replaceChildren(...[0,1,2,3,4,5].map(i=>{const t=wall(a+(b-a)*i/6);return near?time(t):day(t)}).map((x,i,m)=>h('span',{},x===m[i-1]?'':x)));
+  const fy=full.map(q=>q[1]);let fl=fy.length?Math.min(...fy):0,fh=fy.length?Math.max(...fy):0;const fp=Math.max((fh-fl)*.15,acc.size*.002);fl-=fp;fh+=fp;const fd=path(full,from,end,fl,fh,BH);
+  mini.firstChild.innerHTML=fills(full,from,end,fl,fh,BH)+'<path d="'+fd+'" fill="none" stroke="#d0fa38" stroke-opacity=".7" vector-effect="non-scaling-stroke"/>';
   sel.style.left=win[0]*100+'%';sel.style.right=(1-win[1])*100+'%';
-  grips.forEach((g,i)=>{g.style.left=win[i]*100+'%';g.setAttribute('aria-valuenow',Math.round(win[i]*100));g.setAttribute('aria-valuetext',day(i?b:a)+' '+time(i?b:a)+' UTC')});
-  setText(t0,day(a)+' '+time(a)+' UTC');setText(t1,day(b)+' '+time(b)+' UTC');
+  const when=model.utc?utcWhen:statsWhen;
+  grips.forEach((g,i)=>{g.style.left=win[i]*100+'%';g.setAttribute('aria-valuenow',Math.round(win[i]*100));g.setAttribute('aria-valuetext',when(i?b:a))});
+  setText(t0,when(a));setText(t1,when(b));
   val.textContent=usd(chg,true);val.className=chg<0?'bad':'ok';of.textContent=goal?'/ '+usd(goal,false,0):'';
-  sub.textContent=(win[0]>0||win[1]<1?'Выбранный участок':r[3])+(goal?' · '+whole(got/goal)+' к цели этапа':'')+(acc.banked?' · с учётом прошлых этапов и выплат':'');
+  sub.textContent=(selected?'Выбранный участок':r[2])+(goal?' · '+whole(got/goal)+' к цели этапа':'')+(acc.banked?' · с учётом прошлых этапов и выплат':'');sub.title=model.warnings.join(' ');
   segs.forEach((s,i)=>{const on=RANGES[i][0]===range;s.className=on?'on':'';s.setAttribute('aria-pressed',String(on))});
   v={a,b,p,lo,hi};point();
  }
  function point(){
   const on=hover!=null&&v;line.hidden=dot.hidden=tip.hidden=!on;if(!on)return;
-  const t=v.a+hover*(v.b-v.a),y=at(v.p,t),x=hover*100+'%';line.style.left=dot.style.left=x;dot.style.top=100-(y-v.lo)/(v.hi-v.lo)*100+'%';
-  tip.replaceChildren(h('b',{},usd(acc.size+y)),h('span',{class:tone(y)},usd(y,true)),h('small',{},day(t)+' '+time(t)+' UTC'));tip.style.left='clamp(0px,calc('+x+' - 66px),calc(100% - 132px))';
+  const t=v.a+hover*(v.b-v.a),q=curveHover({...model,points:model.points.filter(p=>p[0]>=v.a&&p[0]<=v.b)},t);
+  if(!q){line.hidden=dot.hidden=tip.hidden=true;return}
+  const y=q[1]-acc.size,x=100*clamp((q[0]-v.a)/Math.max(1,v.b-v.a),0,1)+'%';line.style.left=dot.style.left=x;dot.style.top=100-(y-v.lo)/(v.hi-v.lo)*100+'%';
+  tip.replaceChildren(h('b',{},usd(q[1])),h('span',{class:tone(y)},usd(y,true)),h('small',{},(model.utc?utcWhen:statsWhen)(q[0])));tip.style.left='clamp(0px,calc('+x+' - 66px),calc(100% - 132px))';
  }
  const spot=e=>{const r=area.getBoundingClientRect();hover=clamp((e.clientX-r.left)/r.width,0,1);point()};
  area.onpointermove=area.onpointerdown=spot;area.onpointerleave=area.onpointercancel=()=>{hover=null;point()};
@@ -173,7 +179,11 @@ const Equity=(()=>{
  };
  brush.onpointerup=brush.onpointercancel=()=>drag=null;
  grips.forEach((g,i)=>g.onkeydown=e=>{const s={ArrowLeft:-.02,ArrowDown:-.02,ArrowRight:.02,ArrowUp:.02,Home:-1,End:1}[e.key];if(s){e.preventDefault();move(i,win[i]+s)}});
- return {el,update(a,e){if(acc!==a){acc=a;range='all';win=[0,1];hover=null}eq=e;draw()}};
+ return {el,update(a,e){
+  if(acc!==a){acc=a;range='all';win=[0,1];hover=null;signature=''}eq=e;
+  const key=updateKey();
+  if(key!==signature){signature=key;refresh()}
+ }};
 })();
 function afterAccounts(){
  const s=$('page').querySelector('[data-slot=equity]'),a=current();if(!s||!a)return;

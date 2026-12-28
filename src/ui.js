@@ -160,7 +160,7 @@ function pageStats(){
  const all=S.accounts,a=all.find(x=>x.id===statAcc)||current()||all[all.length-1];
  if(!a)return [h('h1',{},'Статистика'),empty('Считать пока нечего','Откройте счёт и закройте первую сделку.',h('button',{class:'main',on:()=>go('new')},'＋ Новый челлендж'))];
  const stats=accountStats(a,statRange,t),{history:H,daily,best}=stats;
- const curveStats=statRange==='all'?{...stats,points:dailyCapital(a,t),utc:true}:statRange==='1w'?{...stats,points:hourlySamples(stats.points),sampled:true}:stats;
+ const curveStats=capitalCurve(a,statRange,t,stats);
  const w=H.filter(t=>t.net>0),l=H.filter(t=>t.net<=0),sum=(x,f)=>x.reduce((s,t)=>s+f(t),0),gw=sum(w,t=>t.net),gl=-sum(l,t=>t.net);
  const avgW=w.length?gw/w.length:0,avgL=l.length?gl/l.length:0;
  const kp=(k,v,c,tip)=>h('section',{class:'card kpi',title:tip},h('span',{},k),h('b',{class:c||''},v));
@@ -172,7 +172,7 @@ function pageStats(){
   h('div',{class:'head'},ranges,h('small',{class:'dim'},statsWhen(stats.start)+' — '+statsWhen(stats.until))),
   ...stats.warnings.map(text=>h('small',{class:'dim'},text)),
   h('div',{class:'six'},kp('Средний PnL',H.length?usd(sum(H,t=>t.net)/H.length,true):'—',H.length?tone(sum(H,t=>t.net)):'','Средний итог сделки после комиссий и фандинга'),kp('Прибыль к убытку',avgL&&avgW?(avgW/avgL).toFixed(2):'—','','Средняя прибыльная сделка к средней убыточной'),kp('Прибыльных',H.length?pct(w.length/H.length,false,1):'—'),kp('Профит-фактор',gl?(gw/gl).toFixed(2):'—','','Сумма прибылей к сумме убытков'),kp('Лучший день',usd(best,true),tone(best)),kp('Среднее удержание',H.length?dur(sum(H,t=>t.closed-t.opened)/H.length):'—')),
-  h('div',{class:'split even'},curveCard({...curveStats,activation:['1d','1w'].includes(statRange)&&a.created>stats.start&&a.created<=stats.until?[a.created,a.size]:null}),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
+  h('div',{class:'split even'},curveCard(curveStats),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
   calendar(a,daily,stats.until,H),
   H.length>0&&card('Закрытые сделки',histTable(H.slice(0,100),statsWhen))].filter(Boolean);
 }
@@ -182,7 +182,7 @@ function gauge(a,b,la,lb,mid,sub){
  g.append(h('div',{class:'mid'},h('b',{},mid),h('small',{},sub)));
  return h('div',{class:'inner'},g,h('div',{class:'legend'},h('span',{class:'ok'},la+' '+a),h('span',{class:'bad'},lb+' '+b)));
 }
-function curveCard({start,until,points:history,capital,change,activation,utc=false,sampled=false}){
+function curveCard({start,until,points:history,capital,change,activation,utc=false,sampled=false,sampleStep=60000}){
  const when=utc?utcWhen:statsWhen;
  const minutes=utc||sampled?history:minuteSamples(history),points=chartSamples(minutes,640,start,until);
  const W=640,H=190,ys=points.map(p=>p[1]);if(activation)ys.push(activation[1]);
@@ -204,8 +204,7 @@ function curveCard({start,until,points:history,capital,change,activation,utc=fal
  g.addEventListener('pointermove',event=>{
   const rect=g.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
   const at=start+fraction*(until-start);
-  let point=minutes.reduce((best,p)=>!best||Math.abs(p[0]-at)<Math.abs(best[0]-at)?p:best,null);
-  if(activation&&at<activation[0])point=[Math.floor(at/(sampled?3600000:60000))*(sampled?3600000:60000),activation[1]];
+  const point=curveHover({points:minutes,activation,sampleStep},at);
   if(!point){tip.hidden=cross.hidden=true;return}
   const x=100*(point[0]-start)/Math.max(1,until-start);
   cross.style.left=x+'%';cross.hidden=false;
