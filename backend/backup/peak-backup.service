@@ -1,0 +1,27 @@
+[Unit]
+Description=Encrypted offsite backup of the PeakFunded database
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=peak_backup
+Group=peak_backup
+WorkingDirectory=/opt/peak-api/current
+EnvironmentFile=/etc/peak-backup/backup.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PGDATABASE=peak PGHOST=/run/peak-db PGUSER=peak_backup
+Environment=RCLONE_CONFIG=/etc/peak-backup/rclone.conf
+StateDirectory=peak-backup
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/opt/peak-api/current/.venv/bin/python -m backend.backup.archive
+TimeoutStartSec=45min
+Nice=15
+CPUWeight=10
+IOWeight=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
