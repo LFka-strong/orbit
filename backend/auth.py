@@ -55,6 +55,8 @@ def issue_session(request, response, user, proof=None):
     raw = secrets.token_urlsafe(32)
     previous = current(request)
     with connect() as db:
+        if not db.execute("SELECT peak.admitted(%s)", (user[0],)).fetchone()[0]:
+            raise HTTPException(423, "login paused")
         issued, = db.execute("SELECT peak.telegram_login(%s,%s,%s,%s,%s)",
                              (*user, digest(raw), previous, proof)).fetchone()
     if not issued:
@@ -107,7 +109,12 @@ def callback(request: Request):
     except (BadData, ValueError, TypeError, jwt.PyJWTError, httpx.HTTPError):
         return finish("failed")
     result = finish("ok")
-    issue_session(request, result, user)
+    try:
+        issue_session(request, result, user)
+    except HTTPException as error:
+        if error.status_code != 423:
+            raise
+        return finish("paused")
     return result
 
 

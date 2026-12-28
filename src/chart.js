@@ -11,7 +11,7 @@ function loadCH(source){
   return {...d,...s,draw:s.draw||{}};
  }catch{return d}
 }
-function saveCH(){if(S.remote)return ProfileSync.preferences();if(!leader)return;try{localStorage.setItem(CHART_KEY,JSON.stringify(CH))}catch{toast('Браузер не сохраняет настройки графика и рисунки: место закончилось или хранилище закрыто','bad')}}
+function saveCH(){if(S.pending)return;if(S.remote)return ProfileSync.preferences();if(!leader)return;try{localStorage.setItem(CHART_KEY,JSON.stringify(CH))}catch{toast('Браузер не сохраняет настройки графика и рисунки: место закончилось или хранилище закрыто','bad')}}
 if(FRAMES.some(f=>f[0]===CH.frame))frame=CH.frame;
 
 const MONTHS=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
@@ -293,5 +293,5 @@ function replaceSettings(data,symbol){
 }
 function start(){                                  // после загрузки всех частей
  toolsShow();applyLog();build();toolState();
- addEventListener('storage',e=>{if(!S.remote&&e.key===CHART_KEY&&!drag&&!draft){CH=loadCH();build();toolsShow()}});
+ addEventListener('storage',e=>{if(!S.pending&&!S.remote&&e.key===CHART_KEY&&!drag&&!draft){CH=loadCH();build();toolsShow()}});
 }

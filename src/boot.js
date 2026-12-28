@@ -6,13 +6,15 @@ async function boot(){
  initTelegram();
  if(!TG)await TelegramAuth.load();
  if(telegramLogin)await telegramLogin;
- if(!S.remote)S=guest;
+ if(!S.remote){
+  if(TelegramAuth.allowLocal())S=guest;
+  else{S.locked=true;S.view='profile'}
+ }
  document.body.inert=false;
  if(COIN_LIST.includes(S.pair))pair.value=S.pair;
- pairLabel();Chart.start();
+ if(!S.locked){pairLabel();Chart.start()}
  go(TelegramAuth.returning?'profile':PAGES[S.view]||S.view==='trade'?S.view:'accounts');
-
- connect();
+ if(!S.locked)connect();
 }
 // две вкладки не должны вести одни и те же счета одновременно
 if(navigator.locks)navigator.locks.request('orbit',{ifAvailable:true},l=>{leader=!!l;boot();return l?new Promise(()=>{}):undefined}).catch(boot);

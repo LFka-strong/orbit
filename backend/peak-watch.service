@@ -1,0 +1,18 @@
+[Unit]
+Description=Check PeakFunded API, database, engine and quotes
+After=peak-api.service
+
+[Service]
+Type=oneshot
+User=peak_watch
+Group=peak-web
+WorkingDirectory=/opt/peak-api/current
+EnvironmentFile=/etc/peak-api/watch.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/peak-api/current/.venv/bin/python -m backend.ops
+TimeoutStartSec=45
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

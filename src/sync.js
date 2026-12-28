@@ -14,12 +14,14 @@ const ProfileSync=(()=>{
  function enter(profile){
   if(owner===profile.telegramId)return;
   if(owner)return leave();
+  const fromLogin=S.locked;
   owner=profile.telegramId;
   S={remote:true,name:'',wallet:0,active:null,accounts:[],notes:[],certs:[],payouts:[],clock:0,view:'accounts'};
   catching=false;showHist=false;rowsSig='';
   $('dialog').close();closeMenu();$('page').replaceChildren();
   Chart.replaceSettings({},null);
   go('accounts');open();
+  if(fromLogin){Chart.start();connect()}
  }
  function leave(){
   if(!owner)return;
@@ -134,6 +136,8 @@ const ProfileSync=(()=>{
      }
      return null;
     }catch(error){
+     if(error.cause===423)return 'Приём операций приостановлен. Доступен просмотр.';
+     if(error.cause===503)return 'Сервис временно недоступен. Проверьте состояние счёта перед повтором.';
      if(error.cause===422)return 'Проверьте параметры операции';
      if(error.cause===404)return 'Счёт или операция недоступны';
      if(error.cause||i>=2)break;
