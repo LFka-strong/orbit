@@ -1,0 +1,25 @@
+[Unit]
+Description=PeakFunded API
+After=postgresql.service
+
+[Service]
+Type=simple
+User=peak_api
+Group=peak-web
+WorkingDirectory=/opt/peak-api/current
+EnvironmentFile=/etc/peak-api/api.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+RuntimeDirectory=peak-api
+RuntimeDirectoryMode=0750
+UMask=0007
+ExecStart=/opt/peak-api/current/.venv/bin/uvicorn backend.app:app --uds /run/peak-api/http.sock --no-access-log
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

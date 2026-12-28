@@ -1,0 +1,31 @@
+name: Check PeakFunded API
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Install API and test dependencies
+        run: |
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --only-binary=:all: -r backend/test-requirements.txt
+      - name: Test API with a disposable PostgreSQL cluster on the runner
+        run: |
+          set -euo pipefail
+          python -m unittest backend.test_api -v
+          pg_virtualenv bash backend/test_database.sh
