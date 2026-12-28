@@ -31,6 +31,7 @@
         .back {stroke:white;stroke-width:5;stroke-dasharray:13 15}
         .done {stroke:var(--lime);stroke-width:7}
         .shade {stroke:#080908;stroke-opacity:.56;stroke-width:12}
+        @container (max-width:760px){.scenery{mask:url(#photo-mask-vertical)}}
         @container (max-width:760px){svg{--s:1.26}.done{stroke-width:8}.back{stroke-width:6}}
         @container (max-width:570px){svg{--s:1.6}.done{stroke-width:10}.back{stroke-width:7;stroke-dasharray:19 20}.shade{stroke-width:15}}
         @container (max-width:420px){svg{--s:2}.done{stroke-width:12}.back{stroke-width:9;stroke-dasharray:22 22}.shade{stroke-width:19}}
@@ -40,9 +41,22 @@
            preserveAspectRatio="xMidYMid meet" role="img" aria-label="Маршрут к вершине">
         <defs>
           <radialGradient id="halo"><stop stop-color="#d0fa38" stop-opacity=".85"/><stop offset="1" stop-color="#d0fa38" stop-opacity="0"/></radialGradient>
+          <linearGradient id="photo-fade" x1="0" y1="0" x2="1" y2="0">
+            <stop stop-color="white" stop-opacity="0"/><stop offset=".1" stop-color="white" stop-opacity=".08"/>
+            <stop offset=".22" stop-color="white" stop-opacity=".35"/><stop offset=".38" stop-color="white" stop-opacity=".75"/>
+            <stop offset=".55" stop-color="white"/>
+          </linearGradient>
+          <linearGradient id="photo-fade-vertical" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="white" stop-opacity="0"/><stop offset=".15" stop-color="white" stop-opacity=".12"/>
+            <stop offset=".35" stop-color="white" stop-opacity=".6"/><stop offset=".55" stop-color="white"/>
+          </linearGradient>
+          <mask id="photo-mask" x="0" y="0" width="2048" height="682" maskUnits="userSpaceOnUse"><rect width="2048" height="682" fill="url(#photo-fade)"/></mask>
+          <mask id="photo-mask-vertical" x="0" y="0" width="2048" height="682" maskUnits="userSpaceOnUse"><rect width="2048" height="682" fill="url(#photo-fade-vertical)"/></mask>
         </defs>
-        <image href="${photo}" width="2048" height="682"/>
-        <rect width="2048" height="682" fill="#060809" opacity=".14"/>
+        <g class="scenery" mask="url(#photo-mask)">
+          <image href="${photo}" width="2048" height="682"/>
+          <rect width="2048" height="682" fill="#060809" opacity=".14"/>
+        </g>
         ${['shade','back','done'].map(c => tracks.map(d => '<path class="'+c+'" d="'+d+'"/>').join('')).join('')}
         ${names.map((label,i)=>`
         <g class="stop ${i===2?'summit':i===0?'base':''}">
