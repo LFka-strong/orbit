@@ -47,4 +47,4 @@ jobs:
           set -euo pipefail
           python -m unittest backend.test_api backend.test_telegram -v
           pg_virtualenv -v 16 bash backend/test_database.sh
-          python -m unittest backend.backup.test_monitor -v
+          python -m unittest backend.backup.test_monitor backend.test_pilot_watch -v
