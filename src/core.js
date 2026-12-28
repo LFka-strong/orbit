@@ -339,7 +339,7 @@ function midnight(a,b){
  if(a.tour){if(b>=a.ends){a.dayStart=e;finish(a,'finished','Турнир завершён');return}a.dayStart=e;return}
  if(res>=a.size*WIN_DAY-1e-6)a.days++;
  if(st.goal&&a.days>=st.days&&e-a.size-closeCost(a)>=a.size*st.goal-1e-6){
-  closeAll(a,'Переход этапа');a.banked+=a.bal-a.size;S.certs.unshift({t:b,title:st.name+' пройден',acc:label(a),sum:a.bal-a.size});
+  closeAll(a,'Переход этапа');a.banked+=a.bal-a.size;S.certs.unshift({accountId:a.id,t:b,title:st.name+' пройден',acc:label(a),sum:a.bal-a.size});
   a.stage++;a.bal=a.hwm=a.size;recordBalance(a,b);a.days=0;a.period={};note(label(a)+': '+st.name+' пройден, открыт '+stage(a).name,'ok');
  }
  a.dayStart=equity(a);
@@ -358,7 +358,7 @@ function payout(a){
  const profit=a.bal-a.size,sum=+(profit*(a.boost?.9:.8)).toFixed(2);
  add(a.daily,dayKey(now()),a.bal-a.dayStart);curve(a);a.banked+=profit;a.bal=a.dayStart=a.hwm=a.size;a.days=0;a.period={};
  recordBalance(a);
- S.wallet+=sum;S.payouts.unshift({t:now(),sum,acc:label(a)});S.certs.unshift({t:now(),title:'Выплата',acc:label(a),sum});note('Выплата '+cash(sum)+' зачислена на баланс','ok');changed();return null;
+ S.wallet+=sum;S.payouts.unshift({t:now(),sum,acc:label(a)});S.certs.unshift({accountId:a.id,t:now(),title:'Выплата',acc:label(a),sum});note('Выплата '+cash(sum)+' зачислена на баланс','ok');changed();return null;
 }
 
 // ───────── турнир ─────────
@@ -382,9 +382,9 @@ function readTrade(sym,price,T){
  q.last=price;q.tradeAt=T;q.at=performance.now();if(online&&!catching&&leader)onPrice(sym,price);
 }
 // Страница была закрыта или без связи: проходим пропущенные бары биржи по порядку, при споре внутри бара сначала худшая цена
-async function catchUp(){
+async function catchUp(minGap=5000){
  catching=false;const id=link,from=S.clock,to=now(),syms=[...new Set(live().flatMap(a=>[...a.positions,...a.orders].map(x=>x.sym)))];
- if(!leader||!from||to-from<5000||!syms.length)return;
+ if(!leader||!from||to-from<minGap||!syms.length)return;
  replayT=0;catching=true;uiDirty=true;const real={};for(const s of syms)real[s]=PX[s];
  try{
   const mins=(to-from)/60000,iv=mins<990?1:mins<4900?5:mins<14800?15:mins<59000?60:240,step=iv*60000,rows=new Map();
