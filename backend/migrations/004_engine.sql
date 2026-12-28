@@ -33,7 +33,11 @@ GRANT SELECT ON peak.balance_history TO peak_api;
 
 CREATE FUNCTION peak.engine_users() RETURNS SETOF uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
-    SELECT user_id FROM peak.accounts WHERE status = 'active'
+    -- Idle accounts need only minute/day boundaries. A queued command always wakes its owner.
+    SELECT user_id FROM peak.accounts WHERE status = 'active' AND (
+        jsonb_array_length(progress->'positions') > 0 OR jsonb_array_length(progress->'orders') > 0
+        OR (progress->>'clock')::bigint < extract(epoch FROM date_trunc('minute',now())) * 1000
+    )
     UNION SELECT user_id FROM peak.trade_commands WHERE result IS NULL
 $$;
 REVOKE ALL ON FUNCTION peak.engine_users() FROM PUBLIC;

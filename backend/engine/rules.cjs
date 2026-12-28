@@ -100,12 +100,14 @@ async function settle({accounts,wallet,commands}, batch, wall=Date.now) {
   if (S.clock > t) throw Error('Exchange clock moved backwards');
   const required = new Set(accounts.flatMap(a=>[...a.positions,...a.orders].map(p=>p.sym)));
   for (const sym of required) if (!fresh(sym)) throw Error('Missing or stale quote: '+sym);
-  if (t-S.clock < 5000) r.resume(S.clock);
-  await r.catchUp();
+  // Successive server batches share a boundary. A gap means a restart or missed
+  // transaction, even if it is shorter than the browser's five-second threshold.
+  if (t===S.clock) r.resume(S.clock);
+  else await r.catchUp(batch.history ? 1 : 5000);
   if (!r.clock(t)) throw Error('Incomplete price snapshot');
   for (const sym of required) r.onPrice(sym,r.PX[sym].last);
   for (const {sym,quote} of batch.events) {
-    t = Math.max(t,quote.ts);
+    t = Math.min(batch.end,Math.max(t,quote.ts));
     r.PX[sym] = quote;
     if (!required.has(sym)) continue;
     if (![...required].every(fresh)) throw Error('Stale portfolio quote');

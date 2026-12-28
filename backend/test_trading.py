@@ -50,6 +50,16 @@ class TradingTest(unittest.TestCase):
                 self.assertEqual(other.get(COMMANDS+"/"+key).status_code, 404)
                 self.assertEqual(send(other, "close_all", account_id=account).status_code, 404)
                 self.assertEqual(Decimal(c.get("/api/auth/session").json()["profile"]["balance"]), 900)
+                # Commands wake even a flat account, but unchanged marks must not create
+                # duplicate equity samples within the same minute.
+                for _ in range(2):
+                    self.assertEqual(send(c, "close_all", account_id=account).status_code, 202)
+                    cycle(100)
+                samples, minutes = db.execute("""
+                    SELECT count(*), count(DISTINCT date_trunc('minute',recorded_at))
+                    FROM peak.equity_history WHERE account_id=%s""", (account,)).fetchone()
+                self.assertGreater(samples, 0)
+                self.assertEqual(samples, minutes)
                 order = dict(account_id=account, sym="BTCUSDT", type="market", side=1, margin=500, lev=2,
                              tp=110, request_id=str(uuid4()))
                 self.assertEqual(send(c, "order", **order, qty=1000).status_code, 422)

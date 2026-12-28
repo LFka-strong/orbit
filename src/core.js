@@ -382,9 +382,9 @@ function readTrade(sym,price,T){
  q.last=price;q.tradeAt=T;q.at=performance.now();if(online&&!catching&&leader)onPrice(sym,price);
 }
 // Страница была закрыта или без связи: проходим пропущенные бары биржи по порядку, при споре внутри бара сначала худшая цена
-async function catchUp(){
+async function catchUp(minGap=5000){
  catching=false;const id=link,from=S.clock,to=now(),syms=[...new Set(live().flatMap(a=>[...a.positions,...a.orders].map(x=>x.sym)))];
- if(!leader||!from||to-from<5000||!syms.length)return;
+ if(!leader||!from||to-from<minGap||!syms.length)return;
  replayT=0;catching=true;uiDirty=true;const real={};for(const s of syms)real[s]=PX[s];
  try{
   const mins=(to-from)/60000,iv=mins<990?1:mins<4900?5:mins<14800?15:mins<59000?60:240,step=iv*60000,rows=new Map();

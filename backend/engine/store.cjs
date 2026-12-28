@@ -15,6 +15,15 @@ async function acquire(connectionString) {
   }
 }
 
+function dailyTotals(a) {
+  const daily={...a.daily};
+  if (a.status==='active') {
+    const day = new Date(a.clock).toISOString().slice(0,10);
+    daily[day]=(daily[day]||0)+a.equity-a.dayStart;
+  }
+  return daily;
+}
+
 async function persist(db, uid, account, before) {
   const {hist,curve,balanceLog,...a} = account;
   const key = [uid,a.id];
@@ -48,18 +57,18 @@ async function persist(db, uid, account, before) {
   for (const [at,balance] of balanceLog.slice(before?.logLength||0))
     await db.query('INSERT INTO peak.balance_history(user_id,account_id,recorded_at,balance) VALUES ($1,$2,$3,$4)',
       [...key,new Date(at),balance]);
+  // Keep the last sample in the checkpoint, write flat segments at minute
+  // boundaries and explicitly retain changes and replay/gap markers.
+  let previous = before?.curve;
   for (const [at,value,kind] of curve) {
-    if (at===before?.curveTime && value===before.curveValue) continue;
+    if (previous && value===previous[1] && (at===previous[0] ||
+        (!kind && Math.floor(at/60000)===Math.floor(previous[0]/60000)))) continue;
+    previous=[at,value];
     await db.query(`INSERT INTO peak.equity_history(user_id,account_id,recorded_at,equity,kind)
       VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id,account_id,recorded_at)
       DO UPDATE SET equity=excluded.equity,kind=excluded.kind`,[...key,new Date(at),a.size+value,kind||'live']);
   }
-  const daily={...a.daily};
-  if (a.status==='active') {
-    const day = new Date(a.clock).toISOString().slice(0,10);
-    daily[day]=(daily[day]||0)+a.equity-a.dayStart;
-  }
-  for (const [day,value] of Object.entries(daily)) {
+  for (const [day,value] of Object.entries(dailyTotals(a))) {
     if (before?.daily[day]===value) continue;
     await db.query(`INSERT INTO peak.daily_stats(user_id,account_id,day,net) VALUES ($1,$2,$3,$4)
       ON CONFLICT (user_id,account_id,day) DO UPDATE SET net=excluded.net`,[...key,day,value]);
@@ -78,8 +87,8 @@ async function processUser(db,uid,batch,wall=Date.now) {
     const accounts=rows.map(row=>row.progress);
     const before=new Map(accounts.map(a=>[a.id,{
       positions:JSON.stringify(a.positions), orders:JSON.stringify(a.orders),
-      curveTime:a.curve.at(-1)?.[0], curveValue:a.curve.at(-1)?.[1],
-      logLength:a.balanceLog.length,daily:{...a.daily}
+      curve:a.curve.at(-1),logLength:a.balanceLog.length,
+      daily:dailyTotals(a)
     }]));
     const {rows:[wallet]}=await db.query('SELECT balance FROM peak.wallets WHERE user_id=$1',[uid]);
     const result=await settle({accounts,wallet:Number(wallet.balance),

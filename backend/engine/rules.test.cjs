@@ -102,6 +102,21 @@ test('restart replays candles, including a crossed target while disconnected',as
   await assert.rejects(tick(a,gap),/Incomplete Bybit history/);
 });
 
+test('short reconnect uses history and keeps the original position on a flat partial candle',async()=>{
+  const a=await open(T+500);
+  await tick(a,batch(T+500),{...entry,tp:106});
+  const b=batch(T+1800);
+  let reads=0;
+  b.history=historyFor(b.at,async()=>{
+    reads++;
+    return {result:{list:[[T,100,112,95,100]]}};
+  });
+  await tick(a,b);
+  assert.equal(reads,1);
+  assert.equal(a.positions.length,1);
+  assert.equal(a.hist.length,0);
+});
+
 test('stale quotes and expired commands are never used',async()=>{
   const a=await open(), b=batch(T);
   b.initial[sym].ts=T-11000;
