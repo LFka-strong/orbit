@@ -96,6 +96,33 @@ function minuteSamples(points){
  if(last[0]>out.at(-1)[0])out.push([last[0],last[1],...(gap?['gap']:[])]);
  return out;
 }
+// Одинаковая модель кривой для «Обзора» и «Статистики».
+function capitalCurve(a,range,t,stats=accountStats(a,range,t)){
+ const points=range==='all'?dailyCapital(a,t):range==='1w'?hourlySamples(stats.points):minuteSamples(stats.points);
+ return {...stats,points,sampled:true,utc:range==='all',sampleStep:range==='1w'?3600000:60000,
+  activation:['1d','1w'].includes(range)&&a.created>stats.start&&a.created<=stats.until?[a.created,a.size]:null};
+}
+function curveHover(model,t){
+ if(model.activation&&t<model.activation[0])return [Math.floor(t/(model.sampleStep||60000))*(model.sampleStep||60000),model.activation[1]];
+ return model.points.reduce((best,p)=>!best||Math.abs(p[0]-t)<Math.abs(best[0]-t)?p:best,null);
+}
+function curveValue(points,t){
+ if(!points.length||t<points[0][0]||t>points.at(-1)[0])return null;
+ for(let i=points.length-1;i>=0;i--){
+  const p=points[i];if(p[0]>t)continue;
+  if(p[0]===t||i===points.length-1)return p[1];
+  const next=points[i+1];
+  return next[2]==='gap'?null:p[1]+(next[1]-p[1])*(t-p[0])/(next[0]-p[0]);
+ }
+ return null;
+}
+function curveWindow(points,start,stop){
+ const out=points.filter(p=>p[0]>start&&p[0]<stop).map(p=>[...p]);
+ const first=curveValue(points,start),last=curveValue(points,stop);
+ if(first!=null)out.unshift([start,first]);
+ if(last!=null&&stop>start)out.push([stop,last,...(points.some(p=>p[0]===stop&&p[2]==='gap')?['gap']:[])]);
+ return out;
+}
 function chartSamples(points,width,start,stop){
  const out=[];let group=[],column=null;
  function flush(){
