@@ -3,10 +3,12 @@ import logging
 import psycopg
 from fastapi import FastAPI, HTTPException
 
+from .auth import router
 from .db import connect
 from .migrate import MIGRATIONS, manifest
 
 app = FastAPI(title="PeakFunded", docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(router)
 expected = manifest(MIGRATIONS)
 logger = logging.getLogger(__name__)
 

@@ -16,14 +16,14 @@ function openStart(p){
 }
 function initTelegram(){
  const tg=window.Telegram?.WebApp;if(telegramDone||!tg?.platform||tg.platform==='unknown')return;
- telegramDone=true;TG=tg;document.body.classList.add('tg');if(!S.name)S.name=String(tg.initDataUnsafe?.user?.first_name||'').slice(0,30);
+ telegramDone=true;TG=tg;document.body.classList.add('tg');TelegramAuth.load(tg.initData);
  const call=(name,...a)=>{try{tg[name]?.(...a)}catch{}};
  call('ready');call('expand');call('disableVerticalSwipes');call('setHeaderColor','#0a0f17');call('setBackgroundColor','#04070c');call('setBottomBarColor','#0a0f17');
  call('onEvent','activated',wake);call('onEvent','deactivated',save);call('onEvent','fullscreenChanged',()=>{if(!tg.isFullscreen)Chart.leaveFull()});
  call('onEvent','backButtonClicked',()=>{backStep()?.();syncBack()});
  const see=new MutationObserver(syncBack);see.observe($('dialog'),{attributeFilter:['open']});see.observe(document.body,{attributeFilter:['class']});for(const id of ['menu','coins','accMenu'])see.observe($(id),{attributeFilter:['hidden']});
  document.addEventListener('click',e=>{const a=e.target.closest?.('a[target=_blank]');if(a){e.preventDefault();call('openLink',a.href)}});
- setTimeout(()=>{openStart(tg.initDataUnsafe?.start_param);syncBack()});   // после запуска страницы
+ setTimeout(()=>{openStart(new URLSearchParams(tg.initData).get('start_param'));syncBack()});   // после запуска страницы
 }
 // на телефоне нижняя панель не должна вставать над клавиатурой
 addEventListener('focusin',e=>document.body.classList.toggle('typing',e.target.matches?.('input[type=number],input[type=text],input:not([type]),textarea')||false));
