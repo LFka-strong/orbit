@@ -100,7 +100,8 @@ function render(){
  $('banner').hidden=leader&&storeOk;$('banner').textContent=!leader?'Orbit открыт в другой вкладке. Здесь только просмотр.':'Браузер не сохраняет данные: после закрытия страницы счета пропадут.';
  if(S.view==='trade'){pageView='';renderTrade();uiDirty=false;return}
  if(!PAGES[S.view])S.view='accounts';
- const focus=document.activeElement;if(focus&&$('page').contains(focus)&&/INPUT|SELECT/.test(focus.tagName))return;
+ // В открытом списке с appearance:base-select фокус переходит с select на option.
+ const focus=document.activeElement;if(focus&&$('page').contains(focus)&&/INPUT|SELECT|OPTION/.test(focus.tagName))return;
  const kids=[PAGES[S.view]()].flat(),box=$('page');
  if(S.view==='accounts'&&pageView==='accounts'&&box.firstChild)morph(box.firstChild,kids[0]);else box.replaceChildren(...kids);
  box.dataset.view=pageView=S.view;uiDirty=false;if(S.view==='accounts')afterAccounts();
@@ -166,7 +167,7 @@ function pageStats(){
  const w=H.filter(t=>t.net>0),l=H.filter(t=>t.net<=0),sum=(x,f)=>x.reduce((s,t)=>s+f(t),0),gw=sum(w,t=>t.net),gl=-sum(l,t=>t.net);
  const avgW=w.length?gw/w.length:0,avgL=l.length?gl/l.length:0;
  const kp=(k,v,c,tip)=>h('section',{class:'card kpi',title:tip},h('span',{},k),h('b',{class:c||''},v));
- const sel=h('select',{'aria-label':'Счёт',onchange:x=>{statAcc=x.target.value;month=null;x.target.blur();render()}},...all.slice().reverse().map(x=>h('option',{value:x.id,selected:x===a},label(x)+' · '+(x.status==='active'?stage(x).name:x.status==='failed'?'провален':'закрыт'))));
+ const sel=h('select',{class:'account-picker','aria-label':'Счёт',onchange:x=>{statAcc=x.target.value;month=null;document.activeElement?.blur();render()}},...all.slice().reverse().map(x=>h('option',{value:x.id,selected:x===a},label(x)+' · '+(x.status==='active'?stage(x).name:x.status==='failed'?'провален':'закрыт'))));
  const long=H.filter(t=>t.side>0).length;
  const ranges=h('div',{class:'seg',role:'group','aria-label':'Период статистики'},...[['1h','1 час'],['1d','1 день'],['1w','1 неделя'],['all','Всё']].map(([k,label])=>
   h('button',{class:statRange===k?'on':'','aria-pressed':String(statRange===k),on:()=>{statRange=k;month=null;render()}},label)));

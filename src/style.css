@@ -92,6 +92,21 @@ button.day[aria-pressed=true],button.day:focus-visible{background:#2a2c27;box-sh
 .note{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #1d1f1a}.note small{white-space:nowrap}.note.bad>span{color:var(--r)}
 .cert{display:grid;gap:8px;border-color:#575954;background:linear-gradient(135deg,#1c1e19,var(--panel))}
 ul{margin:0;padding-left:18px;display:grid;gap:7px;color:#c5c8bf;line-height:1.5}
+/* Выбор счёта в обзоре, статистике и торговле */
+.account-picker option:checked{background:#30381b;color:var(--a)}
+@supports (appearance:base-select) and selector(::picker(select)){
+ .account-picker,.account-picker::picker(select){appearance:base-select}
+ .account-picker{align-items:center;gap:12px}
+ .overview-account .account-picker{padding:0}
+ .account-picker::picker-icon{content:"";width:7px;height:7px;flex:none;margin:0 4px 3px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);color:var(--dim)}
+ .account-picker:open::picker-icon{transform:rotate(225deg);margin:3px 4px 0;color:var(--a)}
+ .account-picker::picker(select){margin-block:6px;max-width:calc(100vw - 24px);max-height:min(360px,60dvh);overflow:auto;background:#191b16;border:1px solid #3c3e39;border-radius:14px;padding:6px;box-shadow:0 14px 40px #000a}
+ .account-picker option{padding:10px 12px;border-radius:9px;background:transparent;color:var(--text);font:14px/1.4 system-ui,sans-serif;gap:16px;cursor:pointer}
+ .account-picker option:not(:checked):is(:hover,:focus-visible){background:#2b2d28}
+ .account-picker option:focus-visible{outline:1px solid var(--a);outline-offset:-1px}
+ .account-picker option::checkmark{order:1;margin-left:auto;color:var(--a)}
+}
+
 /* счета */
 #page[data-view=accounts]{max-width:1640px;padding-top:0}
 .dash{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 262px}
@@ -295,7 +310,7 @@ button,select,input{border-color:var(--edge)}button:hover{border-color:#747d5e}.
 .overview-hero peak-trail{position:absolute;width:72%;right:-6%;bottom:0;z-index:-2;}
 
 .overview-info{padding:32px 36px;max-width:900px;display:grid;gap:22px;align-content:center;min-height:290px}
-.overview-account{display:flex;align-items:center;gap:18px}.overview-account select{font-size:22px;font-weight:700;background:transparent;border:0;padding:0 28px 0 0;max-width:310px;cursor:pointer}.overview-account select option{background:var(--panel)}
+.overview-account{display:flex;align-items:center;gap:18px}.overview-account select{font-size:22px;font-weight:700;background:transparent;border:0;padding:0 28px 0 0;max-width:310px;cursor:pointer}
 .stage-badge{padding:6px 13px;border-radius:10px;background:#ffffff14;font-size:16px;white-space:nowrap}.overview-account .more3{padding:6px 10px;background:#11131080;letter-spacing:2px}
 .overview-balance{display:flex;align-items:baseline;gap:8px 15px;flex-wrap:wrap}.overview-balance>b{font-size:clamp(34px,3.8vw,60px);letter-spacing:-2px;line-height:1.05}.overview-balance>span{font-size:20px;font-weight:700}.overview-balance small{font-size:14px;color:#dadcd5}
 .overview-info .btns{gap:14px}.overview-info .btns button{padding:12px 28px;font-size:17px;border-radius:12px}.outline{background:#111310b0;border-color:#62665a;font-weight:650}

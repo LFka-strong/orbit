@@ -21,7 +21,7 @@ function pageAccounts(){
 function overviewHero(a,e,list){
  const result=e==null?null:e-a.size,st=stage(a);
  return h('section',{class:'overview-hero'},h('peak-trail',{'data-slot':'trail'}),h('div',{class:'overview-info'},
-  h('div',{class:'overview-account'},h('select',{'aria-label':'Выбрать счёт',value:a.id,onchange:event=>{S.active=event.target.value;save();render()}},...list.map(x=>h('option',{value:x.id,selected:x===a},label(x)))),h('span',{class:'stage-badge'},st.name),h('button',{id:'accMore',class:'more3','aria-label':'Действия со счётом','aria-haspopup':'menu','aria-expanded':String(menuBtn?.id==='accMore'),on:event=>accMenu(event.currentTarget,a)},'•••')),
+  h('div',{class:'overview-account'},h('select',{class:'account-picker','aria-label':'Выбрать счёт',value:a.id,onchange:event=>{S.active=event.target.value;save();document.activeElement?.blur();render()}},...list.map(x=>h('option',{value:x.id,selected:x===a},label(x)))),h('span',{class:'stage-badge'},st.name),h('button',{id:'accMore',class:'more3','aria-label':'Действия со счётом','aria-haspopup':'menu','aria-expanded':String(menuBtn?.id==='accMore'),on:event=>accMenu(event.currentTarget,a)},'•••')),
   h('div',{class:'overview-balance'},h('b',{},usd(e)),h('span',{class:tone(result)},usd(result,true)+(result==null?'':' ('+pct(result/a.size,true)+')')),h('small',{},'за этап')),
   h('div',{class:'btns'},h('button',{class:'main',on:()=>{S.active=a.id;go('trade')}},'Торговать ↗'),h('button',{class:'outline',on:()=>go('new')},'＋ Новый челлендж')),
   (a.paused||a.shield||a.boost)&&h('div',{class:'chips'},a.paused&&chip('Пауза до 00:00 UTC','red'),a.shield&&chip(a.shieldUsed?'Защита использована':'Защита есть'),a.boost&&chip('Доля 90%'))));
