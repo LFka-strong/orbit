@@ -15,7 +15,7 @@ const instantiate = compileFunction(`
   const cash=x=>'$'+x.toFixed(2), usd=cash;
   const fail=message=>{throw new Error(message)};
   ${core}
-  return {S, PX, META, PLANS, buy, current, onPrice, clock, catchUp, curve, equity,
+  return {S, PX, META, PLANS, MAX_ACTIVE, createAccount, joinTour, finish, buy, current, onPrice, clock, catchUp, curve, equity,
           submitOrder, setLevels, closePos, closeAll, cancelOrder, payout, isFunded,
           tradeBlock, exitPx, floorTo, checkRisk, levelPrice,
           resume:t=>{lastLiveTick=t}, setWallet:x=>{S.wallet=x}};
@@ -27,6 +27,18 @@ const decimals = x => {
 };
 
 function execute(r, c) {
+  if (c.action === 'demo' || c.action === 'join_tour') {
+    if (c.action === 'demo') {
+      if (r.S.accounts.filter(a=>a.status==='active' && !a.tour).length >= r.MAX_ACTIVE)
+        return 'Достигнут лимит активных счетов';
+      r.createAccount('base',10000,{demo:true});
+    } else {
+      const error = r.joinTour();
+      if (error) return error;
+    }
+    r.S.active = r.current().id = randomUUID();
+    return null;
+  }
   if (c.action === 'create') {
     const plan = r.PLANS[c.plan];
     if (!plan?.price?.[c.size] || (c.shield && !plan.daily)) return 'Недоступный тариф или размер';
@@ -41,6 +53,10 @@ function execute(r, c) {
   if (c.action === 'cancel') {
     const o = a.orders.find(x => x.id === c.order_id);
     return o ? r.cancelOrder(a,o) : 'Заявки уже нет';
+  }
+  if (c.action === 'close_account') {
+    r.finish(a,'closed','Закрыт вручную');
+    return null;
   }
   const blocked = r.tradeBlock(a,...symbols);
   if (blocked) return blocked;
@@ -87,7 +103,7 @@ function valid(q, t) {
     && q.ask>=q.bid && Number.isFinite(q.rate) && t-q.ts>=-1000 && t-q.ts<MAX_AGE;
 }
 
-async function settle({accounts,wallet,commands}, batch, wall=Date.now) {
+async function settle({accounts,wallet,commands,previousTours=[]}, batch, wall=Date.now) {
   let t = batch.at;
   const fresh = sym => !sym || valid(r.PX[sym],t);
   const r = instantiate({now:()=>t,get:batch.history,fresh,decimals});
@@ -96,6 +112,7 @@ async function settle({accounts,wallet,commands}, batch, wall=Date.now) {
   const S = r.S;
   S.accounts = accounts;
   r.setWallet(wallet);
+  S.previousTours=previousTours;
   S.clock = accounts[0]?.clock || t;
   if (S.clock > t) throw Error('Exchange clock moved backwards');
   const required = new Set(accounts.flatMap(a=>[...a.positions,...a.orders].map(p=>p.sym)));

@@ -28,6 +28,10 @@ class Create(Command):
     boost: bool = Field(False, strict=True)
 
 
+class FreeAccount(Command):
+    action: Literal["demo", "join_tour"]
+
+
 class AccountCommand(Command):
     account_id: UUID
 
@@ -66,10 +70,10 @@ class Cancel(AccountCommand):
 
 
 class AccountAction(AccountCommand):
-    action: Literal["close_all", "payout"]
+    action: Literal["close_all", "payout", "close_account"]
 
 
-Payload = Annotated[Union[Create, Order, Close, Levels, Cancel, AccountAction], Field(discriminator="action")]
+Payload = Annotated[Union[Create, FreeAccount, Order, Close, Levels, Cancel, AccountAction], Field(discriminator="action")]
 
 
 @contextmanager
@@ -79,6 +83,11 @@ def account_db(request):
         if not uid:
             raise HTTPException(401, "sign in required")
         db.execute("SELECT set_config('peak.user_id', %s, true)", (str(uid),))
+        expected = request.headers.get("x-peak-profile")
+        if expected is not None:
+            actual, = db.execute("SELECT telegram_id FROM peak.users WHERE user_id=%s", (uid,)).fetchone()
+            if str(actual) != expected:
+                raise HTTPException(403, "profile changed")
         yield db, uid
 
 

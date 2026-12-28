@@ -24,7 +24,7 @@ const empty=(title,text,...b)=>h('div',{class:'empty'},h('h2',{},title),h('p',{}
 
 let toastTimer=0;
 function toast(text,kind=''){const t=$('toast');t.textContent=text;t.className='show '+kind;if(kind==='ok'||kind==='bad')haptic(kind);clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',4500)}
-const act=(fn,okText)=>()=>{const e=fn();if(e)toast(e,'bad');else if(okText)toast(okText,'ok');uiDirty=true;render()};
+const act=(fn,okText)=>async()=>{let e=fn();if(e?.then)e=await e;if(e)toast(e,'bad');else if(okText)toast(okText,'ok');uiDirty=true;render()};
 function ask(title,text,yes,fn){
  const d=$('dialog');d.replaceChildren(h('h3',{},title),h('p',{},text),h('div',{class:'btns'},h('button',{on:()=>d.close()},'Отмена'),h('button',{class:'main',on:()=>{d.close();act(fn)()}},yes)));d.showModal();
 }
@@ -115,7 +115,8 @@ addEventListener('pointerdown',startSliderDrag,true);
 const PAGES={accounts:pageAccounts,stats:pageStats,tours:pageTours,new:pageNew,records:pageRecords,certs:()=>pageCerts(),rules:()=>pageRules(),profile:pageProfile,notes:pageNotes};
 function render(){
  const unread=S.notes.filter(n=>!n.read).length;$('bell').dataset.n=unread||'';
- $('banner').hidden=leader&&storeOk;$('banner').textContent=!leader?'Orbit открыт в другой вкладке. Здесь только просмотр.':'Браузер не сохраняет данные: после закрытия страницы счета пропадут.';
+ if(S.remote)ProfileSync.banner();else{
+ $('banner').hidden=leader&&storeOk;$('banner').textContent=!leader?'Orbit открыт в другой вкладке. Здесь только просмотр.':'Браузер не сохраняет данные: после закрытия страницы счета пропадут.';}
  if(S.view==='trade'){pageView='';renderTrade();uiDirty=false;return}
  if(!PAGES[S.view])S.view='accounts';
  // В открытом списке с appearance:base-select фокус переходит с select на option.
@@ -273,7 +274,7 @@ function calendar(a,daily,until,history=[]){
  const [y,m]=shown.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),off=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7;
  const move=d=>{month=new Date(Date.UTC(y,m-1+d,1)).toISOString().slice(0,7);render()};
  // Пока пропущенные исполнения не обработаны, баланс известен лишь до остановки часов счёта.
- const pending=(a.positions.length||a.orders.length)&&(catching||!leader||!fresh());
+ const pending=(a.positions.length||a.orders.length)&&(S.remote?!!ProfileSync.status():catching||!leader||!fresh());
  const observed=pending?Math.min(until,Math.max(S.clock,a.curve?.at(-1)?.[0]??0)):until;
  const days=equityDays(a,shown,until,observed);
  const shownDays=Object.keys(daily).filter(k=>k.startsWith(shown)).map(k=>days[k]);
@@ -370,7 +371,7 @@ function pageTours(){
   h('div',{class:'kpis'},kv('До финиша',dur(left)),kv('Финиш',when(w+604800000)),cur&&kv('Ваш результат',usd(res(cur),true),tone(res(cur)))),
   h('div',{class:'btns'},cur?cur.status==='active'?h('button',{class:'main',on:()=>{S.active=cur.id;go('trade')}},'Торговать'):chip('Забег окончен: '+cur.reason,'red'):h('button',{class:'main',on:act(()=>{const e=joinTour();if(!e)go('trade');return e})},'Участвовать')))));
  if(tourTab!=='now')out.push(old.length?card('Архив',table(['Неделя с','Результат','Рост','Сделок','Итог'],old.map(a=>[a.tour,[usd(res(a),true),tone(res(a))],pct(res(a)/a.size,true),String(a.hist.length),a.reason||'—']))):card('Архив',h('p',{class:'dim'},'Завершённых забегов пока нет.')));
- out.push(h('p',{class:'dim'},'Общего рейтинга игроков нет: результаты хранятся только в вашем браузере.'));
+ out.push(h('p',{class:'dim'},S.remote?'Результаты турниров доступны только в вашем профиле.':'Общего рейтинга игроков нет: результаты хранятся только в вашем браузере.'));
  return out;
 }
 
@@ -380,19 +381,19 @@ function pageRecords(){
  return [h('h1',{},'Рекорды'),r.length?card(null,table(['Место','Счёт','Рост','Результат','Сделок','Статус'],r.map((x,i)=>[String(i+1),label(x.a),[pct(x.v/x.a.size,true),tone(x.v)],[usd(x.v,true),tone(x.v)],String(x.a.hist.length),x.a.status==='active'?stage(x.a).name:x.a.reason]))):empty('Рекордов пока нет','Счёт появится здесь после первой закрытой сделки.')];
 }
 const pageCerts=()=>[h('h1',{},'Сертификаты'),S.certs.length?h('div',{class:'grid2'},...S.certs.map(c=>h('section',{class:'card cert'},h('small',{class:'dim'},'ORBIT · '+dayKey(c.t)),h('b',{class:'big'},c.title),h('p',{},(S.name||'Трейдер')+' · '+c.acc),h('b',{class:'ok big'},c.title==='Выплата'?'+'+cash(c.sum):usd(c.sum,true)),h('small',{class:'dim'},'Игровой сертификат, счёт виртуальный')))):empty('Сертификатов пока нет','Они появляются за пройденный этап и за выплату.')];
-function pageNotes(){const list=S.notes.map(n=>h('div',{class:'note '+n.kind},h('span',{},n.text),h('small',{class:'dim'},when(n.t))));for(const n of S.notes)n.read=true;save();$('bell').dataset.n='';return [h('h1',{},'Уведомления'),list.length?card(null,...list):empty('Пока тихо','Здесь появятся исполнения, стопы и предупреждения о лимитах.')]}
+function pageNotes(){const list=S.notes.map(n=>h('div',{class:'note '+n.kind},h('span',{},n.text),h('small',{class:'dim'},when(n.t))));if(S.remote)ProfileSync.read();else for(const n of S.notes)n.read=true;save();$('bell').dataset.n='';return [h('h1',{},'Уведомления'),list.length?card(null,...list):empty('Пока тихо','Здесь появятся исполнения, стопы и предупреждения о лимитах.')]}
 function pageProfile(){
- const poor=S.wallet<60&&!live().some(a=>!a.tour&&!a.demo);
- return [h('h1',{},'Профиль'),TelegramAuth.panel(),h('div',{class:'grid2'},card('Имя',h('input',{value:S.name,maxLength:30,placeholder:'Как вас называть','aria-label':'Имя',onchange:e=>{S.name=e.target.value.trim();save();toast('Сохранено','ok')}})),
-  card('Баланс в этом браузере, USD',h('b',{class:'big'},cash(S.wallet)),h('p',{class:'dim'},'Виртуальные доллары для челленджей. Выплаты с Funded зачисляются сюда. Вывести их нельзя.'),poor&&h('button',{class:'main',on:act(()=>{S.wallet=START_WALLET;changed()},'Баланс пополнен')},'Получить $1 000')),
-  card('Данные браузера',h('p',{class:'dim'},'Счета и сделки хранятся только в этом браузере. На другом устройстве их не будет, очистка браузера их удалит.'),h('button',{class:'danger',on:()=>ask('Стереть всё?','Счета, сделки, баланс и сертификаты удалятся без возврата.','Стереть всё',()=>{S={v:1,name:'',wallet:START_WALLET,active:null,accounts:[],notes:[],certs:[],payouts:[],clock:0,view:'profile',seq:1};changed()})},'Начать заново')),
+ const poor=!S.remote&&S.wallet<60&&!live().some(a=>!a.tour&&!a.demo);
+ return [h('h1',{},'Профиль'),TelegramAuth.panel(),h('div',{class:'grid2'},card('Имя',h('input',{value:S.name,maxLength:30,placeholder:'Как вас называть','aria-label':'Имя',onchange:e=>{if(S.remote)return ProfileSync.rename(e.target.value.trim());S.name=e.target.value.trim();save();toast('Сохранено','ok')}})),
+  card(S.remote?'Баланс профиля, USD':'Баланс в этом браузере, USD',h('b',{class:'big'},cash(S.wallet)),h('p',{class:'dim'},'Виртуальные доллары для челленджей. Выплаты с Funded зачисляются сюда. Вывести их нельзя.'),poor&&h('button',{class:'main',on:act(()=>{S.wallet=START_WALLET;changed()},'Баланс пополнен')},'Получить $1 000')),
+  !S.remote&&card('Данные браузера',h('p',{class:'dim'},'Счета и сделки хранятся только в этом браузере. На другом устройстве их не будет, очистка браузера их удалит.'),h('button',{class:'danger',on:()=>ask('Стереть всё?','Счета, сделки, баланс и сертификаты удалятся без возврата.','Стереть всё',()=>{S={v:1,name:'',wallet:START_WALLET,active:null,accounts:[],notes:[],certs:[],payouts:[],clock:0,view:'profile',seq:1};changed()})},'Начать заново')),
   S.payouts.length>0&&card('Выплаты',table(['Дата','Счёт','Сумма'],S.payouts.map(p=>[when(p.t),p.acc,['+'+cash(p.sum),'ok']]))))];
 }
 const pageRules=()=>[h('h1',{},'Правила'),...[
  ['Капитал и лимиты',['Капитал — баланс плюс результат открытых сделок по цене немедленного закрытия.','Дневная просадка считается от капитала на 00:00 UTC, доля берётся от стартового размера счёта.','Общая просадка в Базовом и Быстром считается от стартового размера. В Турбо она поднимается за максимумом капитала и назад не опускается.','При касании лимита сделки закрываются, счёт проваливается. Защита один раз спасает от дневного лимита, но не от общего.','У Базового счёта на $200 000 со второго этапа общая просадка 8% вместо 10%.']],
  ['Этапы и выплаты',['Прибыльный день засчитывается в 00:00 UTC, если за сутки капитал вырос хотя бы на 0,5% стартового размера.','Этап меняется в 00:00 UTC, когда набраны и цель, и дни. Сделки закрываются, баланс возвращается к стартовому.','На Funded после 5 прибыльных дней доступна выплата: 80% прибыли или 90% с опцией. Она приходит на виртуальный баланс.','В Турбо лучший день не должен давать больше 30% прибыли периода, иначе вывод откроется позже.']],
- ['График',['Время на графике в UTC. Свечи строятся только по Last Price выбранного контракта. Mark Price используется для ликвидации и фандинга, Index Price только показывается.','Рисунки и индикаторы хранятся в этом браузере и привязаны ко времени и цене.','Long Position и Short Position только считают риск и прибыль, сделку они не открывают.']],['Сделки',['Все суммы в виртуальных долларах. Контракты на бирже рассчитываются в USDT, здесь 1 USDT принят за 1 USD.','Покупка идёт по ask, продажа по bid, по данным биржи. Глубина стакана не учитывается: большой ордер исполняется по лучшей цене целиком.',feeTerms+' До исполнения оценка входа считается от маржи с плечом. При исполнении комиссия считается от количества монет и цены сделки. При частичном закрытии оплачивается только закрытый объём.','Заявки, тейк и стоп срабатывают по Last Price, ликвидация по Mark Price. По одной паре можно держать лонг и шорт сразу.','Фандинг списывается в 00:00, 08:00 и 16:00 UTC с обеих сторон: ставка биржи, но не меньше 0,02% объёма. Для всех пар окна одинаковые, хотя на бирже у части монет они чаще.']],
- ['Когда страница закрыта',['Сервера у счетов нет. При следующем открытии Orbit запрашивает пропущенные свечи с биржи и по порядку проверяет стопы, тейки, заявки, фандинг и лимиты.','Путь цены внутри свечи неизвестен, поэтому сначала берётся худшая сторона. Результат может немного отличаться от того, что было бы при открытой странице.','Отложенные заявки не резервируют средства. Если в момент исполнения их не хватит, заявка отменится.']]
+ ['График',['Время на графике в UTC. Свечи строятся только по Last Price выбранного контракта. Mark Price используется для ликвидации и фандинга, Index Price только показывается.',S.remote?'Рисунки и индикаторы сохраняются в профиле.':'Рисунки и индикаторы хранятся в этом браузере и привязаны ко времени и цене.','Long Position и Short Position только считают риск и прибыль, сделку они не открывают.']],['Сделки',['Все суммы в виртуальных долларах. Контракты на бирже рассчитываются в USDT, здесь 1 USDT принят за 1 USD.','Покупка идёт по ask, продажа по bid, по данным биржи. Глубина стакана не учитывается: большой ордер исполняется по лучшей цене целиком.',feeTerms+' До исполнения оценка входа считается от маржи с плечом. При исполнении комиссия считается от количества монет и цены сделки. При частичном закрытии оплачивается только закрытый объём.','Заявки, тейк и стоп срабатывают по Last Price, ликвидация по Mark Price. По одной паре можно держать лонг и шорт сразу.','Фандинг списывается в 00:00, 08:00 и 16:00 UTC с обеих сторон: ставка биржи, но не меньше 0,02% объёма. Для всех пар окна одинаковые, хотя на бирже у части монет они чаще.']],
+ ['Когда страница закрыта',[S.remote?'После входа сервер продолжает вести счета, даже когда сайт и Mini App закрыты.':'Сервера у счетов нет. При следующем открытии Orbit запрашивает пропущенные свечи с биржи и по порядку проверяет стопы, тейки, заявки, фандинг и лимиты.','Путь цены внутри свечи неизвестен, поэтому сначала берётся худшая сторона. Результат может немного отличаться от того, что было бы при открытой странице.','Отложенные заявки не резервируют средства. Если в момент исполнения их не хватит, заявка отменится.']]
 ].map(([t,l])=>card(t,h('ul',{},...l.map(x=>h('li',{},x)))))];
 
 // ───────── торговля ─────────
@@ -549,9 +550,10 @@ function previewLevels(at,qty,meta,q){
 $('tpsl').onchange=()=>{form.tpsl=$('tpsl').checked;$('levels').hidden=!form.tpsl;calculate()};
 $('ordPrice').oninput=calculate;
 $('accPick').onchange=()=>{S.active=$('accPick').value;$('accPick').blur();rowsSig='';changed();render()};
-$('submit').onclick=()=>{
+$('submit').onclick=async()=>{
  const a=current();if(!a)return go(live().length?'accounts':'new');
- const e=submitOrder(a,{sym:pair.value,side:form.side,type:form.type,margin:+$('margin').value,lev:form.lev,price:+$('ordPrice').value,...selectedLevels()});
+ let e=submitOrder(a,{sym:pair.value,side:form.side,type:form.type,margin:+$('margin').value,lev:form.lev,price:+$('ordPrice').value,...selectedLevels()});
+ if(e?.then)e=await e;
  if(e)toast(e,'bad');else{toast(form.type==='market'?'Позиция открыта':'Заявка поставлена','ok');if(form.type!=='market')tab='ord'}
  uiDirty=true;render();calculate();
 };
@@ -582,7 +584,7 @@ function renderTrade(){
 }
 for(const b of $('tabs').querySelectorAll('[data-tab]'))b.onclick=()=>{tab=b.dataset.tab;rowsSig='';render()};
 $('onlyPair').onchange=()=>{rowsSig='';render()};
-$('closeAll').onclick=()=>{const a=current();if(!a||!a.positions.length&&!a.orders.length)return toast('Закрывать нечего');ask('Закрыть всё?','Позиции закроются по рынку, заявки отменятся.','Закрыть всё',()=>{const w=tradeBlock(a,...a.positions.map(p=>p.sym));if(w)return w;closeAll(a,'Вручную');checkRisk(a);changed()})};
+$('closeAll').onclick=()=>{const a=current();if(!a||!a.positions.length&&!a.orders.length)return toast('Закрывать нечего');ask('Закрыть всё?','Позиции закроются по рынку, заявки отменятся.','Закрыть всё',()=>{if(S.remote)return ProfileSync.command({action:'close_all',account_id:a.id});const w=tradeBlock(a,...a.positions.map(p=>p.sym));if(w)return w;closeAll(a,'Вручную');checkRisk(a);changed()})};
 function rows(a){
  const only=$('onlyPair').checked,mine=x=>!only||x.sym===pair.value,sig=tab+only+(a?a.id+a.hist.length+JSON.stringify(a.positions.map(p=>[p.id,p.qty,p.entry,p.tp,p.sl,p.fund,p.liq]))+a.orders.map(o=>o.id).join():'')+(only?pair.value:'');
  if(sig===rowsSig)return;rowsSig=sig;cells=[];let el;
@@ -608,7 +610,7 @@ function liveRows(a){
 }
 function closeDialog(a,p){
  const d=$('dialog');d.replaceChildren(h('h3',{},'Закрыть '+coinOf(p.sym)+' '+(p.side>0?'лонг':'шорт')),h('p',{},'Размер '+p.qty+' '+coinOf(p.sym)+', по рынку.'),h('div',{class:'btns'},...[25,50,75,100].map(k=>h('button',{class:k===100?'main':'',on:()=>{
-  d.close();act(()=>{const w=tradeBlock(a,p.sym);if(w)return w;if(!a.positions.includes(p))return 'Позиция уже закрыта';const q=k===100?p.qty:floorTo(p.qty*k/100,p.step);if(!q||(k<100&&(q<p.min||p.qty-q<p.min)))return 'Часть меньше минимального размера';closePos(a,p,exitPx(p.sym,p.side),'Вручную',q);checkRisk(a);changed()},'Закрыто '+k+'%')();
+  d.close();act(()=>{if(S.remote)return ProfileSync.command({action:'close',account_id:a.id,position_id:p.id,percent:k});const w=tradeBlock(a,p.sym);if(w)return w;if(!a.positions.includes(p))return 'Позиция уже закрыта';const q=k===100?p.qty:floorTo(p.qty*k/100,p.step);if(!q||(k<100&&(q<p.min||p.qty-q<p.min)))return 'Часть меньше минимального размера';closePos(a,p,exitPx(p.sym,p.side),'Вручную',q);checkRisk(a);changed()},'Закрыто '+k+'%')();
  }},k+'%'))),h('div',{class:'btns'},h('button',{on:()=>d.close()},'Отмена')));d.showModal();
 }
 // У усреднённой позиции фактическое плечо определяется размером и маржой.
@@ -661,12 +663,12 @@ function editLevels(a,p){
   const profit=tp.sync(),risk=sl.sync();
   rr.textContent=rewardRisk(profit,risk);
  }
- function commit(){
+ async function commit(){
   const t=tp.read(),s=sl.read();
   if(current()!==a){error.textContent='Счёт уже недоступен';return}
   if(!meta().tick){error.textContent='Нет шага цены. Откройте график инструмента и повторите попытку.';return}
   if(Number.isNaN(t)||Number.isNaN(s)){error.textContent='Введите положительную цену не меньше шага или очистите поле.';return}
-  const reason=setLevels(a,p,t,s,meta());
+  let reason=setLevels(a,p,t,s,meta());if(reason?.then)reason=await reason;
   if(reason){error.textContent=reason;return}
   d.close();toast('Сохранено','ok');render();
  }

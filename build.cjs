@@ -38,10 +38,10 @@ const css = asset('css/style', 'min.css', minify(read('style.css'), 'css'));
 const cards = read('trade-card.js').replace('@PROFIT@', background('profit')).replace('@LOSS@', background('loss'));
 const trail = read('peak-trail.js').replace("'mountains.webp'", JSON.stringify(background('mountains')));
 const app = [
-  scripts(['feed', 'core', 'stats']), cards, trail, scripts(['ui', 'accounts', 'auth', 'telegram']),
+  scripts(['feed', 'core', 'stats']), cards, trail, scripts(['ui', 'accounts', 'auth', 'sync', 'telegram']),
   'const Chart=(()=>{',
   scripts(['indicators', 'chart', 'chart-height', 'chart-price-touch', 'draw']),
-  'return {start,sync,reset,stale,redraw,precision:precisionOf,loading:on=>{$("loadNote").hidden=!on},show(){full=true;sync();redraw()},leaveFull(){if(isFull())setFull(false)}};',
+  'return {start,sync,reset,stale,redraw,replaceSettings,saveCH,settings:()=>CH,precision:precisionOf,loading:on=>{$("loadNote").hidden=!on},show(){full=true;sync();redraw()},leaveFull(){if(isFull())setFull(false)}};',
   '})();', read('boot.js')
 ].join('\n');
 const script = asset('js/app', 'min.js', minify(app, 'js'));

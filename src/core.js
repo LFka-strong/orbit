@@ -1,5 +1,5 @@
 // ═════════ СЧЕТА, СДЕЛКИ И ПРАВИЛА ═════════
-// Всё виртуальное и хранится в этом браузере. Заявки никуда не отправляются.
+// Гостевые счета исполняются здесь. Для профиля команды обрабатывает сервер.
 const H8=28800000,DAY=86400000,KEY='orbit_v1';
 // В симуляторе ставку определяет этап сделки для всех тарифов и типов заявок.
 const ENTRY_FEE=.00055,EXIT_FEE=.00020;
@@ -17,9 +17,9 @@ let S=loadState(),catching=false,leader=true,storeOk=true,uiDirty=true;
 
 function loadState(){
  const fresh={v:1,name:'',wallet:START_WALLET,active:null,accounts:[],notes:[],certs:[],payouts:[],clock:0,view:'accounts',seq:1};
- try{const s=JSON.parse(localStorage.getItem(KEY));return s&&s.v===1?Object.assign(fresh,s):fresh}catch{return fresh}
+ try{const s=JSON.parse(localStorage.getItem(KEY));return s&&s.v===1?Object.assign(fresh,s,{remote:false}):fresh}catch{return fresh}
 }
-function save(){if(!leader)return;try{localStorage.setItem(KEY,JSON.stringify(S));storeOk=true}catch{storeOk=false}}
+function save(){if(S.remote||S.pending||!leader)return;try{localStorage.setItem(KEY,JSON.stringify(S));storeOk=true}catch{storeOk=false}}
 const changed=()=>{uiDirty=true;save()};
 const plan=a=>PLANS[a.plan],stage=a=>plan(a).stages[a.stage],isFunded=a=>stage(a).name==='Funded';
 const totalPct=a=>a.plan==='base'&&a.size===200000&&a.stage>0?.08:plan(a).total;
@@ -34,7 +34,7 @@ const exitPx=(sym,side)=>{const q=PX[sym];return q?(side>0?q.bid:q.ask):null};
 const upnl=p=>{const x=exitPx(p.sym,p.side);return x==null?null:p.side*p.qty*(x-p.entry)};
 const used=a=>a.positions.reduce((s,p)=>s+p.margin,0);
 const avail=a=>a.bal-used(a);
-function equity(a){let e=a.bal;for(const p of a.positions){const u=upnl(p);if(u==null)return null;e+=u}return e}
+function equity(a){if(S.remote)return a.equity;let e=a.bal;for(const p of a.positions){const u=upnl(p);if(u==null)return null;e+=u}return e}
 const closeCost=a=>a.positions.reduce((s,p)=>s+p.qty*(exitPx(p.sym,p.side)||p.entry)*EXIT_FEE,0);
 const totalStop=a=>plan(a).trail?a.hwm*(1-plan(a).total):a.size*(1-totalPct(a));
 const dayStop=a=>plan(a).daily?a.dayStart-a.size*plan(a).daily:-Infinity;
@@ -44,6 +44,7 @@ const liqPrice=(side,entry,margin,qty)=>entry*(1-side*Math.min(.95,margin/(qty*e
 function note(text,kind='info'){S.notes.unshift({t:tm(),text,kind,read:false});S.notes.length=Math.min(S.notes.length,60);toast(text,kind);uiDirty=true}
 const label=a=>(a.demo?'Демо':plan(a).name)+' · $'+(a.size/1000)+'K';
 function curve(a){
+ if(S.remote)return;
  const e=equity(a);if(e==null)return;
  const t=Math.round(tm()),value=+(a.banked+e-a.size).toFixed(8);
  if(!replayT&&(!leader||!online||catching||a.positions.some(p=>!fresh(p.sym))))return;
@@ -102,6 +103,7 @@ function mskMidnight(date){
 }
 let nextMskDay=0,lastLiveTick=0;
 function recordMskOpen(t){
+ if(S.remote)return;
  if(!leader||!online||catching){lastLiveTick=0;return}
  const prev=lastLiveTick;lastLiveTick=t;
  if(t<nextMskDay)return;
@@ -125,6 +127,7 @@ function createAccount(planId,size,opt={}){
 }
 const priceOf=(id,size,o)=>{const p=PLANS[id].price[size];return Math.round(p*(1+(o.boost?BOOST:0)+(o.shield&&PLANS[id].daily?SHIELD:0)))};
 function buy(id,size,o){
+ if(S.remote)return ProfileSync.command({action:'create',plan:id,size,shield:!!(o.shield&&PLANS[id].daily),boost:!!o.boost},true);
  const cost=priceOf(id,size,o),act=live().filter(a=>!a.tour);
  if(!online)return 'Дождитесь связи с биржей';
  if(act.length>=MAX_ACTIVE)return 'Можно держать не больше '+MAX_ACTIVE+' активных счетов';
@@ -205,9 +208,11 @@ function closeAll(a,reason){
  if(a.positions.some(p=>!(exitPx(p.sym,p.side)>0)))throw Error('Нет цены для закрытия позиций');
  for(const p of [...a.positions])closePos(a,p,exitPx(p.sym,p.side),reason);a.orders=[]}
 // syms: контракты, по которым пойдёт сделка. На устаревшей котировке не исполняем ничего
-const tradeBlock=(a,...syms)=>!leader?'Orbit открыт в другой вкладке, торгуйте там':!online?'Нет связи с биржей, живой цены нет':catching?'Досчитываем пропущенное время':!fresh()||syms.some(s=>!fresh(s))?'Котировка устарела, сделка по ней невозможна':!a?'Сначала откройте счёт':a.paused?'Торговля на паузе до 00:00 UTC':null;
+const tradeBlock=(a,...syms)=>S.remote?ProfileSync.block(a):!leader?'Orbit открыт в другой вкладке, торгуйте там':!online?'Нет связи с биржей, живой цены нет':catching?'Досчитываем пропущенное время':!fresh()||syms.some(s=>!fresh(s))?'Котировка устарела, сделка по ней невозможна':!a?'Сначала откройте счёт':a.paused?'Торговля на паузе до 00:00 UTC':null;
 
-function submitOrder(a,o){                               // o.type: market | limit | stop
+function submitOrder(a,o){
+ if(a?.remote)return ProfileSync.command({action:'order',account_id:a.id,...o,price:o.type==='market'?undefined:o.price});
+ // o.type: market | limit | stop
  const why=tradeBlock(a,o.sym);if(why)return why;
  const q=PX[o.sym],m=META[o.sym];if(!q||!m)return 'Нет живой цены';
  if(!Number.isFinite(o.margin)||o.margin<=0)return 'Введите маржу';
@@ -240,7 +245,9 @@ function levelPrice(price,meta){
  const tick=meta.tick||10**-meta.dec,n=price/tick;
  return +(Math.round(n+Number.EPSILON*n)*tick).toFixed(meta.dec);
 }
-function setLevels(a,p,tp,sl,meta=p){              // только явный 0 снимает уровень
+function setLevels(a,p,tp,sl,meta=p){
+ if(a?.remote)return ProfileSync.command({action:'levels',account_id:a.id,position_id:p.id,tp,sl});
+ // только явный 0 снимает уровень
  const w=tradeBlock(a,p.sym);if(w)return w;if(!a.positions.includes(p))return 'Позиция уже закрыта';
  const last=PX[p.sym]?.last;
  if(!Number.isFinite(last)||last<=0)return 'Нет актуальной котировки';
@@ -249,13 +256,16 @@ function setLevels(a,p,tp,sl,meta=p){              // только явный 0 
  const e=checkLevels(p.side,last,tp,sl,p.liq,'текущей цены');if(e)return e;
  p.tp=tp;p.sl=sl;p.tick=meta.tick;p.dec=meta.dec;changed();return null;
 }
-function cancelOrder(a,o){                         // без связи нельзя: заявка могла уже исполниться
+function cancelOrder(a,o){
+ if(a?.remote)return ProfileSync.command({action:'cancel',account_id:a.id,order_id:o.id});
+ // без связи нельзя: заявка могла уже исполниться
  const w=tradeBlock(a);if(w&&!a?.paused)return w;if(!a.orders.includes(o))return 'Заявки уже нет';
  a.orders=a.orders.filter(x=>x!==o);changed();return null;
 }
 
 // Новая цена. path=true: цена прошла весь путь от from (так досчитываются пропущенные бары), уровни исполняются по порядку
 function onPrice(sym,price,path=false,from=price){
+ if(S.remote)return;
  for(const a of S.accounts){
   if(a.status!=='active'||!a.positions.some(p=>p.sym===sym)&&!a.orders.some(o=>o.sym===sym))continue;
   if(path){
@@ -314,6 +324,7 @@ function finish(a,status,reason){
 
 // ───────── время: фандинг и полночь UTC ─────────
 function clock(t){
+ if(S.remote)return;
  recordMskOpen(t);
  if(!S.clock)S.clock=t;
  for(let b=(Math.floor(S.clock/H8)+1)*H8;b<=t;b+=H8){
@@ -354,6 +365,8 @@ function payoutState(a){                           // null, если вывод 
  return null;
 }
 function payout(a){
+ if(a?.remote)return ProfileSync.command({action:'payout',account_id:a.id});
+
  const why=tradeBlock(a)||payoutState(a);if(why)return why;
  const profit=a.bal-a.size,sum=+(profit*(a.boost?.9:.8)).toFixed(2);
  add(a.daily,dayKey(now()),a.bal-a.dayStart);curve(a);a.banked+=profit;a.bal=a.dayStart=a.hwm=a.size;a.days=0;a.period={};
@@ -364,8 +377,9 @@ function payout(a){
 // ───────── турнир ─────────
 const weekStart=t=>Math.floor((t-345600000)/604800000)*604800000+345600000;   // понедельник 00:00 UTC
 function joinTour(){
+ if(S.remote)return ProfileSync.command({action:'join_tour'},true);
  const w=weekStart(now());if(!online)return 'Дождитесь связи с биржей';
- if(S.accounts.some(a=>a.tour===dayKey(w)))return 'Вы уже участвуете в этом забеге';
+ if(S.previousTours?.includes(dayKey(w))||S.accounts.some(a=>a.tour===dayKey(w)))return 'Вы уже участвуете в этом забеге';
  const a=createAccount('tour',TOUR_SIZE,{tour:dayKey(w),ends:w+604800000});note('Турнирный счёт открыт','ok');save();return null;
 }
 
@@ -375,14 +389,15 @@ function readTicker(sym,t,ts){
  recordMskOpen(now());
  const old=PX[sym],trade=sym===pair.value&&old?.tradeAt&&ts-old.tradeAt<1000;   // лента точнее тикера, пока она идёт
  PX[sym]={last:trade?old.last:last,mark:+t.markPrice||last,bid:+t.bid1Price||last,ask:+t.ask1Price||last,rate:+t.fundingRate||0,chg:+t.price24hPcnt||0,at:performance.now(),tradeAt:old?.tradeAt||0};
- if(online&&!catching&&leader){onPrice(sym,PX[sym].last);for(const a of live())if(a.positions.some(p=>p.sym===sym))curve(a)}
+ if(!S.remote&&online&&!catching&&leader){onPrice(sym,PX[sym].last);for(const a of live())if(a.positions.some(p=>p.sym===sym))curve(a)}
 }
 function readTrade(sym,price,T){
  const q=PX[sym];if(!q||now()-T>3000)return;        // давняя сделка из снимка не должна исполнять уровни
- q.last=price;q.tradeAt=T;q.at=performance.now();if(online&&!catching&&leader)onPrice(sym,price);
+ q.last=price;q.tradeAt=T;q.at=performance.now();if(!S.remote&&online&&!catching&&leader)onPrice(sym,price);
 }
 // Страница была закрыта или без связи: проходим пропущенные бары биржи по порядку, при споре внутри бара сначала худшая цена
 async function catchUp(minGap=5000){
+ if(S.remote)return;
  catching=false;const id=link,from=S.clock,to=now(),syms=[...new Set(live().flatMap(a=>[...a.positions,...a.orders].map(x=>x.sym)))];
  if(!leader||!from||to-from<minGap||!syms.length)return;
  replayT=0;catching=true;uiDirty=true;const real={};for(const s of syms)real[s]=PX[s];
@@ -392,7 +407,7 @@ async function catchUp(minGap=5000){
    const j=await get('kline?category=linear&symbol='+s+'&interval='+iv+'&start='+Math.floor(from/step)*step+'&limit=1000');
    for(const r of j.result.list.map(row)){if(!rows.has(r.t))rows.set(r.t,{});rows.get(r.t)[s]=r}
   }));
-  if(id!==link)return;
+  if(S.remote||id!==link)return;
   const order=[...rows.keys()].sort((a,b)=>a-b);
   for(const s of syms){const first=order.map(t=>rows.get(t)[s]).find(Boolean);if(first){const rate=real[s]?.rate||0;setFlat(s,first.t<from?first.c:first.o);PX[s].rate=rate}}
   for(const t of order){
@@ -413,10 +428,11 @@ async function catchUp(minGap=5000){
  }finally{replayT=0;if(id===link)catching=false}
 }
 function onReady(){
+ if(S.remote)return;
  if(S.clock>now()+60000)S.clock=now();               // время счёта ушло вперёд биржи: иначе пропуски никогда бы не досчитались
- catchUp().then(()=>{if(online&&!catching&&leader)clock(now());uiDirty=true})}
+ catchUp().then(()=>{if(!S.remote&&online&&!catching&&leader)clock(now());uiDirty=true})}
 setInterval(()=>{
- if(!online||catching||!leader||!fresh())return;   // на устаревших данных время счёта стоит, пропуск досчитает catchUp
+ if(S.remote||!online||catching||!leader||!fresh())return;   // на устаревших данных время счёта стоит, пропуск досчитает catchUp
  clock(now());
  for(const a of live())curve(a);
  save();
