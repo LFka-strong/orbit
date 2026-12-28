@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+VPS_SERVER_LIMIT = 1024 * 1024  # Строгая верхняя граница в orbit-publish.py
 
 
 def encode(data):
@@ -20,8 +21,11 @@ def package():
     server = (ROOT / "orbit_site.py").read_text(encoding="utf-8")
     if len(assets) != 8 or server.count("PACKED = {}") != 1:
         raise ValueError("Проверьте состав сборки и шаблон сервера")
-    server = server.replace("PACKED = {}", "PACKED = " + json.dumps(assets))
-    return {"terminal.html": (dist / "index.html").read_bytes(), "orbit_site.py": server.encode()}
+    server = server.replace("PACKED = {}", "PACKED = " + json.dumps(assets)).encode("utf-8")
+    if not 1 < len(server) < VPS_SERVER_LIMIT:
+        raise ValueError(f"VPS отклонит orbit_site.py размером {len(server)} байт. "
+                         f"Допустимо от 2 до {VPS_SERVER_LIMIT - 1} байт. Проверьте ресурсы в dist/assets.")
+    return {"terminal.html": (dist / "index.html").read_bytes(), "orbit_site.py": server}
 
 
 if __name__ == "__main__":
