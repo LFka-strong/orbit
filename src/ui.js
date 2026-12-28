@@ -32,7 +32,21 @@ function ask(title,text,yes,fn){
 // ───────── навигация ─────────
 const VIEWS={accounts:'Обзор',trade:'Торговля',stats:'Статистика',tours:'Турниры',more:'Ещё'};
 const SUBS={new:'more',records:'more',certs:'more',rules:'more',profile:'more',notes:'more'};
-for(const box of ['topnav','botnav'])for(const [v,t] of Object.entries(VIEWS))$(box).append(v==='more'?h('button',{'data-go':v,class:'moreBtn','aria-haspopup':'menu','aria-expanded':'false',on:e=>toggleMenu(e.currentTarget)},t):h('button',{'data-go':v,on:()=>go(v)},t));
+const NAV_ICONS={
+ accounts:'<rect x="3" y="3" width="7.2" height="7.2" rx="1.7"/><rect x="13.8" y="3" width="7.2" height="7.2" rx="1.7"/><rect x="3" y="13.8" width="7.2" height="7.2" rx="1.7"/><rect x="13.8" y="13.8" width="7.2" height="7.2" rx="1.7"/>',
+ trade:'<path d="M6.5 6v4m0 8v3m11-18v3m0 8v4"/><rect x="3.5" y="10" width="6" height="8" rx="1.4"/><rect x="14.5" y="6" width="6" height="8" rx="1.4"/>',
+ stats:'<path d="M4.5 20v-6m7.5 6V4m7.5 16V9" stroke-width="3.2"/>',
+ tours:'<path d="M6.5 3.5h11v5a5.5 5.5 0 0 1-11 0zM6.5 5H2.6C2.5 10 4 11.4 7.3 11.4M17.5 5h3.9c.1 5-1.4 6.4-4.7 6.4M12 14v3.1a3.7 3.7 0 0 0 3.7 3.7H8.3a3.7 3.7 0 0 0 3.7-3.7M7.5 20.8h9"/>',
+ more:'<path d="M4.5 12h.1m7.35 0h.1m7.35 0h.1" stroke-width="3.8"/>',
+ arrow:'<path d="M3.4 8 12 16.4 20.6 8" stroke-width="2.8"/>'
+};
+for(const box of ['topnav','botnav'])for(const [v,title] of Object.entries(VIEWS)){
+ const more=v==='more',arrow=more&&box==='topnav';
+ const icon=svg(24,24,NAV_ICONS[arrow?'arrow':v]).firstElementChild;
+ icon.setAttribute('aria-hidden','true');
+ const props=more?{'aria-haspopup':'menu','aria-expanded':'false',on:e=>toggleMenu(e.currentTarget)}:{on:()=>go(v)};
+ $(box).append(h('button',{'data-go':v,...props},arrow?[title,icon]:[icon,title]));
+}
 // «Ещё»: выпадающее меню. На ПК раскрывается вниз от кнопки, на телефоне вверх от нижней панели
 const MENU=[['new','Новый челлендж'],['records','Рекорды'],['certs','Сертификаты'],null,['rules','Правила'],['notes','Уведомления'],['profile','Профиль']];
 let menuBtn=null,menuBox=null;
@@ -42,7 +56,7 @@ function toggleMenu(b,m=$('menu')){
  const again=menuBtn===b;closeMenu();if(again)return;
  menuBox=m;const r=b.getBoundingClientRect(),up=r.top>innerHeight/2;menuBtn=b;m.hidden=false;b.setAttribute('aria-expanded','true');
  for(const x of m.querySelectorAll('[data-item]'))x.classList.toggle('on',x.dataset.item===S.view);
- m.style.left=Math.max(8,Math.min(r.left,innerWidth-m.offsetWidth-8))+'px';m.style.top=up?'auto':r.bottom+6+'px';m.style.bottom=up?innerHeight-r.top+8+'px':'auto';
+ m.style.left=Math.max(8,Math.min(r.left,document.documentElement.offsetWidth-m.offsetWidth-8))+'px';m.style.top=up?'auto':r.bottom+6+'px';m.style.bottom=up?innerHeight-r.top+8+'px':'auto';
 }
 addEventListener('pointerdown',e=>{if(menuBtn&&!menuBox.contains(e.target)&&!menuBtn.contains(e.target))closeMenu()},true);
 // Верхняя кнопка «Ещё» уезжает со страницей, нижняя остаётся на экране.
@@ -69,7 +83,11 @@ $('pairBtn').onclick=()=>{toggleMenu($('pairBtn'),$('coins'));for(const r of coi
 function go(v){
  if(v!==S.view)haptic('pick');if(!SUBS[v])lastRoot=v;
  S.view=v;$('page').hidden=v==='trade';$('trade').hidden=v!=='trade';$('newBtn').hidden=v==='new';
- for(const b of document.querySelectorAll('[data-go]'))b.classList.toggle('on',b.dataset.go===v||b.dataset.go===SUBS[v]);
+ for(const b of document.querySelectorAll('[data-go]')){
+  const current=b.dataset.go===(SUBS[v]||v);
+  b.classList.toggle('on',current);
+  if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+ }
  uiDirty=true;pageSig='';save();render();scrollTo(0,0);syncBack();if(v==='trade')Chart.show()
 }
 $('bell').onclick=()=>go('notes');$('newBtn').onclick=()=>go('new');
