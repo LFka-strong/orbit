@@ -7,9 +7,13 @@
 | `/api/health` | 200, процесс запущен | Нет ответа, если процесс недоступен |
 | `/api/ready` | 200, БД доступна, роль и версия миграций проверены | 503 без параметров подключения |
 
+## Резервное копирование
+
+[Инструкция к этапу #90](backup/README.md) описывает подготовку ежедневного задания, восстановление на отдельном узле и измерение времени простоя. Таймер не включается при публикации сайта.
+
 ## Проверки
 
-Из корня репозитория в отдельном окружении Python 3.12 установите `python -m pip install -r backend/test-requirements.txt`. Для проверки при отключённой БД выполните `python -m unittest backend.test_api backend.test_telegram -v`. На тестовой машине Ubuntu с PostgreSQL и postgresql-common команда `pg_virtualenv bash backend/test_database.sh` создаёт временный кластер с отдельными ролями и проверяет обновление схемы, права и операции кошелька. [pg_virtualenv](https://manpages.debian.org/bookworm/postgresql-common/pg_virtualenv.1.en.html) удаляет тестовый кластер после выхода. Не запускайте тестовый сценарий на рабочем VPS.
+Из корня репозитория в отдельном окружении Python 3.12 установите `python -m pip install -r backend/test-requirements.txt`. Для проверки при отключённой БД выполните `python -m unittest backend.test_api backend.test_telegram -v`. На тестовой машине Ubuntu с PostgreSQL 16, postgresql-common, age, rclone и установленными зависимостями движка команда `pg_virtualenv bash backend/test_database.sh` создаёт временный кластер с отдельными ролями и проверяет обновление схемы, права, операции кошелька и восстановление зашифрованной копии в новом кластере. [pg_virtualenv](https://manpages.debian.org/bookworm/postgresql-common/pg_virtualenv.1.en.html) удаляет тестовый кластер после выхода. Не запускайте тестовый сценарий на рабочем VPS.
 
 ## Перед развёртыванием
 

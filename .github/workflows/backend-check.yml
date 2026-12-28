@@ -29,8 +29,13 @@ jobs:
           /usr/bin/python3 -m venv "$RUNNER_TEMP/venv"
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/venv/bin/python" -m pip install --only-binary=:all: -r backend/test-requirements.txt
+      - name: Install backup tools for the isolated restore drill
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends age rclone postgresql-16
       - name: Test API with a disposable PostgreSQL cluster on the runner
         run: |
           set -euo pipefail
           python -m unittest backend.test_api backend.test_telegram -v
-          pg_virtualenv bash backend/test_database.sh
+          pg_virtualenv -v 16 bash backend/test_database.sh
+          python -m unittest backend.backup.test_monitor -v

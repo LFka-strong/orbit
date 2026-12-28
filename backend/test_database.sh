@@ -15,3 +15,12 @@ export ENGINE_DATABASE_URL="postgresql://peak_engine:$engine_pass@127.0.0.1:$PGP
 export MIGRATION_DATABASE_URL="postgresql://peak_owner:$owner_pass@127.0.0.1:$PGPORT/peak_ci"
 export DATABASE_URL="postgresql://peak_api:$api_pass@127.0.0.1:$PGPORT/peak_ci"
 python -m unittest backend.test_postgres backend.test_auth_db backend.test_trading backend.test_sync -v
+
+# The source is still peak_ci. Restore creates its own independent cluster.
+psql -X -v ON_ERROR_STOP=1 -d peak_ci -f backend/backup/access.sql
+backup_pass=$(openssl rand -hex 24)
+psql -X -v ON_ERROR_STOP=1 -d peak_ci -c "ALTER ROLE peak_backup PASSWORD '$backup_pass'"
+major=$(psql -XAt -d peak_ci -c "SELECT current_setting('server_version_num')::int / 10000")
+export PATH="/usr/lib/postgresql/$major/bin:$PATH"
+PGUSER=peak_backup PGPASSWORD="$backup_pass" PGHOST=127.0.0.1 PGDATABASE=peak_ci \
+    python -m unittest backend.backup.test_drill -v
