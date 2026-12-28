@@ -30,7 +30,7 @@ function ask(title,text,yes,fn){
 }
 
 // ───────── навигация ─────────
-const VIEWS={accounts:'Счета',stats:'Статистика',trade:'Торговля',tours:'Турниры',more:'Ещё'};
+const VIEWS={accounts:'Обзор',trade:'Торговля',stats:'Статистика',tours:'Турниры',more:'Ещё'};
 const SUBS={new:'more',records:'more',certs:'more',rules:'more',profile:'more',notes:'more'};
 for(const box of ['topnav','botnav'])for(const [v,t] of Object.entries(VIEWS))$(box).append(v==='more'?h('button',{'data-go':v,class:'moreBtn','aria-haspopup':'menu','aria-expanded':'false',on:e=>toggleMenu(e.currentTarget)},t):h('button',{'data-go':v,on:()=>go(v)},t));
 // «Ещё»: выпадающее меню. На ПК раскрывается вниз от кнопки, на телефоне вверх от нижней панели
