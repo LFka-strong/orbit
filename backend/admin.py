@@ -1,7 +1,10 @@
 """Read-only trading desk. The server verifies the actor on every request."""
 from contextlib import contextmanager
+from datetime import timedelta
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse
@@ -9,6 +12,7 @@ from fastapi.responses import JSONResponse
 from . import telegram
 from .auth import HEADERS, current
 from .db import connect
+from .sync import online_count
 
 router = APIRouter(prefix="/api/trading/admin")
 PAGE_SIZE = 25
@@ -54,6 +58,52 @@ def activity(row):
 def result(rows, page, mapper, **extra):
     return JSONResponse(dict(items=[mapper(row) for row in rows], page=page, pageSize=PAGE_SIZE,
                              total=rows[0][-1] if rows else 0, **extra), headers=HEADERS)
+
+
+MSK = ZoneInfo("Europe/Moscow")
+
+
+def dashboard_window(now, period, offset):
+    """Calendar boundaries in Moscow. The current bucket stops at the snapshot."""
+    midnight = now.astimezone(MSK).replace(hour=0, minute=0, second=0, microsecond=0)
+    if period == "month":
+        def first(back):
+            year, month = divmod(midnight.year * 12 + midnight.month - 1 - back, 12)
+            return midnight.replace(year=year, month=month+1, day=1)
+        start, end = first(offset), first(offset-1)
+    else:
+        span = timedelta(days=7 if period == "week" else 1)
+        if period == "week":
+            midnight -= timedelta(days=midnight.weekday())
+        start = midnight - span * offset
+        end = start + span
+    return start, end if offset else now.astimezone(MSK)
+
+
+@router.get("/dashboard")
+def dashboard(request: Request, period: Literal["day", "week", "month"] = "day",
+              offset: int = Query(0, ge=0, le=120)):
+    with authorized(request) as (db, ticket):
+        updated, = db.execute("SELECT now()").fetchone()
+        start, end = dashboard_window(updated, period, offset)
+        report, = db.execute("SELECT peak.admin_dashboard(%s,%s,%s,%s)",
+                             (ticket, start, end, period == "day")).fetchone()
+        if report is None:
+            raise HTTPException(403, "access denied", headers=HEADERS)
+        step = timedelta(hours=1) if period == "day" else timedelta(days=1)
+        buckets = report.pop("buckets") or {}
+        points = []
+        cursor = start
+        while cursor < end:
+            values = buckets.get(str(len(points)), dict(closures=0, net="0", registrations=0))
+            points.append(dict(at=cursor.isoformat(), **values))
+            cursor += step
+        net = sum((Decimal(p["net"]) for p in points), Decimal(0))
+        report.update(online=online_count(), updated=updated.isoformat(), start=start.isoformat(),
+                      end=end.isoformat(), points=points, net=number(net),
+                      closures=sum(p["closures"] for p in points),
+                      registrations=sum(p["registrations"] for p in points))
+        return JSONResponse(report, headers=HEADERS)
 
 
 @router.get("/users")

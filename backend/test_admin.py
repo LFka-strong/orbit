@@ -1,6 +1,7 @@
 """Exercise the desk on the disposable cluster after the rollout tests."""
 import os
 import unittest
+from datetime import datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 from uuid import uuid4
@@ -8,12 +9,14 @@ from uuid import uuid4
 import psycopg
 from psycopg.types.json import Jsonb
 
+from .admin import dashboard_window
 from .auth import SESSION, digest
 from .db import connect
 from .test_auth_db import profile
-from .test_sync import login
+from .test_sync import login, stream
 from .test_telegram import AUTH, ENV, client
 
+DASH = "/api/trading/admin/dashboard"
 USERS = "/api/trading/admin/users"
 
 
@@ -41,7 +44,8 @@ class AdminTest(unittest.TestCase):
             uid = self.grant(71001)
             self.assertTrue(profile(admin)["admin"])
             self.assertNotIn("admin", profile(user))
-            for path in (USERS, journal):
+            for path in (USERS, journal, DASH):
+                self.assertEqual(replay.get(path).status_code, 401)
                 self.assertEqual(user.get(path, headers={"X-Peak-Profile": "71001"}).status_code, 403)
                 response = admin.get(path)
                 self.assertEqual(response.status_code, 200)
@@ -55,6 +59,8 @@ class AdminTest(unittest.TestCase):
                                             (ticket,)).fetchall(), [])
                 self.assertEqual(db.execute("SELECT * FROM peak.admin_activity(%s,61001,false,NULL,'',0)",
                                             (ticket,)).fetchall(), [])
+                self.assertIsNone(db.execute("SELECT peak.admin_dashboard(%s,now(),now(),true)",
+                                             (ticket,)).fetchone()[0])
                 with self.assertRaises(psycopg.errors.InsufficientPrivilege), db.transaction():
                     db.execute("INSERT INTO peak.admin_users VALUES (%s)", (uuid4(),))
             self.db.execute("UPDATE peak.rollout SET mode='pilot',pilot_ids=ARRAY[71002]::bigint[]")
@@ -64,11 +70,101 @@ class AdminTest(unittest.TestCase):
             self.db.execute("UPDATE peak.rollout SET mode='open'")
             self.db.execute("DELETE FROM peak.admin_users WHERE user_id=%s", (uid,))
             self.assertNotIn("admin", profile(admin))
+            self.assertEqual(admin.get(DASH).status_code, 403)
             self.assertEqual(admin.get(journal).status_code, 403)
             self.grant(71001)
             replay.cookies.set(SESSION, admin.cookies[SESSION])
             admin.post(AUTH + "logout").raise_for_status()
             self.assertEqual(replay.get(journal).status_code, 401)
+            self.assertEqual(replay.get(DASH).status_code, 401)
+
+    def test_dashboard_presence(self):
+        with client() as admin, client() as web, client() as mini:
+            login(admin, 73001)
+            self.grant(73001)
+            login(web, 73002)
+            login(mini, 73002)
+
+            def online():
+                return admin.get(DASH).json()["online"]
+
+            self.assertEqual(online(), 0)
+            with stream(web) as first:
+                first.receive_json()
+                with stream(mini) as duplicate, stream(admin) as third:
+                    duplicate.receive_json()
+                    third.receive_json()
+                    self.assertEqual(online(), 2)
+                self.assertEqual(online(), 1)
+            self.assertEqual(online(), 0)
+
+    def test_dashboard_calendar_and_ledger(self):
+        midnight = datetime.fromisoformat("2026-03-01T21:00:00+00:00")
+        for period in ("day", "week"):
+            start, end = dashboard_window(midnight, period, 0)
+            self.assertEqual(start.isoformat(), "2026-03-02T00:00:00+03:00")
+            self.assertEqual(start, end)
+        leap, march = dashboard_window(datetime.fromisoformat("2024-03-10T12:00:00+00:00"), "month", 1)
+        self.assertEqual(march-leap, timedelta(days=29))
+        with client() as admin, client() as trader:
+            login(admin, 74001)
+            self.grant(74001)
+            login(trader, 74002)
+            self.assertEqual(admin.get(DASH + "?period=year").status_code, 422)
+            self.assertEqual(admin.get(DASH + "?offset=-1").status_code, 422)
+            # A past month is independent of test execution time and current trading data.
+            url = DASH + "?period=month&offset=100"
+            empty = admin.get(url).json()
+            start = datetime.fromisoformat(empty["start"])
+            end = datetime.fromisoformat(empty["end"])
+            self.assertEqual(start.hour, 0)
+            self.assertEqual(start.utcoffset(), timedelta(hours=3))
+            self.assertEqual(len(empty["points"]), (end-start).days)
+            self.assertEqual(empty["recent"], [])
+            self.assertEqual(empty["closures"], 0)
+            self.assertEqual(Decimal(empty["net"]), 0)
+            uid, = self.db.execute("UPDATE peak.users SET created_at=%s WHERE telegram_id=74002 RETURNING user_id",
+                                   (start,)).fetchone()
+
+            def account(plan="base", stage=0, status="active", **fields):
+                return self.db.execute("""INSERT INTO peak.accounts(user_id,plan,stage,status,size,balance,progress)
+                    VALUES (%s,%s,%s,%s,10000,10000,%s) RETURNING account_id""",
+                    (uid, plan, stage, status, Jsonb(fields))).fetchone()[0]
+
+            live = account(stage=1)
+            funded = account("fast", 1)
+            demo = account(demo=True)
+            account("turbo")
+            account("tour")
+            closed_ms = int(start.timestamp()*1000)
+            failed = account(status="failed", closed=closed_ms)
+            account(status="failed", closed=closed_ms-1)
+            account(status="closed", closed=closed_ms)
+            account(status="failed", closed=closed_ms, demo=True)
+            account("fast", 1, "failed", closed=closed_ms)
+            for aid, title in ((live, "Этап 1 пройден"), (funded, "Этап 1 пройден"),
+                               (funded, "Выплата"), (demo, "Этап 1 пройден")):
+                self.db.execute("""INSERT INTO peak.certificates(user_id,account_id,title,issued_at)
+                                   VALUES (%s,%s,%s,%s)""", (uid, aid, title, start))
+            opened = start-timedelta(hours=2)
+            for closed, net in ((start-timedelta(milliseconds=1), "50"), (start, "1.34000001"),
+                                (start+timedelta(days=1), "-0.20000002"), (end, "100")):
+                self.db.execute("""INSERT INTO peak.trades(user_id,account_id,symbol,side,quantity,entry_price,
+                    exit_price,fees,funding,net,opened_at,closed_at)
+                    VALUES (%s,%s,'BTCUSDT',1,0.5,102,105,0.15,0.01,%s,%s,%s)""",
+                    (uid, failed, net, opened, closed))
+            data = admin.get(url).json()
+            self.assertEqual(data["active"], empty["active"]+1)
+            self.assertEqual(data["users"], admin.get(USERS).json()["total"])
+            self.assertEqual((data["passed"], data["failed"]), (2, 1))
+            self.assertEqual((data["registrations"], data["closures"]), (1, 2))
+            self.assertEqual([p["closures"] for p in data["points"][:3]], [1, 1, 0])
+            self.assertEqual(Decimal(data["net"]), Decimal("1.13999999"))
+            journal = admin.get(USERS + "/74002/trades").json()["items"]
+            expected = [r["net"] for r in journal if start <= datetime.fromisoformat(r["closed"]) < end]
+            self.assertEqual([r["net"] for r in data["recent"]], expected)
+            self.assertEqual(sum(map(Decimal, expected)), Decimal(data["net"]))
+            self.assertEqual(data["recent"][0]["telegramId"], "74002")
 
     def test_directory_and_full_history(self):
         with client() as admin:

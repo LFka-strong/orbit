@@ -2,6 +2,8 @@
 import asyncio
 import json
 import logging
+from threading import Lock
+from time import monotonic
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -18,6 +20,17 @@ from .trading import account_db, require_admission
 
 router = APIRouter(prefix="/api/sync")
 logger = logging.getLogger(__name__)
+
+
+# The pilot runs one API worker. Track verified connections, not unexpired login cookies.
+_presence = {}
+_presence_lock = Lock()
+
+
+def online_count():
+    with _presence_lock:
+        cutoff = monotonic() - 15
+        return len({tg for tg, seen in _presence.values() if seen >= cutoff})
 
 
 def millis(t):
@@ -100,7 +113,7 @@ async def live(ws: WebSocket):
                 await ws.close(code=4401)
                 return
             if "accounts" in frame:
-                previous = {k: frame[k] for k in ("version","history","clocks","settingsVersion")}
+                previous = {k: frame[k] for k in ("version","history","clocks","settingsVersion","telegramId")}
                 await ws.send_json(frame)
                 idle = 0
             else:
@@ -108,6 +121,8 @@ async def live(ws: WebSocket):
                 if idle >= 10:
                     await ws.send_json({"ping": True})
                     idle = 0
+            with _presence_lock:
+                _presence[id(ws)] = (previous["telegramId"], monotonic())
             try:
                 # The channel is read-only. Revalidate revoked/expired sessions even when idle.
                 event = await asyncio.wait_for(ws.receive(), timeout=1)
@@ -121,6 +136,9 @@ async def live(ws: WebSocket):
     except psycopg.Error as error:
         logger.warning("Profile unavailable (%s)", type(error).__name__)
         await ws.close(code=1011)
+    finally:
+        with _presence_lock:
+            _presence.pop(id(ws), None)
 
 
 Color = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
