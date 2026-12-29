@@ -20,6 +20,13 @@ const TelegramAuth=(()=>{
   if(result==='failed')message='Не удалось подтвердить вход. Попробуйте ещё раз.';
  }
  function isAdmin(){return !!S.remote&&!busy&&profile?.admin===true}
+ function updateRole(role){
+  if(!profile||busy||(profile.adminRole??null)===role)return;
+  profile.adminRole=role;
+  profile.admin=!!role;
+  if(S.view==='admin')go('profile');
+  refresh();
+ }
  function refresh(){
   if(S.view==='admin'){
    if(busy)return AdminDesk.suspend();
@@ -51,6 +58,7 @@ const TelegramAuth=(()=>{
    if(enabled)serverOnly();
    local=!enabled&&!seen;
    if(!enabled)message='Вход через Telegram пока не настроен.';
+   if(S.view==='admin'&&profile?.adminRole!==info.profile?.adminRole)AdminDesk.leave();
    profile=info.profile;
    if(profile){message='';ProfileSync.enter(profile)}
    else if(S.remote)ProfileSync.leave();
@@ -101,5 +109,5 @@ const TelegramAuth=(()=>{
  addEventListener('pageshow',e=>{if(e.persisted&&!busy)load()});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy&&profile)load()});
  addEventListener('storage',e=>{if(e.key===marker&&e.newValue==='1'&&local)location.reload()});
- return {load,panel,returning,isAdmin,allowLocal:()=>local&&!seen};
+ return {load,panel,returning,isAdmin,updateRole,role:()=>isAdmin()?profile.adminRole:null,actor:()=>profile?.telegramId,allowLocal:()=>local&&!seen};
 })();

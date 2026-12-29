@@ -57,8 +57,9 @@ const ProfileSync=(()=>{
    if(ws!==channel)return;
    touch();
    const data=JSON.parse(e.data);
+   if(!data.ping&&data.telegramId!==owner)return leave();
+   if('adminRole' in data)TelegramAuth.updateRole(data.adminRole);
    if(data.ping)return;
-   if(data.telegramId!==owner)return leave();
    if(ready&&data.version<=version)return;
    if(data.version<version||data.base!=null&&(!ready||data.base!==version))return reconnect();
    apply(data);

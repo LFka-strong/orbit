@@ -20,7 +20,7 @@ const AdminDesk=(()=>{
   return (n>=86400?Math.floor(n/86400)+' д ':'')+pad(Math.floor(n/3600)%24)+':'+pad(Math.floor(n/60)%60)+':'+pad(n%60);
  }
  let root,body,search,request,selected,query='',usersPage=1,tradePage=1,mode='closed',account='',pairFilter='';
- const screens={dashboard:'Сводка',users:'Пользователи',positions:'Открытые позиции'};
+ const screens={dashboard:'Сводка',users:'Пользователи',positions:'Открытые позиции',access:'Роли и доступ',support:'Поиск для поддержки'};
  let monitor,screen='dashboard',direction=1,period='day',offset=0,metric='closures';
  let section='accounts',cardAccount='',range='all',walletPage=1;
  function suspend(){
@@ -33,7 +33,7 @@ const AdminDesk=(()=>{
   query=account=pairFilter=cardAccount='';usersPage=tradePage=walletPage=1;
  }
  function back(){
-  if(!selected&&screen==='dashboard')return go('profile');
+  if(!selected&&(screen==='dashboard'||screen==='support'))return go('profile');
   if(!TG&&(history.state?.deskDetail||history.state?.deskScreen))return history.back();
   if(selected)selected=null;else screen='dashboard';
   mount();
@@ -55,14 +55,18 @@ const AdminDesk=(()=>{
  function mount(){
   monitor?.stop();monitor=null;
   request?.abort();request=null;
-  const backBtn=button(selected?'← '+screens[screen]:screen==='dashboard'?'← В профиль':'← Сводка',back,{class:'desk-back'});
+  const role=TelegramAuth.role();
+  if(role==='support'){selected=null;screen='support'}
+  else if(screen==='support'||screen==='access'&&role!=='owner')screen='dashboard';
+  const backBtn=button(selected?'← '+screens[screen]:screen==='dashboard'||screen==='support'?'← В профиль':'← Сводка',back,{class:'desk-back'});
   const refresh=button([icon('M20 5v6h-6 M20 11a8 8 0 1 0-2 7'), 'Обновить'],()=>load(),{class:'desk-refresh'});
-  const top=h('div',{class:'desk-bar'},backBtn,h('span',{class:'dim'},'Только просмотр'),refresh);
+  const top=h('div',{class:'desk-bar'},backBtn,h('span',{class:'dim'},role==='owner'?'Владелец':role==='support'?'Поддержка':'Только просмотр'),refresh);
   const heading=h('div',{class:'desk-title'},h('h1',{},selected?title(selected):screens[screen]),
    selected?h('span',{class:'desk-id'},'TG ID '+selected.telegramId):null);
   body=h('div',{class:'desk-body','aria-live':'polite'});
   search=null;
   if(!selected&&screen==='dashboard')heading.append(h('div',{class:'dash-actions'},
+   role==='owner'&&button(screens.access,()=>show('access'),{class:'dash-access'}),
    button(screens.positions,()=>show('positions'),{class:'dash-positions'}),
    button('Пользователи →',()=>show('users'),{class:'main dash-users'})));
   if(!selected&&screen==='users'){
@@ -75,6 +79,9 @@ const AdminDesk=(()=>{
   }
   root.replaceChildren(top,heading,body);
   if(!selected&&screen==='positions')monitor=positionMonitor();
+  if(!selected&&(screen==='access'||screen==='support')){
+   monitor=adminAccess({api,body,denied,button,two,grid,stamp,title,support:screen==='support',actor:TelegramAuth.actor()});
+  }
   scrollTo(0,0);load();
  }
  function page(){

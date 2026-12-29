@@ -49,8 +49,9 @@ def profile(db, ticket):
         JOIN peak.wallets USING (user_id) WHERE user_id = %s
     """, (uid,)).fetchone()
     result = {"telegramId": str(tg), "name": name, "balance": str(balance)}
-    if db.execute("SELECT peak.can_inspect(%s)", (ticket,)).fetchone()[0]:
-        result["admin"] = True
+    role, = db.execute("SELECT peak.admin_role(%s)", (ticket,)).fetchone()
+    if role:
+        result.update(admin=True, adminRole=role)
     return result
 
 

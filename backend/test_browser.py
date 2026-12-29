@@ -30,10 +30,12 @@ class BrowserTest(unittest.TestCase):
         self.assertTrue(os.environ.get("PG_CLUSTER_CONF_ROOT"))
         with psycopg.connect(os.environ["MIGRATION_DATABASE_URL"], autocommit=True) as db:
             self.assertEqual(db.info.dbname, "peak_ci")
-            db.execute("UPDATE peak.rollout SET mode='pilot', pilot_ids=ARRAY[61001,61002]::bigint[]")
+            db.execute("UPDATE peak.rollout SET mode='pilot', pilot_ids=ARRAY[61001,61002,61003]::bigint[]")
             with patch.dict(os.environ, ENV), client() as inspector:
                 login(inspector, 61002)
+                login(inspector, 61003)
             db.execute("INSERT INTO peak.admin_users SELECT user_id FROM peak.users WHERE telegram_id=61002")
+            db.execute("SELECT peak.bootstrap_owner(61003)")
             self.run_clients()
             uid, = db.execute("SELECT user_id FROM peak.users WHERE telegram_id=61001").fetchone()
             self.assertEqual(db.execute("SELECT balance FROM peak.wallets WHERE user_id=%s", (uid,)).fetchone(), (780,))
@@ -92,7 +94,8 @@ class BrowserTest(unittest.TestCase):
                         time.sleep(.05)
                     self.assertTrue(server.started)
                     subprocess.run(["node", "backend/browser-drill.cjs", origin,
-                                    launch(61001, name="Pilot"), launch(61002, name="Inspector")],
+                                    launch(61001, name="Pilot"), launch(61002, name="Inspector"),
+                                    launch(61003, name="Owner")],
                                    check=True, timeout=90)
                 finally:
                     server.should_exit = True

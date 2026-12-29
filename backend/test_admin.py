@@ -86,6 +86,91 @@ class AdminTest(unittest.TestCase):
             self.assertEqual(replay.get(journal).status_code, 401)
             self.assertEqual(replay.get(DASH).status_code, 401)
 
+    def test_roles_and_audit(self):
+        roles = "/api/trading/admin/roles"
+        audit = "/api/trading/admin/audit"
+        case = "/api/trading/admin/support/61001"
+        with client() as owner, client() as admin, client() as support, client() as ordinary:
+            for c, tg in [(owner, 61003), (admin, 79002), (support, 79003), (ordinary, 79004)]:
+                login(c, tg)
+            if self.db.execute("SELECT 1 FROM peak.admin_users WHERE role='owner'").fetchone() is None:
+                self.db.execute("SELECT peak.bootstrap_owner(61003)")
+            self.assertEqual(profile(owner)["adminRole"], "owner")
+            with self.assertRaises(psycopg.errors.RaiseException):
+                self.db.execute("SELECT peak.bootstrap_owner(79002)")
+            with self.assertRaises(psycopg.errors.CheckViolation):
+                self.db.execute("DELETE FROM peak.admin_users WHERE role='owner'")
+
+            def edit(who, tg, expected, role, actor="61003", **extra):
+                return who.post(f"{roles}/{tg}", headers={"X-Peak-Profile": actor},
+                                json=dict(expected=expected, role=role, reason="review", **extra))
+
+            self.assertEqual(edit(owner, 61003, "owner", "none").json()["outcome"], "last_owner")
+            self.assertEqual(edit(owner, 79002, "none", "admin", actor="79002").status_code, 403)
+            self.assertEqual(edit(owner, 79002, "none", "admin", token="forbidden").status_code, 422)
+            self.assertEqual(owner.post(roles+"/79002", headers={"Origin": "https://other.test",
+                             "X-Peak-Profile": "61003"}, json=dict(expected="none", role="admin",
+                             reason="review")).status_code, 403)
+            self.assertEqual(edit(owner, 79002, "none", "admin").status_code, 200)
+            self.assertEqual(edit(owner, 79002, "none", "admin").status_code, 409)
+            self.assertEqual(edit(owner, 79003, "none", "support").status_code, 200)
+            self.assertEqual(profile(support)["adminRole"], "support")
+            self.assertEqual(profile(admin)["adminRole"], "admin")
+            for c in (admin, support, ordinary):
+                for path in (roles, roles+"?target=61001", audit):
+                    self.assertEqual(c.get(path).status_code, 403)
+                self.assertEqual(edit(c, 79002, "admin", "owner", actor=profile(c)["telegramId"]).status_code, 403)
+            self.assertEqual(ordinary.get(case).status_code, 403)
+            minimal = support.get(case).json()
+            self.assertEqual(set(minimal), {"name", "telegramId", "accounts"})
+            self.assertEqual(set(minimal["accounts"][0]), {"ref", "status", "stage", "plan", "demo"})
+            for path in (DASH, POSITIONS, USERS, USERS+"/61001", USERS+"/61001/trades"):
+                self.assertEqual(owner.get(path).status_code, 200)
+                self.assertEqual(admin.get(path).status_code, 200)
+                self.assertEqual(support.get(path).status_code, 403)
+                self.assertEqual(ordinary.get(path).status_code, 403)
+            with connect() as db:
+                ticket = digest(support.cookies[SESSION])
+                self.assertIsNone(db.execute("SELECT peak.admin_positions(%s)", (ticket,)).fetchone()[0])
+                self.assertFalse(db.execute("SELECT peak.is_owner(%s)", (ticket,)).fetchone()[0])
+                for sql in ("SELECT peak.bootstrap_owner(79002)", "UPDATE peak.admin_audit SET reason='x'",
+                            "DELETE FROM peak.admin_audit", "SELECT * FROM peak.admin_audit",
+                            "UPDATE peak.admin_users SET role='owner'"):
+                    with self.assertRaises(psycopg.errors.InsufficientPrivilege), db.transaction():
+                        db.execute(sql)
+            with stream(admin) as active:
+                self.assertEqual(active.receive_json()["adminRole"], "admin")
+                self.assertEqual(edit(owner, 79002, "admin", "none").status_code, 200)
+                self.assertEqual(active.receive_json(), {"ping": True, "adminRole": None})
+                self.assertEqual(admin.get(POSITIONS).status_code, 403)
+                self.assertNotIn("admin", profile(admin))
+            with stream(support) as active:
+                self.assertEqual(active.receive_json()["adminRole"], "support")
+                self.assertEqual(edit(owner, 79003, "support", "owner").status_code, 200)
+                self.assertEqual(active.receive_json()["adminRole"], "owner")
+                self.assertEqual(edit(support, 79003, "owner", "admin", actor="79003").json()["outcome"], "self")
+                self.assertEqual(edit(owner, 79003, "owner", "none").status_code, 200)
+            self.assertEqual(support.get(case).status_code, 403)
+            self.assertEqual(owner.get(audit+"?start=2026-04-04&end=2026-04-03").status_code, 422)
+            query = audit+"?actor=61003&target=79002&action=revoke"
+            response = owner.get(query+"&start=2000-01-01&end=2100-01-01")
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertEqual(response.json()["total"], 1)
+            event, = response.json()["items"]
+            self.assertTrue(event.pop("at"))
+            self.assertEqual(event, dict(actor="61003", target="79002", action="revoke", outcome="ok",
+                                        reason="review", requested="none", before="admin", after=None))
+            self.assertEqual(owner.get(query+"&end=2000-01-01").json()["total"], 0)
+            refused = owner.get(audit+"?actor=79002&action=change").json()["items"][0]
+            self.assertEqual(refused["outcome"], "denied")
+            self.assertNotIn(owner.cookies[SESSION], owner.get(audit).text)
+            self.assertEqual(owner.delete(audit).status_code, 405)
+            self.db.execute("UPDATE peak.rollout SET mode='paused'")
+            self.assertEqual(edit(owner, 79002, "none", "owner").status_code, 403)
+            self.assertEqual(owner.get(audit).status_code, 403)
+            owner.post(AUTH + "logout").raise_for_status()
+            self.assertEqual(edit(owner, 79002, "none", "owner").status_code, 401)
+
     def test_dashboard_presence(self):
         with client() as admin, client() as web, client() as mini:
             login(admin, 73001)
