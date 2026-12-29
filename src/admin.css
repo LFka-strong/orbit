@@ -128,6 +128,20 @@
 }
 
 /* Сводка администратора */
+.desk .admin-ops{color:var(--text);font-size:14px;border:1px solid var(--edge);background:var(--surface);border-radius:16px;padding:16px 18px;min-width:0}
+.admin-ops summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer}
+.admin-ops summary:after{content:'＋';color:var(--a);margin-left:auto}
+.admin-ops[open] summary:after{content:'−'}
+.admin-ops summary span{font-size:13px}
+.admin-ops form{margin-top:18px}
+.admin-ops p{margin:12px 0 0;font-size:13px}
+.admin-ops .access-review{align-items:center}
+.admin-ops .access-review .desk-two{flex:1 1 270px}
+.admin-ops .access-form label{flex:1 1 175px}
+@media(max-width:520px){
+ .admin-ops .access-form label{flex-basis:100%}
+ .admin-ops summary span{order:2;width:100%}
+}
 .access-content{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .access-status:empty,.access-review:empty{display:none}
 .access-tools,.access-editor{background:var(--surface);border:1px solid var(--edge);border-radius:16px;padding:18px}

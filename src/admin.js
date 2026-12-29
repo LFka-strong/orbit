@@ -124,7 +124,16 @@ const AdminDesk=(()=>{
     selected=data.profile;
     root.querySelector('h1').textContent=title(selected);
    }
-   body.replaceChildren(...tabs,...(overview?dashboard(data):card?personCard(data):selected?journal(data):directory(data)));
+   const parts=overview?dashboard(data):card?personCard(data):selected?journal(data):directory(data);
+   if(card&&data.management&&TelegramAuth.role()==='owner'){
+    const chosen=section==='accounts'&&data.accounts.find(a=>a.id===cardAccount);
+    parts.splice(1,0,adminOperations({api,data,chosen,button,denied,signal:controller.signal,complete:result=>{
+     if(result?.account){section='accounts';cardAccount=result.account}
+     if(result)toast('Действие выполнено · TG ID '+data.profile.telegramId,'ok');
+     load();
+    }}));
+   }
+   body.replaceChildren(...tabs,...parts);
   }catch(error){
    if(request!==controller)return;
    body.replaceChildren(...tabs,h('div',{class:'desk-empty'},h('p',{},'Не удалось загрузить данные.'),button('Повторить',()=>load())));
@@ -326,7 +335,7 @@ const AdminDesk=(()=>{
    two(msk(data.profile.registered),'Регистрация · МСК'),
    two(data.lastLogin?msk(data.lastLogin):'Нет данных','Последний вход · МСК'));
   if(section==='wallet'){
-   const reasons={welcome:'Стартовый баланс',challenge:'Покупка челленджа',payout:'Выплата'};
+   const reasons={welcome:'Стартовый баланс',adjustment:'Коррекция владельцем',challenge:'Покупка челленджа',payout:'Выплата'};
    const rows=data.items.map(t=>({cells:[stamp(t.at),reasons[t.kind]||t.kind||'Нет данных',pnl(t.amount),usd(Number(t.balance))]}));
    return [summary,h('div',{class:'desk-line dim'},'Операций: '+data.total,'МСК · USD'),
     rows.length?grid(['Дата','Основание','Изменение','Баланс после'],rows,'person-wallet'):
@@ -345,7 +354,8 @@ const AdminDesk=(()=>{
     h('span',{class:'person-plan'},label),
     h('small',{class:'dim'},stageName+' · '+a.id.slice(0,8)),
     h('small',{class:failed?'bad':a.status==='active'?'ok':'dim'},statuses[a.status]||a.status),
-    failed&&h('small',{class:'person-reason'},a.reason||'Причина не указана')
+    !a.demo&&a.plan!=='tour'&&h('small',{class:'person-reason'},a.origin==='gift'?'Бесплатная выдача':a.origin==='reset'?'Сброс этапа':'Покупка челленджа'),
+    (failed||a.reason)&&h('small',{class:'person-reason'},a.reason||'Причина не указана')
    ],()=>{if(a.id!==cardAccount){cardAccount=a.id;load()}},{'aria-pressed':String(a.id===cardAccount)});
   };
   const accounts=h('div',{class:'person-list',role:'group','aria-label':'Счета пользователя'},...data.accounts.map(item));

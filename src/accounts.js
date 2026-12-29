@@ -98,7 +98,7 @@ function pageAccountHistory(){
  const old=S.accounts.filter(a=>a.status!=='active').reverse();
  return [h('div',{class:'profile-heading'},h('h1',{},'История счетов'),
   h('button',{on:backToProfile},'← В профиль')),
-  card(null,old.length?table(['Счёт','Этап','Итог','Причина','Закрыт',''],old.map(a=>{const r=a.banked+a.bal-a.size;return [label(a),stage(a).name,[usd(r,true),tone(r)],[a.reason,a.status==='failed'?'bad':''],when(a.closed),h('button',{on:()=>{statAcc=a.id;go('stats')}},'Статистика')]})):h('p',{class:'dim'},'Закрытых счетов пока нет.'))];
+  card(null,old.length?table(['Счёт','Этап','Итог','Причина','Закрыт',''],old.map(a=>{const r=a.banked+a.bal-a.size;return [label(a)+(a.origin==='gift'?' · Бесплатно':a.origin==='reset'?' · Сброс этапа':''),stage(a).name,[usd(r,true),tone(r)],[a.reason,a.status==='failed'?'bad':''],when(a.closed),h('button',{on:()=>{statAcc=a.id;go('stats')}},'Статистика')]})):h('p',{class:'dim'},'Закрытых счетов пока нет.'))];
 }
 
 // Обновление по месту: узлы остаются теми же, поэтому не сбиваются фокус, прокрутка и меню

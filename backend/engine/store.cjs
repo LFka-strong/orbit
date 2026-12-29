@@ -79,6 +79,8 @@ async function processUser(db,uid,batch,wall=Date.now) {
   await db.query('BEGIN');
   try {
     await db.query("SELECT set_config('peak.user_id',$1,true)",[uid]);
+    // Serialize the entire read/settle/write cycle with owner grants, resets and corrections.
+    await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text,113))",[uid]);
     const {rows:commands}=await db.query(`SELECT request_id,payload,submitted_at FROM peak.trade_commands
       WHERE user_id=$1 AND result IS NULL AND submitted_at<=$2 ORDER BY seq LIMIT 32 FOR UPDATE`,
       [uid,new Date(batch.end)]);
