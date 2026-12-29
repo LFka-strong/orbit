@@ -28,7 +28,6 @@ def post(browser, target, payload, actor=OWNER):
     return browser.post(f"{ROOT}/users/{target}/operations", json=payload, headers={"X-Peak-Profile": str(actor)})
 
 
-@patch.dict(os.environ, ENV)
 class OperationTest(unittest.TestCase):
     def setUp(self):
         self.assertTrue(os.environ.get("PG_CLUSTER_CONF_ROOT"))
@@ -37,6 +36,7 @@ class OperationTest(unittest.TestCase):
         self.assertEqual(self.db.info.dbname, "peak_ci")
         self.addCleanup(self.db.execute, "UPDATE peak.rollout SET mode='paused'")
         self.db.execute("UPDATE peak.rollout SET mode='open'")
+        self.enterContext(patch.dict(os.environ, ENV))
         self.owner = self.enterContext(client())
         login(self.owner, OWNER)
         self.assertEqual(profile(self.owner)["adminRole"], "owner")
