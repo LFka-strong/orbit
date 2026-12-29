@@ -96,15 +96,25 @@ async function processUser(db,uid,batch,wall=Date.now) {
     const previousTours=commands.some(c=>c.payload.action==='join_tour')
       ? (await db.query("SELECT progress->>'tour' AS week FROM peak.accounts WHERE user_id=$1 AND status<>'active' AND progress->>'tour' IS NOT NULL",[uid])).rows.map(x=>x.week)
       : [];
-    const result=await settle({accounts,previousTours,wallet:Number(wallet.balance),
+    const {rows:credits}=await db.query(`SELECT id,account_id,amount,share,profit FROM peak.payout_requests
+      WHERE user_id=$1 AND state='queued' ORDER BY created_at,id`,[uid]);
+    const result=await settle({accounts,previousTours,credits,wallet:Number(wallet.balance),
       commands:commands.map(cmd=>({...cmd,submitted:cmd.submitted_at.getTime()}))},batch,wall);
     for (const a of accounts) await persist(db,uid,a,before.get(a.id),result.risks.get(a.id));
-    for (const {request_id,result:out,delta} of result.results) {
-      if (delta) {
-        const reason=delta>0?'payout':'challenge';
-        await db.query('SELECT peak.post_entry($1,$2,$3)',[request_id,reason,delta]);
-        if (delta>0) await db.query('INSERT INTO peak.payouts(user_id,account_id,operation_id) VALUES ($1,$2,$3)',
-          [uid,out.account_id,request_id]);
+    for (const {id,amount} of result.settlements)
+      await db.query('SELECT peak.finish_payout($1,$2)',[id,amount]);
+    for (const {request_id,result:out,delta,application} of result.results) {
+      if (delta>0) throw Error('Unexpected wallet credit');
+      if (delta<0) await db.query("SELECT peak.post_entry($1,'challenge',$2)",[request_id,delta]);
+      if (application) {
+        const {profit,share,days,amount}=application;
+        const {rows:[row]}=await db.query('SELECT peak.request_payout($1,$2,$3,$4,$5,$6) AS created',
+          [out.account_id,request_id,profit,share,days,amount]);
+        if (!row.created) {
+          await db.query('UPDATE peak.trade_commands SET result=$3 WHERE user_id=$1 AND request_id=$2',
+            [uid,request_id,{error:'По этому счёту уже есть заявка на выплату'}]);
+          continue;
+        }
       }
       await db.query('UPDATE peak.trade_commands SET result=$3 WHERE user_id=$1 AND request_id=$2',
         [uid,request_id,out]);

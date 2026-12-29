@@ -309,6 +309,17 @@ async function drill(){
     await owner.getByText('Активных счетов нет').waitFor();
     await owner.locator('#profileBtn').click();
     await owner.locator('.desk-link').click();
+    assert.equal(await inspector.locator('.dash-finance').count(),0);
+    await owner.locator('.dash-finance').click();
+    await owner.getByRole('button',{name:'Покупки',exact:true}).click();
+    await owner.locator('.fin-list tr').filter({hasText:'61001'}).first().waitFor();
+    for(const width of [1440,320]){
+      await owner.setViewportSize({width,height:820});
+      assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
+    }
+    await owner.evaluate(()=>window.telegramBack());
+    await owner.setViewportSize({width:1440,height:900});
+    console.log('FINANCE_OK owner purchases, narrow viewport, admin excluded');
     await owner.locator('.dash-access').click();
     const staff=owner.locator('.access-table tbody tr').filter({hasText:'61002'});
     const setRole=async role=>{

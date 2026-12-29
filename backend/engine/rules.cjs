@@ -16,7 +16,7 @@ const instantiate = compileFunction(`
   const fail=message=>{throw new Error(message)};
   ${core}
   return {S, PX, META, PLANS, MAX_ACTIVE, createAccount, joinTour, finish, buy, current, onPrice, clock, catchUp, curve, equity,
-          submitOrder, setLevels, closePos, closeAll, cancelOrder, payout, isFunded,
+          submitOrder, setLevels, closePos, closeAll, cancelOrder, payout, payoutState, payoutTerms, isFunded,
           tradeBlock, exitPx, upnl, dayStop, totalStop, floorTo, checkRisk, levelPrice,
           resume:t=>{lastLiveTick=t}, setWallet:x=>{S.wallet=x}};
 `, ['env'], {filename: 'peak-trading-rules.js'});
@@ -86,7 +86,8 @@ function execute(r, c) {
       r.checkRisk(a);
       return null;
     case 'payout':
-      return r.isFunded(a) ? r.payout(a) : 'Счёт ещё не Funded';
+      if (!r.isFunded(a)) return 'Счёт ещё не Funded';
+      return r.payoutState(a) || (r.payoutTerms(a).amount>0 ? null : 'Сумма выплаты меньше цента');
     default:
       return 'Неизвестная команда';
   }
@@ -123,7 +124,7 @@ function riskSnapshot(r,a,at) {
   };
 }
 
-async function settle({accounts,wallet,commands,previousTours=[]}, batch, wall=Date.now) {
+async function settle({accounts,wallet,commands,previousTours=[],credits=[]}, batch, wall=Date.now) {
   let t = batch.at;
   const fresh = sym => !sym || valid(r.PX[sym],t);
   const r = instantiate({now:()=>t,get:batch.history,fresh,decimals});
@@ -154,6 +155,21 @@ async function settle({accounts,wallet,commands,previousTours=[]}, batch, wall=D
   t = Math.max(t,batch.end);
   if (![...required].every(fresh)) throw Error('Stale portfolio quote');
   r.clock(t);
+  // Only a server-side queue row can settle a payout. Recheck the live account
+  // before touching the wallet. A changed basis requires a new application.
+  const settlements = [];
+  for (const credit of credits) {
+    const a=accounts.find(a=>a.id===credit.account_id && a.status==='active');
+    let amount=null;
+    if (a && r.isFunded(a) && !r.tradeBlock(a) && !r.payoutState(a)) {
+      const current=r.payoutTerms(a);
+      if (current.amount===Number(credit.amount) && current.share===credit.share &&
+          current.profit.toFixed(8)===Number(credit.profit).toFixed(8) && !r.payout(a)) {
+        amount=current.amount;
+      }
+    }
+    settlements.push({id:credit.id,amount});
+  }
   const results = [];
   for (const cmd of commands) {
     const before = S.wallet;
@@ -165,7 +181,9 @@ async function settle({accounts,wallet,commands,previousTours=[]}, batch, wall=D
     const error = stale ? 'Котировка или команда устарела' : execute(r,c);
     assignIds(accounts);
     const result = error ? {error} : {ok:true, account_id:c.account_id || S.active};
-    results.push({request_id:cmd.request_id,result,delta:+(S.wallet-before).toFixed(8)});
+    const application=!error && c.action==='payout'
+      ? r.payoutTerms(accounts.find(a=>a.id===c.account_id)) : null;
+    results.push({request_id:cmd.request_id,result,application,delta:+(S.wallet-before).toFixed(8)});
   }
   assignIds(accounts);
   const risks=new Map();
@@ -175,7 +193,7 @@ async function settle({accounts,wallet,commands,previousTours=[]}, batch, wall=D
     a.clock = S.clock;
     risks.set(a.id,riskSnapshot(r,a,t));
   }
-  return {accounts,risks,results,notes:S.notes,certs:S.certs,wallet:S.wallet};
+  return {accounts,risks,results,settlements,notes:S.notes,certs:S.certs,wallet:S.wallet};
 }
 
 module.exports = {settle,valid,decimals,MAX_AGE};

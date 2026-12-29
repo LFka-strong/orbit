@@ -83,9 +83,8 @@ def snapshot(ticket, previous=None):
                  for a,t,title,v in db.execute("""
             SELECT account_id,issued_at,title,amount FROM peak.certificates ORDER BY issued_at DESC,id
         """)]
-        payouts = [dict(accountId=str(a),t=millis(t),sum=float(v)) for a,t,v in db.execute("""
-            SELECT account_id,created_at,amount FROM peak.payouts JOIN peak.transactions USING(user_id,operation_id)
-            ORDER BY created_at DESC,operation_id
+        payouts = [dict(accountId=str(a),t=millis(t),sum=float(v),state=state) for a,t,v,state in db.execute("""
+            SELECT account_id,created_at,amount,state FROM peak.payout_requests ORDER BY created_at DESC,id
         """)]
         data = dict(version=version, adminRole=role, history=history, clocks=clocks, telegramId=str(tg),
                     base=None if full else previous["version"], accounts=accounts, wallet=float(wallet),

@@ -1,8 +1,8 @@
 // Roles and audit are separate from the trader's state and are never cached locally.
 function adminAccess({api,body,denied,button,two,grid,stamp,title,support,actor}){
  const roles={owner:'Владелец',admin:'Администратор',support:'Поддержка',none:'Без доступа',viewer:'Просмотр'};
- const reasons={duties:'Смена обязанностей',temporary:'Временная замена',review:'Проверка прав',departure:'Завершение работы',security:'Безопасность'};
- const actions={...adminActions,review:'Разбор сигнала',grant:'Назначение',change:'Изменение',revoke:'Отзыв',bootstrap:'Первый владелец',migration:'Перенос прав'};
+ const reasons={pilot:'Виртуальная выплата',duties:'Смена обязанностей',temporary:'Временная замена',review:'Проверка прав',departure:'Завершение работы',security:'Безопасность'};
+ const actions={...adminActions,payout_approve:'Одобрение выплаты',payout_reject:'Отказ в выплате',payout_credit:'Зачисление в пилоте',review:'Разбор сигнала',grant:'Назначение',change:'Изменение',revoke:'Отзыв',bootstrap:'Первый владелец',migration:'Перенос прав'};
  const outcomes={...adminErrors,ok:'Выполнено',denied:'Нет прав',last_owner:'Последний владелец',self:'Своя роль',conflict:'Данные изменились',missing:'Нет профиля'};
  const options=map=>Object.entries(map).map(([value,label])=>h('option',{value},label));
  const field=(label,control)=>h('label',{class:'desk-two'},h('small',{class:'dim'},label),control);
@@ -74,6 +74,7 @@ function adminAccess({api,body,denied,button,two,grid,stamp,title,support,actor}
    ]})),'access-table'):hint('Счетов пока нет'));
  }
  function auditChange(e){
+  if(e.action.startsWith('payout_'))return payoutLabels[e.before]+' → '+payoutLabels[e.after];
   if(e.action==='review')return reviewStates[e.before]+' → '+reviewStates[e.after];
   if(e.action in adminActions){
    if(e.outcome!=='ok')return '—';

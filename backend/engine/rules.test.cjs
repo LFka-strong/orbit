@@ -23,6 +23,30 @@ function tick(a,b,...payloads) {
   return settle({accounts:[a],wallet:900,commands},b,()=>b.end);
 }
 
+test('a Funded request reserves no funds and only the server queue can credit once',async()=>{
+  for (const boost of [false,true]) {
+    const a=await open(T,{boost});
+    Object.assign(a,{stage:2,bal:10200,days:5});
+    const x=await tick(a,batch(T),{action:'payout'});
+    const amount=boost?180:160;
+    assert.deepEqual(x.results[0].application,{profit:200,days:5,share:boost?90:80,amount});
+    assert.equal(x.results[0].delta,0);
+    assert.equal(x.certs.length,0);
+    assert.equal(a.bal,10200);
+    const credit={id:randomUUID(),account_id:a.id,...x.results[0].application};
+    const pay=credits=>settle({accounts:[a],commands:[],wallet:900,credits},batch(T),()=>T);
+    const stale=await pay([{...credit,profit:201}]);
+    assert.equal(stale.settlements[0].amount,null);
+    assert.equal(stale.wallet,900);
+    const paid=await pay([credit,credit]);
+    assert.equal(paid.certs.length,1);
+    assert.equal(paid.wallet,900+amount);
+    assert.equal(a.bal,10000);
+    assert.equal(a.days,0);
+    assert.equal(a.banked,200);
+  }
+});
+
 test('admin snapshot uses bid/ask and combines long and short across the account',async()=>{
   const a=await open();
   const b=batch(T);

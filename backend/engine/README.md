@@ -16,7 +16,7 @@
 | close | account_id, position_id, percent от 1 до 100 |
 | close_all | account_id |
 | cancel | account_id, order_id |
-| payout | account_id для Funded |
+| payout | account_id для заявки Funded без изменения кошелька. После одобрения владелец отдельно передаёт зачисление движку (см. [Финансы](../ADMIN.md)). |
 | demo, join_tour | без дополнительных полей |
 | close_account | account_id |
 
