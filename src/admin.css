@@ -129,6 +129,9 @@
 
 /* Сводка администратора */
 .desk .admin-ops{color:var(--text);font-size:14px;border:1px solid var(--edge);background:var(--surface);border-radius:16px;padding:16px 18px;min-width:0}
+@media(max-width:790px){
+ .admin-ops,.admin-ops :is(input,select,button){scroll-margin-bottom:calc(var(--nav-height) + var(--sb) + 24px)}
+}
 .admin-ops summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer}
 .admin-ops summary:after{content:'＋';color:var(--a);margin-left:auto}
 .admin-ops[open] summary:after{content:'−'}

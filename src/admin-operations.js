@@ -61,6 +61,7 @@ function adminOperations({api,data,chosen,button,denied,signal,complete}){
   if(op!=='reset')note.className='dim';
   if(info.pending&&op==='gift'){check.disabled=true;note.textContent='Дождитесь обработки торговых команд.'}
   form.replaceChildren(...fields,field('Причина',reason),check);
+  if(panel.open)panel.scrollIntoView({block:'nearest'});
  }
  function units(value){
   const [whole,fraction='']=value.split('.');
@@ -127,6 +128,7 @@ function adminOperations({api,data,chosen,button,denied,signal,complete}){
  }
  action.onchange=configure;plan.onchange=setSizes;
  form.oninput=()=>review.replaceChildren();form.onsubmit=prepare;
+ panel.ontoggle=()=>{if(panel.open)panel.scrollIntoView({block:'nearest'})};
  configure();panel.append(summary,form,note,review);
  return panel;
 }
