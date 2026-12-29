@@ -224,6 +224,7 @@ async function drill(){
     await inspector.locator('.desk-user').click();
     const summary=inspector.locator('.person-summary');
     await summary.waitFor();
+    assert.equal(await inspector.locator('.admin-ops').count(),0);
     assert.match(await summary.innerText(),/780,00/);
     assert.doesNotMatch(await summary.innerText(),/Нет данных/);
     const cardTabs=inspector.locator('.person-tabs');
@@ -305,6 +306,30 @@ async function drill(){
       await owner.setViewportSize({width,height:820});
       assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
     }
+    await owner.evaluate(()=>window.telegramBack());
+    await owner.locator('.dash-users').click();
+    await owner.locator('.desk-user').filter({hasText:'61002'}).click();
+    const operations=owner.locator('.admin-ops');
+    await operations.locator('summary').click();
+    await operations.getByLabel('Действие').selectOption('adjust');
+    await operations.getByLabel('Сумма в USD').fill('12,50');
+    await operations.getByLabel('Причина').selectOption('testing');
+    await operations.getByRole('button',{name:'Проверить',exact:true}).click();
+    const review=operations.locator('.access-review');
+    assert.match(await review.innerText(),/61002/);
+    assert.ok((await review.innerText()).includes('$1000,00 → $1012,50'));
+    const changes=()=>requests.filter(r=>r.includes('/61002/operations')).length;
+    assert.equal(changes(),0);
+    for(const width of [1440,320]){
+      await owner.setViewportSize({width,height:820});
+      assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
+    }
+    await review.locator('.ops-confirm').evaluate(b=>{b.click();b.click()});
+    await owner.locator('.person-summary').filter({hasText:/1\s?012,50/}).waitFor();
+    assert.equal(changes(),1);
+    await owner.locator('.person-tabs').getByText('Баланс',{exact:true}).click();
+    await owner.locator('.person-wallet').getByText('Коррекция владельцем').waitFor();
+    console.log('OPERATIONS_OK owner confirmation, double click, wallet, responsive form');
     await owner.close();
     console.log('ROLES_OK owner, admin, support, revocation during live monitoring, audit');
     await inspector.close();

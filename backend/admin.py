@@ -2,13 +2,14 @@
 from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import telegram
 from .auth import HEADERS, check_origin, current
@@ -110,8 +111,7 @@ def roles(request: Request, target: int | None = Query(None, ge=1, le=TG_MAX)):
         return JSONResponse({"items": items or []}, headers=HEADERS)
 
 
-@router.post("/roles/{telegram_id}")
-def change_role(request: Request, edit: RoleEdit, telegram_id: int = Path(ge=1, le=TG_MAX)):
+def write_identity(request):
     check_origin(request)
     ticket = current(request)
     if not ticket:
@@ -119,11 +119,63 @@ def change_role(request: Request, edit: RoleEdit, telegram_id: int = Path(ge=1, 
     actor = request.headers.get("x-peak-profile", "")
     if not (actor.isascii() and actor.isdecimal() and len(actor) <= 19 and 0 < int(actor) <= TG_MAX):
         raise HTTPException(403, "profile required", headers=HEADERS)
+    return ticket, int(actor)
+
+
+class Operation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    request_id: UUID
+    reason: Literal["security", "request", "rules", "correction", "compensation", "promotion", "testing"]
+
+
+class AccessChange(Operation):
+    action: Literal["block", "unblock", "logout"]
+
+
+class Gift(Operation):
+    action: Literal["gift"]
+    plan: Literal["base", "fast", "turbo"]
+    size: int = Field(strict=True, gt=0, le=200000)
+
+
+class ResetStage(Operation):
+    action: Literal["reset"]
+    account: UUID
+    stage: int = Field(strict=True, ge=0, le=2)
+    expectedStage: int = Field(strict=True, ge=0, le=2)
+    expectedStatus: Literal["active", "failed", "closed"]
+
+
+class Adjustment(Operation):
+    action: Literal["adjust"]
+    # Decimal strings only. Do not round a JS float before checking the confirmed balance.
+    amount: str = Field(pattern=r"^-?[0-9]{1,9}(\.[0-9]{1,8})?$")
+    expectedBalance: str = Field(pattern=r"^[0-9]{1,20}(\.[0-9]{1,8})?$")
+
+
+Management = Annotated[AccessChange | Gift | ResetStage | Adjustment, Field(discriminator="action")]
+
+
+@router.post("/users/{telegram_id}/operations")
+def manage(request: Request, command: Management, telegram_id: int = Path(ge=1, le=TG_MAX)):
+    ticket, actor = write_identity(request)
+    args = command.model_dump(mode="json", exclude={"action", "request_id", "reason"})
+    with connect() as db:
+        reply, = db.execute("SELECT peak.manage_profile(%s,%s,%s,%s,%s,%s,%s)",
+                            (ticket, actor, telegram_id, command.request_id, command.action,
+                             command.reason, Jsonb(args))).fetchone()
+    status = {"ok": 200, "expired": 401, "denied": 403, "missing": 404, "invalid": 422}
+    return JSONResponse(reply, status_code=status.get(reply["outcome"], 409), headers=HEADERS)
+
+
+@router.post("/roles/{telegram_id}")
+def change_role(request: Request, edit: RoleEdit, telegram_id: int = Path(ge=1, le=TG_MAX)):
+    ticket, actor = write_identity(request)
     # The DB resolves the actor from the cookie and checks ownership under the edit lock.
     # Return errors after committing so rejected changes also appear in the audit log.
     with connect() as db:
         outcome, = db.execute("SELECT peak.change_role(%s,%s,%s,%s,%s,%s)",
-                              (ticket, int(actor), telegram_id, edit.expected, edit.role, edit.reason)).fetchone()
+                              (ticket, actor, telegram_id, edit.expected, edit.role, edit.reason)).fetchone()
     status = {"ok": 200, "expired": 401, "denied": 403, "missing": 404,
               "last_owner": 409, "self": 409, "conflict": 409, "invalid": 422}
     return JSONResponse({"outcome": outcome}, status_code=status[outcome], headers=HEADERS)
@@ -132,7 +184,8 @@ def change_role(request: Request, edit: RoleEdit, telegram_id: int = Path(ge=1, 
 @router.get("/audit")
 def audit(request: Request, actor: int | None = Query(None, ge=1, le=TG_MAX),
           target: int | None = Query(None, ge=1, le=TG_MAX),
-          action: Literal["migration", "bootstrap", "grant", "change", "revoke"] | None = None,
+          action: Literal["migration", "bootstrap", "grant", "change", "revoke",
+                          "block", "unblock", "logout", "gift", "reset", "adjust"] | None = None,
           start: date | None = None, end: date | None = None, page: int = PAGE):
     with authorized(request, OWNER) as (db, ticket):
         if (start and end and start > end) or end == date.max:
@@ -213,7 +266,15 @@ def user_card(request: Request, telegram_id: int = Path(ge=1, le=2**63-1),
             raise HTTPException(404, "profile not found", headers=HEADERS)
         card, updated = db.execute("SELECT peak.admin_profile(%s,%s,%s::integer),now()",
                                    (ticket, telegram_id, (page-1)*PAGE_SIZE)).fetchone()
+        control, = db.execute("SELECT peak.management_info(%s,%s)", (ticket, telegram_id)).fetchone()
         accounts = card["accounts"]
+        if control and "accounts" in control:
+            card["management"] = control
+        for item in accounts:
+            meta = control.get("accounts", {}).get(item["id"], {})
+            origin = meta.get("origin") or control.get("origins", {}).get(item["id"])
+            if origin:
+                item["origin"] = origin
         selected = next((a for a in accounts if account is None or a["id"] == str(account)), None)
         if account and not selected:
             raise HTTPException(404, "account not found", headers=HEADERS)
