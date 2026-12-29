@@ -87,6 +87,46 @@
  .desk-stats small{font-size:12px}
 }
 
+/* Карточка пользователя */
+.person-summary,.person-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--edge);border:1px solid var(--edge);border-radius:16px;overflow:hidden}
+:is(.person-summary,.person-metrics) .desk-two{background:var(--surface);padding:17px 20px;font-size:clamp(16px,1.4vw,22px);font-weight:600;letter-spacing:-.02em}
+:is(.person-summary,.person-metrics) small{order:-1;font-weight:450;font-size:13px;letter-spacing:normal}
+.person-content{display:grid;grid-template-columns:minmax(230px,24%) minmax(0,1fr);align-items:start;gap:18px}
+.person-list{display:grid;gap:10px;overflow-y:auto;max-height:560px;padding:3px}
+.person-list button{display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;gap:6px;padding:16px;background:var(--surface);border-radius:15px}
+.person-list button[aria-pressed=true]{border-color:var(--a);background:#1b2014}
+.person-plan{font-weight:650;font-size:16px;grid-column:1/-1}
+.person-reason{grid-column:1/-1;color:var(--dim);overflow-wrap:anywhere}
+.person-report{display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.person-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.person-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.person-controls .seg button{font-size:13px}
+.person-report .card{background:var(--surface)}
+.person-report .curve svg{display:block}
+.person-help{font-size:13px;line-height:1.55}
+.person-help summary{cursor:pointer;color:var(--text)}
+.person-help p{margin-top:8px}
+@media(max-width:1050px){
+ .person-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .person-summary .desk-two,.person-metrics .desk-two{padding:14px}
+}
+@media(max-width:790px){
+ .person-content{grid-template-columns:minmax(0,1fr);gap:12px}
+ .person-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));max-height:222px}
+ .person-list button{padding:12px}
+ .person-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .person-summary .desk-two:first-child{grid-column:1/-1}
+ .person-summary .desk-two,.person-metrics .desk-two{font-size:16px;padding:12px}
+ .person-summary small,.person-metrics small{font-size:12px}
+ .person-summary .desk-two{align-content:end}
+ .person-summary .desk-two:not(:first-child) small{line-height:1.35}
+ .desk .person-tabs button{white-space:nowrap;flex:1 0 auto;font-size:13px;padding:9px 5px}
+ .person-controls .seg button{padding-inline:7px}
+ .person-report .cardhead{flex-wrap:wrap}
+ .person-report .big{font-size:17px}
+ .person-report .legend{font-size:11px}
+}
+
 /* Сводка администратора */
 .dash-users{margin-left:auto}
 .dash-counts,.dash-panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}

@@ -44,7 +44,7 @@ class AdminTest(unittest.TestCase):
             uid = self.grant(71001)
             self.assertTrue(profile(admin)["admin"])
             self.assertNotIn("admin", profile(user))
-            for path in (USERS, journal, DASH):
+            for path in (USERS, journal, DASH, USERS + "/71002"):
                 self.assertEqual(replay.get(path).status_code, 401)
                 self.assertEqual(user.get(path, headers={"X-Peak-Profile": "71001"}).status_code, 403)
                 response = admin.get(path)
@@ -61,6 +61,11 @@ class AdminTest(unittest.TestCase):
                                             (ticket,)).fetchall(), [])
                 self.assertIsNone(db.execute("SELECT peak.admin_dashboard(%s,now(),now(),true)",
                                              (ticket,)).fetchone()[0])
+                self.assertIsNone(db.execute("SELECT peak.admin_profile(%s,71001,0)",
+                                             (ticket,)).fetchone()[0])
+                self.assertIsNone(db.execute("SELECT peak.admin_performance(%s,61001,account_id,now(),now()) "
+                                             "FROM peak.admin_accounts(%s,61001)",
+                                             (ticket, digest(admin.cookies[SESSION]))).fetchone()[0])
                 with self.assertRaises(psycopg.errors.InsufficientPrivilege), db.transaction():
                     db.execute("INSERT INTO peak.admin_users VALUES (%s)", (uuid4(),))
             self.db.execute("UPDATE peak.rollout SET mode='pilot',pilot_ids=ARRAY[71002]::bigint[]")
@@ -166,6 +171,83 @@ class AdminTest(unittest.TestCase):
             self.assertEqual(sum(map(Decimal, expected)), Decimal(data["net"]))
             self.assertEqual(data["recent"][0]["telegramId"], "74002")
 
+    def test_profile_login_wallet_and_empty_state(self):
+        with client() as admin, client() as trader:
+            login(admin, 75001)
+            self.grant(75001)
+            login(trader, 75002)
+            url = USERS + "/75002"
+            first = admin.get(url).json()
+            self.assertEqual(first["accounts"], [])
+            self.assertIsNone(first["performance"])
+            self.assertEqual(Decimal(first["balance"]), 1000)
+            self.assertEqual(first["items"][0]["kind"], "welcome")
+            self.assertIsNotNone(first["lastLogin"])
+            uid, = self.db.execute("SELECT user_id FROM peak.users WHERE telegram_id=75002").fetchone()
+            self.db.execute("DELETE FROM peak.sessions WHERE user_id=%s", (uid,))
+            self.assertEqual(admin.get(url).json()["lastLogin"], first["lastLogin"])
+            login(trader, 75002)
+            self.assertGreater(datetime.fromisoformat(admin.get(url).json()["lastLogin"]),
+                               datetime.fromisoformat(first["lastLogin"]))
+            self.db.execute("""INSERT INTO peak.transactions(user_id,operation_id,kind,amount,balance_after,created_at)
+                               SELECT %s,gen_random_uuid(),'challenge',-1,1000-n,now()+n*interval '1 second'
+                               FROM generate_series(1,25) n""", (uid,))
+            self.db.execute("UPDATE peak.wallets SET balance=975 WHERE user_id=%s", (uid,))
+            wallet = admin.get(url + "?section=wallet").json()
+            self.assertEqual((wallet["total"], len(wallet["items"])), (26, 25))
+            self.assertEqual(wallet["items"][0]["balance"], wallet["balance"])
+            self.assertEqual(Decimal(wallet["items"][0]["amount"]), -1)
+            self.assertEqual(admin.get(url + "?section=wallet&page=2").json()["items"], first["items"])
+            self.db.execute("INSERT INTO peak.users(telegram_id) VALUES (75003)")
+            legacy = admin.get(USERS + "/75003").json()
+            self.assertIsNone(legacy["lastLogin"])
+            self.assertIsNone(legacy["balance"])
+            self.assertEqual(legacy["items"], [])
+            self.assertEqual(admin.get(USERS + "/99999999").status_code, 404)
+
+    def test_profile_archived_account_and_drawdown(self):
+        with client() as admin, client() as trader:
+            login(admin, 76001)
+            self.grant(76001)
+            login(trader, 76002)
+            url = USERS + "/76002"
+            uid, = self.db.execute("SELECT user_id FROM peak.users WHERE telegram_id=76002").fetchone()
+            start = datetime.fromisoformat("2021-08-03T00:00:00+03:00")
+            stop = start + timedelta(days=1)
+            state = Jsonb(dict(closed=int(stop.timestamp()*1000), reason="Дневная просадка"))
+            account, = self.db.execute("""INSERT INTO peak.accounts
+                (user_id,plan,size,balance,stage,status,progress,created_at)
+                VALUES (%s,'base',10000,9200,1,'failed',%s,%s) RETURNING account_id""",
+                (uid, state, start)).fetchone()
+            self.assertEqual(admin.get(USERS + "/76001?account=" + str(account)).status_code, 404)
+            self.assertEqual(admin.get(url + "?period=invalid").status_code, 422)
+            empty = admin.get(url).json()
+            self.assertEqual(empty["accounts"][0]["reason"], "Дневная просадка")
+            self.assertEqual(empty["accounts"][0]["stage"], 1)
+            self.assertEqual(empty["performance"]["count"], 0)
+            self.assertIsNone(empty["performance"]["drawdown"])
+            self.assertEqual(empty["performance"]["points"], [])
+            self.db.execute("""INSERT INTO peak.equity_history(user_id,account_id,recorded_at,equity,kind)
+                SELECT %s,%s,%s::timestamptz+n*interval '1 second',
+                       CASE n WHEN 101 THEN 11000 WHEN 102 THEN 8800 WHEN 103 THEN 1 ELSE 10000 END,
+                       CASE n WHEN 103 THEN 'replay' WHEN 104 THEN 'gap' ELSE 'live' END
+                FROM generate_series(0,2000) n""", (uid, account, start))
+            for seconds, net in ((60, "4.21"), (180, "-1.00"), (240, "0.00")):
+                self.db.execute("""INSERT INTO peak.trades(user_id,account_id,symbol,side,quantity,entry_price,
+                    exit_price,fees,funding,net,opened_at,closed_at)
+                    VALUES (%s,%s,'ETHUSDT',1,0.5,102,105,0.15,0.01,%s,%s,%s)""",
+                    (uid, account, net, start, start+timedelta(seconds=seconds)))
+            stats = admin.get(url + "?account=" + str(account)).json()["performance"]
+            self.assertEqual((stats["count"], stats["wins"], stats["meanMs"]), (3, 1, 160000))
+            self.assertEqual(Decimal(stats["grossProfit"]), Decimal("4.21"))
+            self.assertEqual(Decimal(stats["grossLoss"]), 1)
+            self.assertAlmostEqual(stats["drawdown"], 0.2)
+            self.assertTrue(stats["gaps"])
+            values = [p[1] for p in stats["points"]]
+            self.assertLess(len(values), 2000)
+            self.assertEqual((min(values), max(values)), (8800, 11000))
+            self.assertEqual(admin.get(url + "?period=1d").json()["performance"]["count"], 0)
+
     def test_directory_and_full_history(self):
         with client() as admin:
             login(admin, 72001)
@@ -195,6 +277,10 @@ class AdminTest(unittest.TestCase):
                                VALUES (%s,%s,%s,'ETHUSDT',-1,3,200,100)""", (uid, active, pid))
             self.db.execute("UPDATE peak.accounts SET progress=%s WHERE account_id=%s",
                             (Jsonb(dict(positions=[dict(id=str(pid), initialQty=1.5, initialEntry=210)])), active))
+            profile_data = admin.get(USERS + "/72002?account=" + str(archive)).json()
+            self.assertEqual(profile_data["performance"]["count"], 1001)
+            self.assertEqual(Decimal(profile_data["performance"]["grossLoss"]), 0)
+            self.assertEqual(admin.get(USERS + "/72002").json()["performance"]["accountId"], str(active))
             journal = USERS + "/72002/trades"
             data = admin.get(journal, params=dict(account=str(archive), page=41)).json()
             self.assertEqual(data["total"], 1001)
