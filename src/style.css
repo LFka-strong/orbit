@@ -25,7 +25,12 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 #top{display:flex;align-items:center;gap:12px;padding:calc(9px + var(--st)) 18px 9px;border-bottom:1px solid var(--edge);background:var(--panel)}
 #brand{letter-spacing:3px;color:var(--a);font-size:17px;white-space:nowrap}
 #topnav,#botnav{gap:2px;background:#141513;border-radius:15px;box-shadow:inset 0 0 0 1px #ffffff10}
-#topnav{display:flex;flex:1;max-width:652px;margin-inline:auto;padding:5px;font-size:15.5px}
+#topnav{display:flex;padding:5px;font-size:15.5px}
+/* Одинаковые боковые колонки удерживают меню по центру при любой ширине кнопок справа. */
+@media(width > 850px){
+ html{scrollbar-gutter:stable both-edges}
+ body:not(.login-only) #top{display:grid;grid-template-columns:minmax(var(--brand-width),1fr) minmax(0,652px) minmax(var(--brand-width),1fr)}
+}
 [data-go]{display:flex;flex:1 0 auto;align-items:center;justify-content:center;gap:.49em;min-width:44px;min-height:44px;padding:0 3px;border:0;background:transparent;color:var(--dim);line-height:1.22;letter-spacing:-.014em;white-space:nowrap}
 [data-go] svg{width:1.22em;height:1.22em;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #topnav [data-go=more]{gap:.37em}
@@ -38,11 +43,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
  [data-go].on{position:relative}
  [data-go].on::after{content:"";position:absolute;inset:2px;border:2px solid Highlight;border-radius:8px;pointer-events:none}
 }
-#status{color:var(--warn);font-size:12px;white-space:nowrap}
-@media(min-width:851px){#status{min-width:9em;text-align:center}}
-.top-actions,#retry{flex:none}
-.top-actions{display:flex;align-items:center;gap:10px}
-#retry{font-size:12px;padding:6px 10px}
+.top-actions{display:flex;flex:none;align-items:center;gap:10px;margin-inline-start:auto}
 .top-actions button{position:relative;padding:7px 10px}
 .top-actions svg{display:block}
 #profileBtn[aria-current]{color:var(--a);background:#292c23}
@@ -318,7 +319,7 @@ dialog:has(.tradeCard){padding:16px;max-width:94vw;max-height:92dvh}
 @media(max-width:850px){
  .chartControls{padding-bottom:4px}#exchangeClock{min-width:123px}#exchangeTime{font-size:15px}
  body{--nav-height:58px;padding-bottom:calc(var(--nav-height) + 12px + var(--sb))}
- #top{padding:calc(8px + var(--st)) 12px 8px;gap:8px}#topnav{display:none}#brand{flex:1;font-size:15px}#newBtn{display:none}
+ #top{padding:calc(8px + var(--st)) 12px 8px;gap:8px}#topnav{display:none}#brand{font-size:15px}#newBtn{display:none}
  #botnav{display:flex;position:fixed;left:0;right:0;bottom:0;border-radius:15px 15px 0 0;padding:6px max(4px,var(--sr)) calc(6px + var(--sb)) max(4px,var(--sl));z-index:6}
  #botnav button{flex-direction:column;gap:4px;min-height:var(--nav-height);padding:0;font-size:clamp(11px,3.42vw,14px)}
  #botnav svg{width:18px;height:18px}
@@ -335,7 +336,7 @@ dialog:has(.tradeCard){padding:16px;max-width:94vw;max-height:92dvh}
  .planet{right:-12px}.planet::before{width:900px;height:900px;left:-520px}.eqcard .seg{flex-wrap:nowrap}.eqcard .seg button{padding:5px 9px}.dashmain{gap:12px}.metrics{gap:8px}.mval b{font-size:19px}.mval small{font-size:12px}.metric .row,.metric p{font-size:11px}.mhead{font-size:12px}.strip .btns{width:100%}.strip .btns button:not(.more3){flex:1}.strip .cell{padding-left:12px}.strip{gap:12px}.cell b{font-size:14px}
  .step span{width:42px;height:42px;font-size:18px}.track{top:20px}.eqwrap{grid-template-columns:minmax(0,1fr) 46px;gap:8px}.xlab,.brush,.btimes{margin-right:54px}.xlab{font-size:11px}.xlab,.ylab{font-size:11px}.eqarea{height:200px}
 }
-@media(max-width:400px){#retry{display:none}#tabs [data-tab]{padding-inline:6px}}
+@media(max-width:400px){#tabs [data-tab]{padding-inline:6px}}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 
 /* ORBIT · mountain overview */
@@ -371,18 +372,16 @@ button,select,input{border-color:var(--edge)}button:hover{border-color:#747d5e}.
 @media(max-width:600px){#top{padding:calc(14px + var(--st)) 18px 14px;gap:12px}#brand{font-size:23px}#brand svg{width:38px;height:28px}.overview-caption{margin-bottom:8px}.overview .dashmain{gap:14px}.overview-hero{border-radius:18px}.overview-info{padding:20px 18px 12px;gap:16px}.overview-account{gap:10px}.overview-account select{font-size:18px;max-width:220px}.stage-badge{font-size:12px;padding:5px 9px}.overview-account .more3{margin-left:auto}.overview-balance{gap:8px 10px}.overview-balance>b{font-size:clamp(32px,10vw,39px);letter-spacing:-1px}.overview-balance>span{font-size:15px}.overview-balance small{font-size:12px}.overview-info .btns{flex-wrap:nowrap;gap:8px}.overview-info .btns button{font-size:13px;padding:11px 12px}.overview-side{grid-template-columns:1fr;gap:14px}.overview-side .card{padding:20px}.overview-side h2{font-size:19px}.overview .eqcard{min-height:420px;padding:20px 16px;border-radius:18px}.overview .eqcard>.cardhead>div>span{font-size:20px}.overview .eqarea{height:230px}.overview .eqwrap{grid-template-columns:52px minmax(0,1fr);gap:8px}.overview .ylab{font-size:10px}.overview .xlab,.overview .brush,.overview .btimes{margin-left:60px}.overview .eqcard>.cardhead{margin-bottom:24px}.overview .eqcard .seg{gap:4px}.overview .eqcard .seg button{padding:6px 10px}.overview .xlab{font-size:10px}.overview .btimes{font-size:9px}}
 
 /* Используем исходный логотип; широкие поля PNG скрывает рамка шапки. */
-#brand{position:relative;display:block;width:240px;height:42px;flex:0 1 240px;overflow:hidden}
+#top{--brand-width:240px}
+#brand{position:relative;display:block;width:var(--brand-width);height:42px;overflow:hidden}
 #brand img{position:absolute;width:112%;height:auto;max-width:none;left:-6%;top:50%;transform:translateY(-48%);display:block;mix-blend-mode:lighten}
-@media(max-width:1100px){#brand{width:200px;flex-basis:200px}}
-@media(max-width:600px){#brand{width:174px;height:32px;flex-basis:174px}#top{gap:12px}}
+@media(max-width:850px){#top{--brand-width:200px}}
+@media(max-width:600px){#top{--brand-width:174px}#brand{height:32px}}
 @media(850px < width <= 1200px){
- #top{gap:clamp(8px,calc(5vw - 35px),24px);padding-inline:clamp(10px,calc(6vw - 41px),30px)}
- #brand{flex-basis:clamp(154px,calc(25vw - 59px),240px)}
+ #top{--brand-width:clamp(154px,calc(25vw - 59px),240px);gap:clamp(8px,calc(5vw - 35px),24px);padding-inline:clamp(10px,calc(6vw - 41px),30px)}
  #topnav{font-size:clamp(13px,1.5vw,15.5px)}
 }
-@media(max-width:850px){#status{margin-left:auto;white-space:normal}}
 @media(max-width:480px){
  #top{gap:8px;padding-inline:12px}
- #status{font-size:11px;overflow-wrap:anywhere}
  .top-actions{gap:8px}
 }
