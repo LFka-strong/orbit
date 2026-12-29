@@ -252,10 +252,11 @@ function drop(){                                  // разорвать связ
  const s=socket;socket=null;try{s?.close()}catch{}
 }
 const FIELDS=['fund','timer','change','vol'];
+let feedFresh=false;
 function showStatus(){
  showClock();
- const [text,color]=online&&!fresh()?['● Данные устарели',warn]:online?['● Онлайн',green]:connecting?['Подключение…',warn]:['Нет связи',red];
- if($('status').textContent!==text){$('status').textContent=text;$('status').style.color=color;uiDirty=true}
+ const current=fresh();
+ if(feedFresh!==current){feedFresh=current;uiDirty=true}
  $('price').classList.toggle('stale',!fresh(pair.value));
 }
 function info(text){$('info').textContent=text;$('info').className=text?'alert':''}
@@ -504,4 +505,3 @@ $('check').onclick=async()=>{
  }catch(e){if(id===chartGen)box.textContent='Сверка не удалась: '+e.message}
 };
 pair.onchange=()=>{$('ordPrice').value='';orderTP.reset();orderSL.reset();uiDirty=true;S.pair=pair.value;if(S.remote)Chart.saveCH();pairLabel();rowsSig='';openChart(true)};
-$('retry').onclick=()=>{attempt=0;connect()};

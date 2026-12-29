@@ -40,6 +40,34 @@ async function device(browser,mini,launchData=initData){
   return page;
 }
 
+async function headerNavigation(page,mini){
+  const nav=page.locator(mini?'#botnav':'#topnav');
+  assert.equal(await page.locator('#top #status,#top #retry').count(),0);
+  assert.equal(await page.locator('#top').getByRole('button',{name:'Обновить'}).count(),0);
+  await nav.locator('[data-go="stats"]').click();
+  await nav.locator('[data-go="stats"][aria-current="page"]').waitFor();
+  for(const width of mini?[320,390,850]:[851,1024,1201,1440,1920]){
+    await page.setViewportSize({width,height:900});
+    const layout=await nav.evaluate(menu=>{
+      const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+      const brand=rect('#brand'),actions=rect('.top-actions'),bar=menu.getBoundingClientRect();
+      const screen=window.innerWidth;
+      return {
+        offset:Math.abs((bar.left+bar.right-screen)/2),
+        fits:brand.left>=0&&brand.right<=actions.left&&actions.right<=screen&&
+          menu.scrollWidth<=menu.clientWidth&&[...menu.children].every(b=>b.scrollWidth<=b.clientWidth),
+        between:brand.right<=bar.left&&bar.right<=actions.left
+      };
+    });
+    assert.ok(layout.offset<=1&&layout.fits&&(mini||layout.between),width+'px '+JSON.stringify(layout));
+  }
+  await nav.locator('[data-go="more"]').click();
+  await page.locator('#menu').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#menu').waitFor({state:'hidden'});
+  await page.setViewportSize({width:mini?390:1440,height:900});
+}
+
 async function profileNavigation(page,mini){
   const nav=page.locator(mini?'#botnav':'#topnav');
   const top=page.locator('#top');
@@ -91,6 +119,9 @@ async function drill(){
     await mini.goto(origin);
     await mini.getByText('Активных счетов нет').waitFor();
     await mini.locator('#banner').waitFor({state:'hidden'});
+    await headerNavigation(web,false);
+    await headerNavigation(mini,true);
+    console.log('HEADER_OK centered menu, actions and mobile navigation');
     await profileNavigation(web,false);
     await profileNavigation(mini,true);
     cycle(100);
