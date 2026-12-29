@@ -20,7 +20,7 @@ const AdminDesk=(()=>{
   return (n>=86400?Math.floor(n/86400)+' д ':'')+pad(Math.floor(n/3600)%24)+':'+pad(Math.floor(n/60)%60)+':'+pad(n%60);
  }
  let root,body,search,request,selected,query='',usersPage=1,tradePage=1,mode='closed',account='',pairFilter='';
- const screens={dashboard:'Сводка',users:'Пользователи',positions:'Открытые позиции',access:'Роли и доступ',system:'Состояние системы',reviews:'Антифрод',support:'Поиск для поддержки'};
+ const screens={dashboard:'Сводка',users:'Пользователи',positions:'Открытые позиции',access:'Роли и доступ',system:'Состояние системы',reviews:'Антифрод',finance:'Финансы',support:'Поиск для поддержки'};
  let monitor,screen='dashboard',direction=1,period='day',offset=0,metric='closures';
  const reviewStart=()=>({page:1,state:'',kind:'',item:''});
  let reviewView=reviewStart();
@@ -60,7 +60,7 @@ const AdminDesk=(()=>{
   request?.abort();request=null;
   const role=TelegramAuth.role();
   if(role==='support'){selected=null;screen='support'}
-  else if(screen==='support'||screen==='access'&&role!=='owner')screen='dashboard';
+  else if(screen==='support'||(screen==='access'||screen==='finance')&&role!=='owner')screen='dashboard';
   const backBtn=button(selected?'← '+screens[screen]:screen==='dashboard'||screen==='support'?'← В профиль':'← Сводка',back,{class:'desk-back'});
   const refresh=button([icon('M20 5v6h-6 M20 11a8 8 0 1 0-2 7'), 'Обновить'],()=>load(),{class:'desk-refresh'});
   const top=h('div',{class:'desk-bar'},backBtn,h('span',{class:'dim'},role==='owner'?'Владелец':role==='support'?'Поддержка':'Только просмотр'),refresh);
@@ -69,6 +69,7 @@ const AdminDesk=(()=>{
   body=h('div',{class:'desk-body','aria-live':'polite'});
   search=null;
   if(!selected&&screen==='dashboard')heading.append(h('div',{class:'dash-actions'},
+   role==='owner'&&button(screens.finance,()=>show('finance'),{class:'dash-finance'}),
    button(screens.reviews,()=>show('reviews'),{class:'dash-reviews'}),
    button(screens.system,()=>show('system'),{class:'dash-system'}),
    role==='owner'&&button(screens.access,()=>show('access'),{class:'dash-access'}),
@@ -84,6 +85,7 @@ const AdminDesk=(()=>{
   }
   root.replaceChildren(top,heading,body);
   if(!selected&&screen==='positions')monitor=positionMonitor();
+  if(!selected&&screen==='finance')monitor=adminFinance({api,body,denied,button,two,grid,stamp,msk,fmt,actor:TelegramAuth.actor()});
   if(!selected&&screen==='reviews')monitor=adminReviews({api,body,denied,button,two,grid,stamp,msk,pairName,fmt,pnl,priceText,elapsed,tradeTable,
    view:reviewView,owner:role==='owner',actor:TelegramAuth.actor(),openProfile:p=>detail(p,'accounts',p.accountId)});
   if(!selected&&screen==='system')monitor=systemMonitor({api,body,denied,msk});

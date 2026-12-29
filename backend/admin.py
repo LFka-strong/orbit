@@ -186,7 +186,8 @@ def change_role(request: Request, edit: RoleEdit, telegram_id: int = Path(ge=1, 
 def audit(request: Request, actor: int | None = Query(None, ge=1, le=TG_MAX),
           target: int | None = Query(None, ge=1, le=TG_MAX),
           action: Literal["migration", "bootstrap", "grant", "change", "revoke",
-                          "block", "unblock", "logout", "gift", "reset", "adjust", "review"] | None = None,
+                          "block", "unblock", "logout", "gift", "reset", "adjust", "review",
+                          "payout_approve", "payout_reject", "payout_credit"] | None = None,
           start: date | None = None, end: date | None = None, page: int = PAGE):
     with authorized(request, OWNER) as (db, ticket):
         if (start and end and start > end) or end == date.max:
@@ -233,6 +234,57 @@ def system_status(request: Request):
     # No cached measurements are served without fresh session and role checks.
     report.update(sampler.sample())
     return JSONResponse(report, headers=HEADERS)
+
+
+class PayoutDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected: Literal["pending", "approved"]
+    action: Literal["approve", "reject", "credit"]
+    reason: str | None = Field(default=None, max_length=300)
+
+
+@router.get("/finance")
+def finance(request: Request, source: Literal["pilot", "confirmed"] = "pilot",
+            section: Literal["purchase", "payout"] = "payout",
+            target: int | None = Query(None, ge=1, le=TG_MAX),
+            state: Literal["pending", "approved", "queued", "paid", "rejected", "stale"] | None = None,
+            start: date | None = None, end: date | None = None, page: int = PAGE):
+    with authorized(request, OWNER) as (db, ticket):
+        end = end or datetime.now(MSK).date()
+        if end == date.max or end.toordinal() < 30:
+            raise HTTPException(422, "invalid period", headers=HEADERS)
+        start = start or end - timedelta(days=29)
+        if not 0 <= (end-start).days < 366:
+            raise HTTPException(422, "invalid period", headers=HEADERS)
+        since = datetime.combine(start, time.min, MSK)
+        until = datetime.combine(end + timedelta(days=1), time.min, MSK)
+        report, = db.execute("SELECT peak.finance_report(%s,%s,%s,%s,%s,%s,%s,%s::integer)",
+                             (ticket, source, section, since, until, target, state, (page-1)*PAGE_SIZE)).fetchone()
+        return JSONResponse(dict(report, page=page, pageSize=PAGE_SIZE, source=source,
+                                 start=start.isoformat(), end=end.isoformat()), headers=HEADERS)
+
+
+@router.get("/finance/payouts/{item}")
+def payout_card(request: Request, item: UUID):
+    with authorized(request, OWNER) as (db, ticket):
+        record, = db.execute("SELECT peak.payout_card(%s,%s)", (ticket, item)).fetchone()
+        if not record:
+            raise HTTPException(404, "payout not found", headers=HEADERS)
+        return JSONResponse(record, headers=HEADERS)
+
+
+@router.post("/finance/payouts/{item}")
+def payout_decision(request: Request, item: UUID, edit: PayoutDecision):
+    ticket, actor = write_identity(request)
+    reason = edit.reason.strip() if edit.reason is not None else None
+    if (edit.action == "reject" and not reason) or (edit.action != "reject" and reason is not None) or (
+            reason and "\x00" in reason):
+        raise HTTPException(422, "invalid reason", headers=HEADERS)
+    with connect() as db:
+        outcome, = db.execute("SELECT peak.finance_decide(%s,%s,%s,%s,%s,%s)",
+                              (ticket, actor, item, edit.action, reason, edit.expected)).fetchone()
+    status = {"ok": 200, "expired": 401, "denied": 403, "invalid": 422, "missing": 404, "conflict": 409}
+    return JSONResponse({"outcome": outcome}, status_code=status[outcome], headers=HEADERS)
 
 
 ReviewState = Literal["checking", "dismissed", "confirmed"]

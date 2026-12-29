@@ -364,11 +364,15 @@ function payoutState(a){                           // null, если вывод 
  if(plan(a).trail){const today=a.bal-a.dayStart,best=Math.max(today,...Object.values(a.period));if(best>profit*.3+1e-6)return 'Лучший день больше 30 % прибыли, нужно набрать $'+Math.ceil(best/.3)}
  return null;
 }
+function payoutTerms(a){
+ const profit=a.bal-a.size,share=a.boost?90:80;
+ return {profit,share,days:a.days,amount:+(profit*(share/100)).toFixed(2)};
+}
 function payout(a){
  if(a?.remote)return ProfileSync.command({action:'payout',account_id:a.id});
 
  const why=tradeBlock(a)||payoutState(a);if(why)return why;
- const profit=a.bal-a.size,sum=+(profit*(a.boost?.9:.8)).toFixed(2);
+ const {profit,amount:sum}=payoutTerms(a);
  add(a.daily,dayKey(now()),a.bal-a.dayStart);curve(a);a.banked+=profit;a.bal=a.dayStart=a.hwm=a.size;a.days=0;a.period={};
  recordBalance(a);
  S.wallet+=sum;S.payouts.unshift({t:now(),sum,acc:label(a)});S.certs.unshift({accountId:a.id,t:now(),title:'Выплата',acc:label(a),sum});note('Выплата '+cash(sum)+' зачислена на баланс','ok');changed();return null;

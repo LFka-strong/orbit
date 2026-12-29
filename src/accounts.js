@@ -36,7 +36,7 @@ function overviewGoals(a,e){
  if(a.tour)return h('section',{class:'card overview-goals'},h('h2',{},'Цели турнира'),h('div',{class:'goal-block'},row('Результат',usd(e==null?null:e-a.size,true)),row('Закрыто сделок',String(a.hist.length)),row('До финиша',left(a.ends-now()))));
  return h('section',{class:'card overview-goals'},h('div',{class:'cardhead'},overviewHeading('Цели этапа','M4 22V3M4 4c5-4 9 4 16 0v11c-7 4-11-4-16 0'),h('button',{class:'text-btn',on:()=>go('rules')},'Правила ↗')),
   goal?h('div',{class:'goal-block'},row('Прибыль',usd(got)+' из '+usd(goal,false,0)),bar(got==null?0:got/goal,'good'),row('Осталось '+usd(got==null?null:Math.max(0,goal-got)),h('b',{class:'ok'},got==null?'—':whole(got/goal)))):
-   h('div',{class:'goal-block'},row('Статус',isFunded(a)?'Funded':st.name),h('p',{class:'dim'},a.demo?'Тренировочный счёт':payoutState(a)||'Доступно к выводу '+usd(share(a))),!a.demo&&isFunded(a)&&h('button',{class:'main',on:act(()=>payout(a))},'Вывести прибыль')),
+   h('div',{class:'goal-block'},row('Статус',isFunded(a)?'Funded':st.name),h('p',{class:'dim'},a.demo?'Тренировочный счёт':payoutState(a)||'Доступно к выводу '+usd(share(a))),!a.demo&&isFunded(a)&&h('button',{class:'main',on:act(()=>payout(a))},a.remote?'Запросить выплату':'Вывести прибыль')),
   h('div',{class:'goal-block'},row('Прибыльные дни',a.days+' из '+st.days),h('div',{class:'day-progress'},...Array.from({length:Math.max(1,st.days)},(_,i)=>h('i',{class:i<a.days?'done':''}))),h('small',{},remaining?'Ещё '+remaining+' '+plural(remaining,'день','дня','дней')+' от '+usd(a.size*WIN_DAY,false,0):'Условие выполнено')));
 }
 function overviewLimits(a,e){
@@ -63,7 +63,7 @@ function strip(a,e){
   a.tour?cell('До финиша',left(a.ends-now())):goal?cell('До цели',got==null?'—':got>=goal-1e-6?'Цель взята':usd(goal-got)):cell('Ваша доля прибыли',usd(share(a))),
   cell('Сброс дня',left(midnight_-now())),
   h('div',{class:'btns'},h('button',{id:'accMore',class:'more3','aria-label':'Действия со счётом','aria-haspopup':'menu','aria-expanded':String(menuBtn?.id==='accMore'),on:ev=>accMenu(ev.currentTarget,a)},'•••'),
-   funded&&h('button',{on:act(()=>payout(a))},'Вывести'),h('button',{class:'tradeBtn',on:()=>{S.active=a.id;go('trade')}},'Торговать ↗')));
+   funded&&h('button',{on:act(()=>payout(a))},a.remote?'Запросить выплату':'Вывести'),h('button',{class:'tradeBtn',on:()=>{S.active=a.id;go('trade')}},'Торговать ↗')));
 }
 function accMenu(btn,a){
  const it=(t,fn,c='')=>h('button',{role:'menuitem',class:c,on:()=>{closeMenu();fn()}},t);
