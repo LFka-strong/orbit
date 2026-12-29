@@ -32,5 +32,6 @@ PGUSER=peak_backup PGPASSWORD="$backup_pass" PGHOST=127.0.0.1 PGDATABASE=peak_ci
 python -m unittest backend.test_browser -v
 python -m unittest backend.test_rollout -v
 python -m unittest backend.test_telemetry -v
+python -m unittest backend.test_reviews -v
 python -m unittest backend.test_operations -v
 python -m unittest backend.test_admin -v

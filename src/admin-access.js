@@ -2,8 +2,8 @@
 function adminAccess({api,body,denied,button,two,grid,stamp,title,support,actor}){
  const roles={owner:'Владелец',admin:'Администратор',support:'Поддержка',none:'Без доступа',viewer:'Просмотр'};
  const reasons={duties:'Смена обязанностей',temporary:'Временная замена',review:'Проверка прав',departure:'Завершение работы',security:'Безопасность'};
- const actions={...adminActions,grant:'Назначение',change:'Изменение',revoke:'Отзыв',bootstrap:'Первый владелец',migration:'Перенос прав'};
- const outcomes={...adminErrors,ok:'Выполнено',denied:'Нет прав',last_owner:'Последний владелец',self:'Своя роль',conflict:'Роль изменилась',missing:'Нет профиля'};
+ const actions={...adminActions,review:'Разбор сигнала',grant:'Назначение',change:'Изменение',revoke:'Отзыв',bootstrap:'Первый владелец',migration:'Перенос прав'};
+ const outcomes={...adminErrors,ok:'Выполнено',denied:'Нет прав',last_owner:'Последний владелец',self:'Своя роль',conflict:'Данные изменились',missing:'Нет профиля'};
  const options=map=>Object.entries(map).map(([value,label])=>h('option',{value},label));
  const field=(label,control)=>h('label',{class:'desk-two'},h('small',{class:'dim'},label),control);
  const idInput=label=>h('input',{'aria-label':label,placeholder:'Telegram ID',inputMode:'numeric',pattern:'[1-9][0-9]{0,18}',maxLength:19});
@@ -74,6 +74,7 @@ function adminAccess({api,body,denied,button,two,grid,stamp,title,support,actor}
    ]})),'access-table'):hint('Счетов пока нет'));
  }
  function auditChange(e){
+  if(e.action==='review')return reviewStates[e.before]+' → '+reviewStates[e.after];
   if(e.action in adminActions){
    if(e.outcome!=='ok')return '—';
    const format=v=>({blocked:'Заблокирован',active:'Активен'})[v]??v;
@@ -90,7 +91,7 @@ function adminAccess({api,body,denied,button,two,grid,stamp,title,support,actor}
     data.items.map(e=>({cells:[stamp(e.at),e.actor||'Владелец БД',e.target,
      two(actions[e.action],e.requested&&(roles[e.requested]||e.requested)),
      auditChange(e),
-     reasons[e.reason]||adminReasons[e.reason]||({legacy:'Перенос прав',setup:'Первичная настройка'})[e.reason],
+     reasons[e.reason]||adminReasons[e.reason]||({manual:'Ручная проверка',legacy:'Перенос прав',setup:'Первичная настройка'})[e.reason],
      h('b',{class:e.outcome==='ok'?'ok':'live-warn'},outcomes[e.outcome])
     ]})),'access-table'):hint('Событий по выбранным фильтрам нет'),
    (pages>1||page>1)&&h('div',{class:'desk-pages'},

@@ -186,7 +186,7 @@ def change_role(request: Request, edit: RoleEdit, telegram_id: int = Path(ge=1, 
 def audit(request: Request, actor: int | None = Query(None, ge=1, le=TG_MAX),
           target: int | None = Query(None, ge=1, le=TG_MAX),
           action: Literal["migration", "bootstrap", "grant", "change", "revoke",
-                          "block", "unblock", "logout", "gift", "reset", "adjust"] | None = None,
+                          "block", "unblock", "logout", "gift", "reset", "adjust", "review"] | None = None,
           start: date | None = None, end: date | None = None, page: int = PAGE):
     with authorized(request, OWNER) as (db, ticket):
         if (start and end and start > end) or end == date.max:
@@ -233,6 +233,47 @@ def system_status(request: Request):
     # No cached measurements are served without fresh session and role checks.
     report.update(sampler.sample())
     return JSONResponse(report, headers=HEADERS)
+
+
+ReviewState = Literal["checking", "dismissed", "confirmed"]
+
+
+class Decision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state: ReviewState
+    revision: int = Field(strict=True, ge=0, le=2**31-1)
+    comment: str = Field(min_length=1, max_length=500)
+
+
+@router.get("/reviews")
+def reviews(request: Request, state: Literal["new"] | ReviewState | None = None,
+            kind: Literal["match", "opposite", "short", "copy"] | None = None, page: int = PAGE):
+    with authorized(request) as (db, ticket):
+        report, = db.execute("SELECT peak.review_list(%s,%s,%s,%s::integer)",
+                             (ticket, state, kind, (page-1)*PAGE_SIZE)).fetchone()
+        return JSONResponse(dict(report, page=page, pageSize=PAGE_SIZE), headers=HEADERS)
+
+
+@router.get("/reviews/{item}")
+def review(request: Request, item: int = Path(ge=1, le=TG_MAX)):
+    with authorized(request) as (db, ticket):
+        record, = db.execute("SELECT peak.review_card(%s,%s)", (ticket, item)).fetchone()
+        if not record:
+            raise HTTPException(404, "signal not found", headers=HEADERS)
+        return JSONResponse(record, headers=HEADERS)
+
+
+@router.post("/reviews/{item}")
+def decide(request: Request, edit: Decision, item: int = Path(ge=1, le=TG_MAX)):
+    ticket, actor = write_identity(request)
+    note = edit.comment.strip()
+    if not note or "\x00" in note:
+        raise HTTPException(422, "invalid comment", headers=HEADERS)
+    with connect() as db:
+        outcome, = db.execute("SELECT peak.decide_review(%s,%s,%s,%s::integer,%s,%s)",
+                              (ticket, actor, item, edit.revision, edit.state, note)).fetchone()
+    status = {"ok": 200, "expired": 401, "denied": 403, "missing": 404, "conflict": 409, "invalid": 422}
+    return JSONResponse({"outcome": outcome}, status_code=status[outcome], headers=HEADERS)
 
 
 @router.get("/positions")
@@ -303,12 +344,19 @@ def user_card(request: Request, telegram_id: int = Path(ge=1, le=2**63-1),
 @router.get("/users/{telegram_id}/trades")
 def trades(request: Request, telegram_id: int = Path(ge=1, le=2**63-1),
            state: Literal["closed", "open"] = "closed", account: UUID | None = None,
-           pair: str = Query("", pattern="^[A-Z0-9]{0,32}$"), page: int = PAGE):
+           pair: str = Query("", pattern="^[A-Z0-9]{0,32}$"), page: int = PAGE,
+           source: int | None = Query(None, ge=1, le=TG_MAX)):
     with authorized(request) as (db, ticket):
         target = db.execute("SELECT * FROM peak.admin_people(%s,'',%s,0)",
                             (ticket, telegram_id)).fetchone()
         if not target:
             raise HTTPException(404, "profile not found", headers=HEADERS)
+        if source is not None:
+            if account or pair or state != "closed":
+                raise HTTPException(422, "incompatible journal filters", headers=HEADERS)
+            rows = db.execute("SELECT * FROM peak.review_journal(%s,%s,%s,%s::integer)",
+                              (ticket, telegram_id, source, (page-1)*PAGE_SIZE)).fetchall()
+            return result(rows, page, activity, profile=person(target))
         accounts = [dict(id=str(aid), plan=plan, size=number(size), demo=demo, created=at.isoformat())
                     for aid, plan, size, demo, at in db.execute(
                         "SELECT * FROM peak.admin_accounts(%s,%s)", (ticket, telegram_id))]

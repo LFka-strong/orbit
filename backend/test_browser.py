@@ -36,6 +36,18 @@ class BrowserTest(unittest.TestCase):
                 login(inspector, 61003)
             db.execute("INSERT INTO peak.admin_users SELECT user_id FROM peak.users WHERE telegram_id=61002")
             db.execute("SELECT peak.bootstrap_owner(61003)")
+            # A separate fixture user, never signed in on any of the browser clients.
+            db.execute("""WITH fixture AS (
+                INSERT INTO peak.users(telegram_id) VALUES(61515) RETURNING user_id
+            ), a AS (
+                INSERT INTO peak.accounts(user_id,plan,size,balance,status)
+                SELECT user_id,'base',5000,5000,'closed' FROM fixture
+                RETURNING user_id,account_id)
+                INSERT INTO peak.trades(user_id,account_id,symbol,side,quantity,entry_price,exit_price,
+                                        fees,funding,net,opened_at,closed_at)
+                SELECT user_id,account_id,'ETHUSDT',1,1,100,101,0,0,1,'2024-01-03','2024-01-03 00:00:04' FROM a""")
+            while db.execute("SELECT peak.scan_reviews()").fetchone()[0]:
+                pass
             self.run_clients()
             uid, = db.execute("SELECT user_id FROM peak.users WHERE telegram_id=61001").fetchone()
             self.assertEqual(db.execute("SELECT balance FROM peak.wallets WHERE user_id=%s", (uid,)).fetchone(), (780,))
