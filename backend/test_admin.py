@@ -17,6 +17,7 @@ from .test_sync import login, stream
 from .test_telegram import AUTH, ENV, client
 
 DASH = "/api/trading/admin/dashboard"
+POSITIONS = "/api/trading/admin/positions"
 USERS = "/api/trading/admin/users"
 
 
@@ -44,7 +45,7 @@ class AdminTest(unittest.TestCase):
             uid = self.grant(71001)
             self.assertTrue(profile(admin)["admin"])
             self.assertNotIn("admin", profile(user))
-            for path in (USERS, journal, DASH, USERS + "/71002"):
+            for path in (USERS, journal, DASH, POSITIONS, USERS + "/71002"):
                 self.assertEqual(replay.get(path).status_code, 401)
                 self.assertEqual(user.get(path, headers={"X-Peak-Profile": "71001"}).status_code, 403)
                 response = admin.get(path)
@@ -59,6 +60,7 @@ class AdminTest(unittest.TestCase):
                                             (ticket,)).fetchall(), [])
                 self.assertEqual(db.execute("SELECT * FROM peak.admin_activity(%s,61001,false,NULL,'',0)",
                                             (ticket,)).fetchall(), [])
+                self.assertIsNone(db.execute("SELECT peak.admin_positions(%s)", (ticket,)).fetchone()[0])
                 self.assertIsNone(db.execute("SELECT peak.admin_dashboard(%s,now(),now(),true)",
                                              (ticket,)).fetchone()[0])
                 self.assertIsNone(db.execute("SELECT peak.admin_profile(%s,71001,0)",
@@ -76,6 +78,7 @@ class AdminTest(unittest.TestCase):
             self.db.execute("DELETE FROM peak.admin_users WHERE user_id=%s", (uid,))
             self.assertNotIn("admin", profile(admin))
             self.assertEqual(admin.get(DASH).status_code, 403)
+            self.assertEqual(admin.get(POSITIONS).status_code, 403)
             self.assertEqual(admin.get(journal).status_code, 403)
             self.grant(71001)
             replay.cookies.set(SESSION, admin.cookies[SESSION])
