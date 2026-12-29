@@ -182,6 +182,10 @@ function pageNew(){
 }
 
 // ───────── статистика ─────────
+function tradeIndicators(count,wins,grossProfit,grossLoss,meanMs){
+ return {winRate:count?pct(wins/count,false,1):'—',factor:grossLoss?(grossProfit/grossLoss).toFixed(2):'—',
+  holding:count?dur(meanMs):'—'};
+}
 function pageStats(){
  const t=now();
  // Таймер экрана может опередить ближайший тик счёта на границе суток.
@@ -193,6 +197,7 @@ function pageStats(){
  const curveStats=capitalCurve(a,statRange,t,stats);
  const w=H.filter(t=>t.net>0),l=H.filter(t=>t.net<=0),sum=(x,f)=>x.reduce((s,t)=>s+f(t),0),gw=sum(w,t=>t.net),gl=-sum(l,t=>t.net);
  const avgW=w.length?gw/w.length:0,avgL=l.length?gl/l.length:0;
+ const {winRate,factor,holding}=tradeIndicators(H.length,w.length,gw,gl,H.length?sum(H,t=>t.closed-t.opened)/H.length:null);
  const kp=(k,v,c,tip)=>h('section',{class:'card kpi',title:tip},h('span',{},k),h('b',{class:c||''},v));
  const sel=h('select',{class:'account-picker','aria-label':'Счёт',onchange:x=>{statAcc=x.target.value;month=null;document.activeElement?.blur();render()}},...all.slice().reverse().map(x=>h('option',{value:x.id,selected:x===a},label(x)+' · '+(x.status==='active'?stage(x).name:x.status==='failed'?'провален':'закрыт'))));
  const long=H.filter(t=>t.side>0).length;
@@ -201,7 +206,7 @@ function pageStats(){
  return [h('div',{class:'head'},h('div',{},h('h1',{},'Статистика'),h('div',{class:'chips'},chip(label(a)),chip(a.status==='active'?stage(a).name:a.status==='failed'?'Провален':'Закрыт',a.status==='failed'?'red':'blue'))),sel),
   h('div',{class:'head'},ranges,h('small',{class:'dim'},statsWhen(stats.start)+' — '+statsWhen(stats.until))),
   ...stats.warnings.map(text=>h('small',{class:'dim'},text)),
-  h('div',{class:'six'},kp('Средний PnL',H.length?usd(sum(H,t=>t.net)/H.length,true):'—',H.length?tone(sum(H,t=>t.net)):'','Средний итог сделки после комиссий и фандинга'),kp('Прибыль к убытку',avgL&&avgW?(avgW/avgL).toFixed(2):'—','','Средняя прибыльная сделка к средней убыточной'),kp('Прибыльных',H.length?pct(w.length/H.length,false,1):'—'),kp('Профит-фактор',gl?(gw/gl).toFixed(2):'—','','Сумма прибылей к сумме убытков'),kp('Лучший день',usd(best,true),tone(best)),kp('Среднее удержание',H.length?dur(sum(H,t=>t.closed-t.opened)/H.length):'—')),
+  h('div',{class:'six'},kp('Средний PnL',H.length?usd(sum(H,t=>t.net)/H.length,true):'—',H.length?tone(sum(H,t=>t.net)):'','Средний итог сделки после комиссий и фандинга'),kp('Прибыль к убытку',avgL&&avgW?(avgW/avgL).toFixed(2):'—','','Средняя прибыльная сделка к средней убыточной'),kp('Прибыльных',winRate),kp('Профит-фактор',factor,'','Сумма прибылей к сумме убытков'),kp('Лучший день',usd(best,true),tone(best)),kp('Среднее удержание',holding)),
   h('div',{class:'split even'},curveCard(curveStats),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
   calendar(a,daily,stats.until,H),
   H.length>0&&card('Закрытые сделки',histTable(H.slice(0,100),statsWhen))].filter(Boolean);

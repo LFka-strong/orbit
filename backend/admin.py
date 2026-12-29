@@ -1,6 +1,6 @@
 """Read-only trading desk. The server verifies the actor on every request."""
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -114,6 +114,44 @@ def users(request: Request, q: str = Query("", max_length=80), page: int = PAGE)
         rows = db.execute("SELECT * FROM peak.admin_people(%s,%s,NULL,%s::integer)",
                           (ticket, q.strip().lower(), (page-1)*PAGE_SIZE)).fetchall()
         return result(rows, page, person)
+
+
+def account_window(updated, account, period):
+    now = updated.astimezone(MSK)
+    start = datetime.fromisoformat(account["created"]).astimezone(MSK)
+    end = now
+    if account["closed"] is not None:
+        end = min(end, datetime.fromtimestamp(account["closed"]/1000, MSK))
+    if period == "1h":
+        start = max(start, now.replace(minute=0, second=0, microsecond=0))
+    elif period != "all":
+        start = max(start, dashboard_window(now, "week" if period == "1w" else "day", 0)[0])
+    return start, end
+
+
+@router.get("/users/{telegram_id}")
+def user_card(request: Request, telegram_id: int = Path(ge=1, le=2**63-1),
+              account: UUID | None = None, period: Literal["1h", "1d", "1w", "all"] = "all",
+              page: int = PAGE, section: Literal["accounts", "wallet"] = "accounts"):
+    with authorized(request) as (db, ticket):
+        target = db.execute("SELECT * FROM peak.admin_people(%s,'',%s,0)",
+                            (ticket, telegram_id)).fetchone()
+        if not target:
+            raise HTTPException(404, "profile not found", headers=HEADERS)
+        card, updated = db.execute("SELECT peak.admin_profile(%s,%s,%s::integer),now()",
+                                   (ticket, telegram_id, (page-1)*PAGE_SIZE)).fetchone()
+        accounts = card["accounts"]
+        selected = next((a for a in accounts if account is None or a["id"] == str(account)), None)
+        if account and not selected:
+            raise HTTPException(404, "account not found", headers=HEADERS)
+        performance = None
+        if selected and section == "accounts":
+            start, end = account_window(updated, selected, period)
+            performance, = db.execute("SELECT peak.admin_performance(%s,%s,%s,%s,%s)",
+                                      (ticket, telegram_id, UUID(selected["id"]), start, end)).fetchone()
+            performance.update(accountId=selected["id"], start=start.isoformat(), end=end.isoformat())
+        card.update(profile=person(target), page=page, pageSize=PAGE_SIZE, performance=performance)
+        return JSONResponse(card, headers=HEADERS)
 
 
 @router.get("/users/{telegram_id}/trades")

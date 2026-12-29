@@ -21,13 +21,14 @@ const AdminDesk=(()=>{
  }
  let root,body,search,request,selected,query='',usersPage=1,tradePage=1,mode='closed',account='',pairFilter='';
  let users=false,period='day',offset=0,metric='closures';
+ let section='accounts',cardAccount='',range='all',walletPage=1;
  function suspend(){
   request?.abort();request=null;
   root?.replaceChildren();root=body=search=null;
  }
  function leave(){
   suspend();selected=null;users=false;period='day';offset=0;metric='closures';
-  query=account=pairFilter='';usersPage=tradePage=1;
+  query=account=pairFilter=cardAccount='';usersPage=tradePage=walletPage=1;
  }
  function back(){
   if(!selected&&!users)return go('profile');
@@ -39,10 +40,10 @@ const AdminDesk=(()=>{
   if(!TG)history.pushState({...history.state,deskUsers:true,deskDetail:false},'');
   users=true;mount();
  }
- function detail(person){
+ function detail(person,tab='accounts'){
   if(!TG)history.pushState({...history.state,deskUsers:users,deskDetail:true},'');
   selected=person;tradePage=1;mode=person.trades||!person.positions?'closed':'open';
-  account=pairFilter='';
+  section=tab;range='all';walletPage=1;cardAccount=account=pairFilter='';
   mount();
  }
  addEventListener('popstate',()=>{
@@ -77,14 +78,19 @@ const AdminDesk=(()=>{
   request?.abort();
   const controller=request=new AbortController();
   const overview=!selected&&!users;
+  const card=selected&&section!=='trades';
   const params=new URLSearchParams(overview?{period,offset}:{page:selected?tradePage:usersPage});
-  if(selected){
+  if(card){
+   params.set('section',section);params.set('period',range);params.set('page',walletPage);
+   if(section==='accounts'&&cardAccount)params.set('account',cardAccount);
+  }else if(selected){
    params.set('state',mode);
    if(account)params.set('account',account);
    if(pairFilter)params.set('pair',pairFilter);
   }else if(users&&query)params.set('q',query);
-  const path=api+(overview?'/dashboard':selected?'/users/'+selected.telegramId+'/trades':'/users')+'?'+params;
-  body.replaceChildren(h('p',{class:'desk-empty dim'},'Загрузка…'));
+  const path=api+(overview?'/dashboard':selected?'/users/'+selected.telegramId+(card?'':'/trades'):'/users')+'?'+params;
+  const tabs=selected?[cardTabs()]:[];
+  body.replaceChildren(...tabs,h('p',{class:'desk-empty dim'},'Загрузка…'));
   const timer=setTimeout(()=>controller.abort(),12000);
   try{
    const response=await fetch(path,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
@@ -100,10 +106,10 @@ const AdminDesk=(()=>{
     selected=data.profile;
     root.querySelector('h1').textContent=title(selected);
    }
-   body.replaceChildren(...(overview?dashboard(data):selected?journal(data):directory(data)));
+   body.replaceChildren(...tabs,...(overview?dashboard(data):card?personCard(data):selected?journal(data):directory(data)));
   }catch(error){
    if(request!==controller)return;
-   body.replaceChildren(h('div',{class:'desk-empty'},h('p',{},'Не удалось загрузить данные.'),button('Повторить',()=>load())));
+   body.replaceChildren(...tabs,h('div',{class:'desk-empty'},h('p',{},'Не удалось загрузить данные.'),button('Повторить',()=>load())));
   }finally{clearTimeout(timer)}
  }
  const msk=t=>time.format(new Date(t));
@@ -173,13 +179,13 @@ const AdminDesk=(()=>{
    ...d.recent.map(r=>button([
     two(title(r),'TG ID '+r.telegramId),h('span',{},pairName(r.pair)),h('small',{class:'dim'},msk(r.closed)+' МСК'),
     pnl(r.net),h('span',{'aria-hidden':'true'},'→')
-   ],()=>detail(r),{class:'dash-trade'})));
+   ],()=>detail(r,'trades'),{class:'dash-trade'})));
   return [stats,controls,h('div',{class:'dash-panels'},activity(d),results),...(d.recent.length?[recent]:[])];
  }
  function nav(data){
   const {page,pageSize,total}=data,pages=Math.ceil(total/pageSize);
   if(pages<=1&&page===1)return null;
-  const jump=n=>{if(selected)tradePage=n;else usersPage=n;scrollTo(0,0);load()};
+  const jump=n=>{if(selected&&section==='wallet')walletPage=n;else if(selected)tradePage=n;else usersPage=n;scrollTo(0,0);load()};
   return h('div',{class:'desk-pages'},button('← Назад',()=>jump(page-1),{disabled:page===1}),
    h('span',{class:'dim'},pages?page+' из '+pages:'Страница '+page),
    button('Далее →',()=>jump(page+1),{disabled:page>=pages}));
@@ -204,6 +210,72 @@ const AdminDesk=(()=>{
  function filter(name,value,options,change){
   return h('select',{'aria-label':name,onchange:e=>{change(e.target.value);tradePage=1;load()}},
    ...[['',name],...options].map(([key,text])=>h('option',{value:key,selected:key===value},text)));
+ }
+ function cardTabs(){
+  return h('div',{class:'desk-tabs person-tabs',role:'group','aria-label':'Раздел карточки'},
+   ...[['accounts','Счета'],['wallet','Баланс'],['trades','Журнал сделок']].map(([key,label])=>
+    button(label,()=>{if(section!==key){section=key;load()}},{'aria-pressed':String(section===key)})));
+ }
+ function personCard(data){
+  const summary=h('div',{class:'person-summary'},
+   two(usd(data.balance==null?null:Number(data.balance)),'Баланс профиля'),
+   two(msk(data.profile.registered),'Регистрация · МСК'),
+   two(data.lastLogin?msk(data.lastLogin):'Нет данных','Последний вход · МСК'));
+  if(section==='wallet'){
+   const reasons={welcome:'Стартовый баланс',challenge:'Покупка челленджа',payout:'Выплата'};
+   const rows=data.items.map(t=>({cells:[stamp(t.at),reasons[t.kind]||t.kind||'Нет данных',pnl(t.amount),usd(Number(t.balance))]}));
+   return [summary,h('div',{class:'desk-line dim'},'Операций: '+data.total,'МСК · USD'),
+    rows.length?grid(['Дата','Основание','Изменение','Баланс после'],rows,'person-wallet'):
+     h('div',{class:'desk-empty'},'Нет записей об изменении баланса'),nav(data)].filter(Boolean);
+  }
+  if(!data.accounts.length)return [summary,h('div',{class:'desk-empty'},'У пользователя пока нет счетов')];
+  const perf=data.performance;
+  cardAccount=perf.accountId;
+  const chosen=data.accounts.find(a=>a.id===cardAccount);
+  const statuses={active:'Активен',failed:'Провален',closed:'Закрыт',finished:'Завершён'};
+  const item=a=>{
+   const plan=PLANS[a.plan],stageName=plan?.stages[a.stage]?.name||'Этап неизвестен';
+   const label=(a.demo?'Демо · ':'')+(plan?.name||a.plan)+' · '+cash(Number(a.size));
+   const failed=a.status==='failed';
+   return button([
+    h('span',{class:'person-plan'},label),
+    h('small',{class:'dim'},stageName+' · '+a.id.slice(0,8)),
+    h('small',{class:failed?'bad':a.status==='active'?'ok':'dim'},statuses[a.status]||a.status),
+    failed&&h('small',{class:'person-reason'},a.reason||'Причина не указана')
+   ],()=>{if(a.id!==cardAccount){cardAccount=a.id;load()}},{'aria-pressed':String(a.id===cardAccount)});
+  };
+  const accounts=h('div',{class:'person-list',role:'group','aria-label':'Счета пользователя'},...data.accounts.map(item));
+  const controls=h('div',{class:'seg',role:'group','aria-label':'Период статистики'},
+   ...[['1h','1 час'],['1d','1 день'],['1w','1 неделя'],['all','Всё']].map(([key,label])=>
+    button(label,()=>{if(key!==range){range=key;load()}},{class:range===key?'on':'','aria-pressed':String(range===key)})));
+  const journalBtn=button('Сделки счёта →',()=>{
+   account=cardAccount;mode='closed';pairFilter='';tradePage=1;section='trades';load();
+  },{class:'desk-link'});
+  const header=h('div',{class:'person-controls'},controls,journalBtn);
+  return [summary,h('div',{class:'person-content'},accounts,
+   h('section',{class:'person-report'},header,...performanceReport(chosen,perf)))];
+ }
+ function performanceReport(a,p){
+  const start=Date.parse(p.start),until=Date.parse(p.end);
+  if(start>until)return [h('div',{class:'desk-empty'},'Счёт закрыт до начала периода.')];
+  const {winRate,factor,holding}=tradeIndicators(p.count,p.wins,Number(p.grossProfit),Number(p.grossLoss),p.meanMs);
+  const metrics=h('div',{class:'person-metrics'},two(pct(p.drawdown),'Макс. просадка'),
+   two(winRate,'Прибыльных'),two(factor,'Профит-фактор'),two(holding,'Среднее удержание'));
+  const warnings=[];
+  if(!p.count)warnings.push('За период нет закрытий.');
+  else if(!Number(p.grossLoss))warnings.push('Убыточных закрытий нет, профит-фактор не определён.');
+  if(p.count>1000)warnings.push('Учтён полный журнал. В статистике пользователя видны последние 1 000 закрытий.');
+  const points=p.points,capital=points.at(-1)?.[1];
+  if(points.length<2)warnings.push('Для расчёта просадки нужно минимум два замера капитала.');
+  else if(a.equitySince==null||a.equitySince>start||p.gaps)
+   warnings.push('Замеры капитала неполные. Просадка рассчитана по доступным точкам.');
+  if(a.status!=='active'&&a.closed==null)warnings.push('Время закрытия счёта неизвестно.');
+  const chart=points.length?curveCard({start,until,points,capital,sampled:true,
+   change:points.length>1?balanceChange(capital,points[0][1]):null}):h('div',{class:'desk-empty dim'},'Нет данных о капитале');
+  const help=h('details',{class:'person-help dim'},h('summary',{},'Как рассчитаны показатели · закрытий: '+fmt(p.count)),
+   h('p',{},'Каждое частичное закрытие учитывается отдельно по времени закрытия. Результат включает комиссии и фандинг. Доля прибыльных — процент закрытий с чистой прибылью. Профит-фактор — сумма прибылей, делённая на сумму убытков по модулю.'),
+   h('p',{},'Удержание — среднее время от открытия до каждого закрытия. Просадка — максимальное падение капитала от предшествующего пика в процентах за период. Кривая показывает сохранённые замеры, включая результаты прошлых этапов. Периоды начинаются с границы часа, суток или понедельника по МСК.'));
+  return [metrics,chart,...warnings.map(text=>h('small',{class:'dim'},text)),help];
  }
  function journal(data){
   const user=data.profile,open=mode==='open',accounts=new Map(data.accounts.map(a=>[a.id,

@@ -189,6 +189,36 @@ async function drill(){
     await search.press('Enter');
     await inspector.waitForFunction(()=>document.querySelectorAll('.desk-user').length===1);
     await inspector.locator('.desk-user').click();
+    const summary=inspector.locator('.person-summary');
+    await summary.waitFor();
+    assert.match(await summary.innerText(),/780,00/);
+    assert.doesNotMatch(await summary.innerText(),/Нет данных/);
+    const cardTabs=inspector.locator('.person-tabs');
+    const metrics=inspector.locator('.person-metrics');
+    await inspector.locator('.person-report .curve').waitFor();
+    await again.locator('#topnav [data-go="stats"]').click();
+    const traderStats=again.locator('.six .kpi b');
+    await traderStats.first().waitFor();
+    const personal=await traderStats.allTextContents();
+    assert.equal(personal.length,6);
+    const adminValues=await metrics.locator('.desk-two').evaluateAll(nodes=>nodes.map(el=>el.firstChild.textContent));
+    assert.deepEqual(adminValues.slice(1),[personal[2],personal[3],personal[5]]);
+    assert.equal(adminValues[1],'100.0%');
+    assert.equal(adminValues[2],'—');
+    for(const width of [1440,320]){
+      await inspector.setViewportSize({width,height:820});
+      assert.ok(await inspector.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
+    }
+    await cardTabs.getByText('Баланс',{exact:true}).click();
+    const wallet=inspector.locator('.person-wallet');
+    await wallet.waitFor();
+    assert.match(await wallet.innerText(),/Покупка челленджа/);
+    assert.match(await wallet.innerText(),/Стартовый баланс/);
+    await cardTabs.getByText('Счета',{exact:true}).click();
+    await inspector.getByRole('button',{name:'1 неделя',exact:true}).click();
+    await inspector.getByRole('button',{name:'1 неделя',pressed:true}).waitFor();
+    await inspector.getByRole('button',{name:'Сделки счёта →'}).click();
+    console.log('PROFILE_OK account, wallet, trader metrics, responsive, journal');
     const trade=inspector.locator('.desk-trades tbody tr');
     await trade.waitFor();
     assert.match(await trade.innerText(),/BTC\/USDT/);
