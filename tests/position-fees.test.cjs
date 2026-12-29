@@ -73,6 +73,31 @@ test('partial closes allocate the entry fee once and charge each exit on its own
  near(a.hist[0].net+a.hist[1].net,a.bal-a.size);
 });
 
+test('the first fill survives additions and multiple partial closes',()=>{
+ const s=setup(),{a}=s;
+ assert.equal(s.open(),null);
+ s.fill(110,0);
+ assert.equal(s.open({margin:550}),null);
+ const p=a.positions[0];
+ assert.equal(p.entry,105);assert.equal(p.qty,20);
+ s.close(106,4);s.close(107,5);s.close(108);
+ assert.equal(a.hist.length,3);
+ for(const trade of a.hist){
+  assert.equal(trade.initialQty,10);assert.equal(trade.initialEntry,100);
+  assert.equal(trade.entry,105);
+ }
+ assert.equal(a.hist.reduce((sum,t)=>sum+t.qty,0),20);
+ near(a.hist.reduce((sum,t)=>sum+t.net,0),a.bal-a.size);
+});
+
+test('legacy positions never invent a first fill',()=>{
+ const s=setup();assert.equal(s.open(),null);
+ delete s.a.positions[0].initialQty;delete s.a.positions[0].initialEntry;
+ s.close(110,4);
+ assert.equal(s.a.hist[0].initialQty,undefined);
+ assert.equal(s.a.hist[0].initialEntry,undefined);
+});
+
 test('previously charged fees survive a new fill and are not recalculated at exit',()=>{
  const s=setup(),{a}=s;
  assert.equal(s.open(),null);

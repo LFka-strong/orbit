@@ -31,7 +31,7 @@ function ask(title,text,yes,fn){
 
 // ───────── навигация ─────────
 const VIEWS={accounts:'Обзор',trade:'Торговля',stats:'Статистика',tours:'Турниры',more:'Ещё'};
-const SUBS={new:'more',records:'more',certs:'more',rules:'more',profile:'more',accountHistory:'more',notes:'more'};
+const SUBS={new:'more',records:'more',certs:'more',rules:'more',profile:'more',accountHistory:'more',admin:'more',notes:'more'};
 const NAV_ICONS={
  accounts:'<rect x="3" y="3" width="7.2" height="7.2" rx="1.7"/><rect x="13.8" y="3" width="7.2" height="7.2" rx="1.7"/><rect x="3" y="13.8" width="7.2" height="7.2" rx="1.7"/><rect x="13.8" y="13.8" width="7.2" height="7.2" rx="1.7"/>',
  trade:'<path d="M6.5 6v4m0 8v3m11-18v3m0 8v4"/><rect x="3.5" y="10" width="6" height="8" rx="1.4"/><rect x="14.5" y="6" width="6" height="8" rx="1.4"/>',
@@ -82,8 +82,9 @@ function pairLabel(){const c=coinOf(pair.value);$('pairBtn').replaceChildren(bad
 $('pairBtn').onclick=()=>{toggleMenu($('pairBtn'),$('coins'));for(const r of coinRows)r.el.classList.toggle('on',r.s===pair.value);liveCoins()};
 function go(v){
  document.body.classList.toggle('login-only',!!S.locked);
- if(S.locked)v='profile';
- if(v==='profile'||v==='accountHistory')$('profileBtn').setAttribute('aria-current','page');
+ if(S.locked||v==='admin'&&!TelegramAuth.isAdmin())v='profile';
+ if(S.view==='admin'&&v!=='admin')AdminDesk.leave();
+ if(v==='profile'||v==='accountHistory'||v==='admin')$('profileBtn').setAttribute('aria-current','page');
  else $('profileBtn').removeAttribute('aria-current');
  if(v!==S.view)haptic('pick');if(!SUBS[v])lastRoot=v;
  S.view=v;$('page').hidden=v==='trade';$('trade').hidden=v!=='trade';$('newBtn').hidden=v==='new';
@@ -117,7 +118,7 @@ function startSliderDrag(e){
  for(const type of ['pointerup','pointercancel','blur'])addEventListener(type,finish,{signal:listeners.signal});
 }
 addEventListener('pointerdown',startSliderDrag,true);
-const PAGES={accounts:pageAccounts,stats:pageStats,tours:pageTours,new:pageNew,records:pageRecords,certs:()=>pageCerts(),rules:()=>pageRules(),profile:pageProfile,accountHistory:pageAccountHistory,notes:pageNotes};
+const PAGES={accounts:pageAccounts,stats:pageStats,tours:pageTours,new:pageNew,records:pageRecords,certs:()=>pageCerts(),rules:()=>pageRules(),profile:pageProfile,accountHistory:pageAccountHistory,admin:()=>AdminDesk.page(),notes:pageNotes};
 function render(){
  if(S.locked){$('page').replaceChildren(TelegramAuth.panel());uiDirty=false;return}
  const unread=S.notes.filter(n=>!n.read).length;$('bell').dataset.n=unread||'';
@@ -127,6 +128,7 @@ function render(){
  if(!PAGES[S.view])S.view='accounts';
  // В открытом списке с appearance:base-select фокус переходит с select на option.
  const focus=document.activeElement;if(focus&&$('page').contains(focus)&&/INPUT|SELECT|OPTION/.test(focus.tagName))return;
+ if(S.view==='admin'&&pageView==='admin'&&$('page').querySelector('.desk-body')){uiDirty=false;return}
  const kids=[PAGES[S.view]()].flat(),box=$('page');
  if(S.view==='accounts'&&pageView==='accounts'&&box.firstChild)morph(box.firstChild,kids[0]);else box.replaceChildren(...kids);
  box.dataset.view=pageView=S.view;uiDirty=false;if(S.view==='accounts')afterAccounts();
@@ -405,7 +407,8 @@ addEventListener('popstate',event=>{
 function pageProfile(){
  const poor=!S.remote&&S.wallet<60&&!live().some(a=>!a.tour&&!a.demo);
  return [h('div',{class:'profile-heading'},h('h1',{},'Профиль'),
-  h('button',{on:openAccountHistory},'История счетов')),
+  h('div',{class:'btns'},TelegramAuth.isAdmin()&&h('button',{class:'desk-link',on:()=>go('admin')},'Админка'),
+   h('button',{on:openAccountHistory},'История счетов'))),
   TelegramAuth.panel(),h('div',{class:'grid2'},card('Имя',h('input',{value:S.name,maxLength:30,placeholder:'Как вас называть','aria-label':'Имя',onchange:e=>{if(S.remote)return ProfileSync.rename(e.target.value.trim());S.name=e.target.value.trim();save();toast('Сохранено','ok')}})),
   card(S.remote?'Баланс профиля, USD':'Баланс в этом браузере, USD',h('b',{class:'big'},cash(S.wallet)),h('p',{class:'dim'},'Виртуальные доллары для челленджей. Выплаты с Funded зачисляются сюда. Вывести их нельзя.'),poor&&h('button',{class:'main',on:act(()=>{S.wallet=START_WALLET;changed()},'Баланс пополнен')},'Получить $1 000')),
   !S.remote&&card('Данные браузера',h('p',{class:'dim'},'Счета и сделки хранятся только в этом браузере. На другом устройстве их не будет, очистка браузера их удалит.'),h('button',{class:'danger',on:()=>ask('Стереть всё?','Счета, сделки, баланс и сертификаты удалятся без возврата.','Стереть всё',()=>{S={v:1,name:'',wallet:START_WALLET,active:null,accounts:[],notes:[],certs:[],payouts:[],clock:0,view:'profile',seq:1};changed()})},'Начать заново')),
