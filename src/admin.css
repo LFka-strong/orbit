@@ -297,3 +297,24 @@
  .dash-col small{font-size:10px}
  .dash-chart .desk-tabs button{padding-inline:6px}
 }
+.review-list tbody tr{cursor:pointer}
+.review-state{display:inline-block;padding:5px 10px;border-radius:20px;font-size:12px;font-weight:600;background:#292d26;color:var(--dim)}
+.review-state.new{background:#283314;color:var(--a)}
+.review-state.checking{background:#352c19;color:#ffd880}
+.review-state.confirmed{background:#3d232a;color:var(--r)}
+.review-ref,.review-reason,.review-edit{border:1px solid var(--edge);background:var(--surface);border-radius:16px;padding:18px;overflow-wrap:anywhere}
+.review-reason h2{font-size:21px}
+.review-reason p{margin:8px 0}
+.review-edit{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px}
+.review-edit textarea{resize:vertical;min-height:54px;background:var(--bg);color:var(--text);font:inherit;border:1px solid var(--edge);border-radius:12px;padding:10px;width:100%}
+.review-edit small{grid-column:1/-1}
+.review-edit small:empty{display:none}
+.review-history td:last-child{white-space:pre-wrap}
+.desk .review-compare .desk-link{white-space:normal;overflow-wrap:anywhere;padding:5px 8px;max-width:100%}
+.review-compare .desk-two button{justify-self:start}
+.review-compare th{hyphens:auto}
+@media(max-width:850px){
+ .review-edit{grid-template-columns:minmax(0,1fr)}
+ .desk .review-history td:last-child{grid-column:1/-1}
+ .review-reason,.review-edit,.review-ref{padding:14px}
+}

@@ -2,7 +2,7 @@ import logging
 import time
 
 import psycopg
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
 from .admin import router as admin_router
@@ -38,11 +38,25 @@ async def observe(request, call_next):
     return response
 
 
+def scan_reviews():
+    """One bounded batch after the internal watchdog response. No work on public requests."""
+    try:
+        with connect() as db:
+            db.execute("SET LOCAL statement_timeout = 1000")
+            db.execute("SET LOCAL lock_timeout = 100")
+            db.execute("SELECT peak.scan_reviews()")
+    except psycopg.Error as error:
+        # The transaction rolls back including the queue. Retry on the next tick.
+        logger.warning("Trade review delayed (%s)", type(error).__name__)
+
+
 @app.get("/internal/runtime")
-def runtime():
+def runtime(background: BackgroundTasks):
     sampler.sample(watchdog=True)
     with connect() as db:
         engine, quotes, queue, errors = db.execute("SELECT * FROM peak.runtime_health()").fetchone()
+    if engine and queue:
+        background.add_task(scan_reviews)
     flags = dict(engine=engine, quotes=quotes, queue=queue, transactions=not errors,
                  api=sampler.api_ok())
     ok = all(flags.values())

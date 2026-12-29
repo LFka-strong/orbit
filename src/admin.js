@@ -20,8 +20,10 @@ const AdminDesk=(()=>{
   return (n>=86400?Math.floor(n/86400)+' д ':'')+pad(Math.floor(n/3600)%24)+':'+pad(Math.floor(n/60)%60)+':'+pad(n%60);
  }
  let root,body,search,request,selected,query='',usersPage=1,tradePage=1,mode='closed',account='',pairFilter='';
- const screens={dashboard:'Сводка',users:'Пользователи',positions:'Открытые позиции',access:'Роли и доступ',system:'Состояние системы',support:'Поиск для поддержки'};
+ const screens={dashboard:'Сводка',users:'Пользователи',positions:'Открытые позиции',access:'Роли и доступ',system:'Состояние системы',reviews:'Антифрод',support:'Поиск для поддержки'};
  let monitor,screen='dashboard',direction=1,period='day',offset=0,metric='closures';
+ const reviewStart=()=>({page:1,state:'',kind:'',item:''});
+ let reviewView=reviewStart();
  let section='accounts',cardAccount='',range='all',walletPage=1;
  function suspend(){
   monitor?.stop();monitor=null;
@@ -29,7 +31,7 @@ const AdminDesk=(()=>{
   root?.replaceChildren();root=body=search=null;
  }
  function leave(){
-  suspend();selected=null;screen='dashboard';direction=1;period='day';offset=0;metric='closures';
+  suspend();reviewView=reviewStart();selected=null;screen='dashboard';direction=1;period='day';offset=0;metric='closures';
   query=account=pairFilter=cardAccount='';usersPage=tradePage=walletPage=1;
  }
  function back(){
@@ -40,6 +42,7 @@ const AdminDesk=(()=>{
  }
  function show(next){
   if(!TG)history.pushState({...history.state,deskScreen:next,deskDetail:false},'');
+  if(next==='reviews')reviewView=reviewStart();
   screen=next;mount();
  }
  function detail(person,tab='accounts',id=''){
@@ -66,6 +69,7 @@ const AdminDesk=(()=>{
   body=h('div',{class:'desk-body','aria-live':'polite'});
   search=null;
   if(!selected&&screen==='dashboard')heading.append(h('div',{class:'dash-actions'},
+   button(screens.reviews,()=>show('reviews'),{class:'dash-reviews'}),
    button(screens.system,()=>show('system'),{class:'dash-system'}),
    role==='owner'&&button(screens.access,()=>show('access'),{class:'dash-access'}),
    button(screens.positions,()=>show('positions'),{class:'dash-positions'}),
@@ -80,6 +84,8 @@ const AdminDesk=(()=>{
   }
   root.replaceChildren(top,heading,body);
   if(!selected&&screen==='positions')monitor=positionMonitor();
+  if(!selected&&screen==='reviews')monitor=adminReviews({api,body,denied,button,two,grid,stamp,msk,pairName,fmt,pnl,priceText,elapsed,tradeTable,
+   view:reviewView,owner:role==='owner',actor:TelegramAuth.actor(),openProfile:p=>detail(p,'accounts',p.accountId)});
   if(!selected&&screen==='system')monitor=systemMonitor({api,body,denied,msk});
   if(!selected&&(screen==='access'||screen==='support')){
    monitor=adminAccess({api,body,denied,button,two,grid,stamp,title,support:screen==='support',actor:TelegramAuth.actor()});
@@ -405,6 +411,14 @@ const AdminDesk=(()=>{
    filter('Все пары',pairFilter,COIN_LIST.map(s=>[s,pairName(s)]),v=>pairFilter=v));
   const summary=h('div',{class:'desk-stats'},two(user.accounts,'Счетов'),two(user.positions,'Открытых позиций'),
    two(user.trades,'Закрытий'),two(pnl(user.net),'Чистый PnL · все счета'));
+  const note=h('div',{class:'desk-line dim'},'Записей: '+data.total,h('span',{},'МСК · цены и PnL в USD'));
+  const emptyText=account||pairFilter?'Нет записей по этим фильтрам':open?'Нет открытых позиций':'Закрытых сделок пока нет';
+  return [summary,tools,note,tradeTable(data,accounts,open)||h('div',{class:'desk-empty'},emptyText),nav(data),
+   h('p',{class:'desk-help dim'},'«При открытии» — объём первого исполнения и его стоимость. Для старых позиций размер может быть неизвестен. '+
+    (open?'Длительность указана на момент обновления. Чистый PnL появится после закрытия.':
+     'Каждое частичное закрытие показано отдельно. Чистый PnL учитывает комиссии и фандинг.'))].filter(Boolean);
+ }
+ function tradeTable(data,accounts,open=false){
   const rows=data.items.map(t=>{
    const unit=coinOf(t.pair),entryChanged=t.initialEntry!=null&&Number(t.initialEntry)!==Number(t.entry);
    const first=t.initialQty==null?two('—','Нет данных'):two(fmt(t.initialQty)+' '+unit,usd(Number(t.initialValue)));
@@ -418,14 +432,7 @@ const AdminDesk=(()=>{
     fmt(t.exit),pnl(t.net)
    ]};
   });
-  const note=h('div',{class:'desk-line dim'},'Записей: '+data.total,h('span',{},'МСК · цены и PnL в USD'));
-  const emptyText=account||pairFilter?'Нет записей по этим фильтрам':open?'Нет открытых позиций':'Закрытых сделок пока нет';
-  return [summary,tools,note,rows.length?
-   grid(['Пара','Счёт','Открытие','Закрытие','Длительность','При открытии',open?'Сейчас':'Закрыто','Вход, ср.','Выход','Чистый PnL'],rows,'desk-trades'):
-   h('div',{class:'desk-empty'},emptyText),nav(data),
-   h('p',{class:'desk-help dim'},'«При открытии» — объём первого исполнения и его стоимость. Для старых позиций размер может быть неизвестен. '+
-    (open?'Длительность указана на момент обновления. Чистый PnL появится после закрытия.':
-     'Каждое частичное закрытие показано отдельно. Чистый PnL учитывает комиссии и фандинг.'))].filter(Boolean);
+  return rows.length?grid(['Пара','Счёт','Открытие','Закрытие','Длительность','При открытии',open?'Сейчас':'Закрыто','Вход, ср.','Выход','Чистый PnL'],rows,'desk-trades'):null;
  }
  return {page,suspend,leave,back};
 })();

@@ -224,6 +224,17 @@ async function drill(){
     await dashboard.waitFor();
     assert.equal(commandCount(),beforeMonitor);
     console.log('SYSTEM_OK admin read-only, narrow viewport, DB failure and auto-recovery');
+    await inspector.locator('.dash-reviews').click();
+    await inspector.locator('.review-list tr').filter({hasText:'61003'}).first().getByRole('button').click();
+    await inspector.locator('.review-compare').waitFor();
+    assert.equal(await inspector.locator('.review-edit').count(),0);
+    assert.ok(await inspector.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
+    await inspector.locator('.review-source').click();
+    await inspector.locator('.desk-trades').getByText('ETH/USDT').waitFor();
+    await inspector.evaluate(()=>window.telegramBack());
+    await dashboard.waitFor();
+    assert.equal(commandCount(),beforeMonitor);
+    console.log('REVIEW_OK read-only admin, narrow viewport, journal source');
     const controls=inspector.locator('.dash-controls');
     for(const period of ['День','Неделя','Месяц']){
       await controls.getByRole('button',{name:period,exact:true}).click();
