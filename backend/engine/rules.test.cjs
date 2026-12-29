@@ -23,6 +23,72 @@ function tick(a,b,...payloads) {
   return settle({accounts:[a],wallet:900,commands},b,()=>b.end);
 }
 
+test('admin snapshot uses bid/ask and combines long and short across the account',async()=>{
+  const a=await open();
+  const b=batch(T);
+  b.initial.ETHUSDT=quote(T,50);
+  b.meta.ETHUSDT=meta;
+  await tick(a,b,entry,{...entry,sym:'ETHUSDT',side:-1});
+  const [long,short]=a.positions;
+  assert.equal(short.side,-1);
+  const c=batch(T+1000,103);
+  c.meta.ETHUSDT=meta;
+  c.initial[sym].bid=102;
+  c.initial.ETHUSDT={...quote(T,48),ask:49};
+  const risk=(await tick(a,c)).risks.get(a.id);
+  assert.equal(risk.expires,T+10000);
+  assert.deepEqual(risk.marks[long.id],{last:103,exit:102,quoteAt:T+1000,pnl:20,leverage:2});
+  assert.equal(risk.marks[short.id].pnl,20);
+  assert.equal(a.equity,a.bal+40);
+  assert.deepEqual(risk.daily,{usd:a.equity-9500,fraction:(a.equity-9500)/500});
+  assert.deepEqual(risk.total,{usd:a.equity-9000,fraction:(a.equity-9000)/1000});
+  assert.ok(!JSON.stringify(a).includes('"marks"'));
+});
+
+test('admin snapshot follows scale-in, partial and full exit',async()=>{
+  const a=await open();
+  await tick(a,batch(T),entry);
+  const id=a.positions[0].id;
+  const added=await tick(a,batch(T+1000,110),{...entry,lev:4,margin:275});
+  assert.equal(a.positions.length,1);
+  assert.equal(a.positions[0].entry,105);
+  const mark=added.risks.get(a.id).marks[id];
+  assert.equal(mark.leverage,2100/775);
+  assert.equal(mark.pnl,100);
+  const close={action:'close',position_id:id,percent:50};
+  const half=(await tick(a,batch(T+2000,110),close)).risks.get(a.id);
+  assert.equal(half.marks[id].pnl,50);
+  assert.equal(half.marks[id].leverage,mark.leverage);
+  assert.equal(half.total.usd,a.bal+50-9000);
+  const closed=await tick(a,batch(T+3000,110),{...close,percent:100});
+  assert.equal(a.positions.length,0);
+  assert.equal(closed.risks.get(a.id),null);
+});
+
+test('admin risk resets at UTC midnight, respects trailing and stage-specific caps',async()=>{
+  const t=Date.UTC(2026,1,1,23,59,59);
+  const a=await open(t);
+  await tick(a,batch(t),entry);
+  const before=(await tick(a,batch(t+500,98))).risks.get(a.id);
+  assert.ok(before.daily.usd<480);
+  const after=(await tick(a,batch(t+1000,98))).risks.get(a.id);
+  assert.equal(a.dayStart,a.equity);
+  assert.deepEqual(after.daily,{usd:500,fraction:1});
+  const turbo=await open(T,{plan:'turbo'});
+  await tick(turbo,batch(T),entry);
+  await tick(turbo,batch(T+1000,110));
+  const trailing=(await tick(turbo,batch(T+2000,108))).risks.get(turbo.id);
+  assert.equal(trailing.daily,null);
+  assert.ok(turbo.hwm>10000);
+  assert.equal(trailing.total.usd,turbo.equity-turbo.hwm*.94);
+  const large=await open();
+  large.size=large.bal=large.dayStart=large.hwm=200000;
+  large.stage=1;
+  const stage=(await tick(large,batch(T),entry)).risks.get(large.id);
+  assert.equal(stage.total.usd,large.equity-184000);
+  assert.equal(stage.total.fraction,stage.total.usd/16000);
+});
+
 test('same fills as browser core: fees, partial close, funding and TP',async()=>{
   const a=await open();
   const t=Date.UTC(2026,1,1,16);

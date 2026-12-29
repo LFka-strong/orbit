@@ -128,7 +128,38 @@
 }
 
 /* Сводка администратора */
-.dash-users{margin-left:auto}
+.dash-actions,.live-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.dash-actions{margin-left:auto}
+.live-bar{justify-content:space-between}
+.live-count{font-weight:550}
+.live-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.live-account{border:1px solid var(--edge);border-radius:18px;background:var(--surface);overflow:hidden}
+.live-head{display:grid;grid-template-columns:1fr 1.35fr 1fr 1fr;gap:16px;padding:20px 22px}
+.live-head .desk-two:nth-child(n+3) small{order:-1}
+.live-warn,.live-head .live-warn+small{color:var(--warn)}
+.live-risk{border-color:#82632f}
+.live-risk .live-head{background:#241e13}
+.live-grid{border:0;border-radius:0}
+.live-grid tbody tr{cursor:pointer}
+.desk .live-pair{display:grid;gap:3px;padding:0;text-align:left;background:transparent;border:0;font-weight:650}
+.live-pair:hover{color:var(--a)}
+.live-stale :is(.ok,.bad){color:var(--dim)}
+@media(max-width:1050px){
+ .live-head{grid-template-columns:repeat(2,minmax(0,1fr));padding:16px}
+ .live-grid tbody{gap:1px;background:var(--edge)}
+ .desk .live-grid tr{border:0;border-radius:0}
+ .live-grid td:first-child{grid-column:1/-1}
+ .live-grid td:first-child:before{display:none}
+ .desk .live-pair{display:flex;gap:10px;align-items:center}
+}
+@media(max-width:520px){
+ .dash-actions{width:100%}
+ .dash-actions button{flex:1;padding-inline:5px}
+ .live-bar select{width:100%}
+ .live-head{font-size:13px;gap:14px 10px}
+ .desk .desk-back{min-width:0;text-align:left}
+ .desk .desk-refresh{flex:none}
+}
 .dash-counts,.dash-panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .dash-panels{grid-template-columns:minmax(0,1.9fr) minmax(325px,1fr)}
 .dash-stat,.dash-chart,.dash-results,.dash-recent{background:var(--surface);border:1px solid var(--edge);border-radius:18px;padding:22px 24px}

@@ -20,46 +20,52 @@ const AdminDesk=(()=>{
   return (n>=86400?Math.floor(n/86400)+' д ':'')+pad(Math.floor(n/3600)%24)+':'+pad(Math.floor(n/60)%60)+':'+pad(n%60);
  }
  let root,body,search,request,selected,query='',usersPage=1,tradePage=1,mode='closed',account='',pairFilter='';
- let users=false,period='day',offset=0,metric='closures';
+ const screens={dashboard:'Сводка',users:'Пользователи',positions:'Открытые позиции'};
+ let monitor,screen='dashboard',direction=1,period='day',offset=0,metric='closures';
  let section='accounts',cardAccount='',range='all',walletPage=1;
  function suspend(){
+  monitor?.stop();monitor=null;
   request?.abort();request=null;
   root?.replaceChildren();root=body=search=null;
  }
  function leave(){
-  suspend();selected=null;users=false;period='day';offset=0;metric='closures';
+  suspend();selected=null;screen='dashboard';direction=1;period='day';offset=0;metric='closures';
   query=account=pairFilter=cardAccount='';usersPage=tradePage=walletPage=1;
  }
  function back(){
-  if(!selected&&!users)return go('profile');
-  if(!TG&&(history.state?.deskDetail||history.state?.deskUsers))return history.back();
-  if(selected)selected=null;else users=false;
+  if(!selected&&screen==='dashboard')return go('profile');
+  if(!TG&&(history.state?.deskDetail||history.state?.deskScreen))return history.back();
+  if(selected)selected=null;else screen='dashboard';
   mount();
  }
- function list(){
-  if(!TG)history.pushState({...history.state,deskUsers:true,deskDetail:false},'');
-  users=true;mount();
+ function show(next){
+  if(!TG)history.pushState({...history.state,deskScreen:next,deskDetail:false},'');
+  screen=next;mount();
  }
- function detail(person,tab='accounts'){
-  if(!TG)history.pushState({...history.state,deskUsers:users,deskDetail:true},'');
+ function detail(person,tab='accounts',id=''){
+  if(!TG)history.pushState({...history.state,deskScreen:screen,deskDetail:true},'');
   selected=person;tradePage=1;mode=person.trades||!person.positions?'closed':'open';
-  section=tab;range='all';walletPage=1;cardAccount=account=pairFilter='';
+  section=tab;range='all';walletPage=1;cardAccount=id;account=pairFilter='';
   mount();
  }
  addEventListener('popstate',()=>{
   if(!root||TG||history.state?.deskDetail)return;
-  selected=null;users=!!history.state?.deskUsers;mount();
+  selected=null;screen=history.state?.deskScreen||'dashboard';mount();
  });
  function mount(){
-  const backBtn=button(selected&&users?'← Пользователи':users||selected?'← Сводка':'← В профиль',back,{class:'desk-back'});
+  monitor?.stop();monitor=null;
+  request?.abort();request=null;
+  const backBtn=button(selected?'← '+screens[screen]:screen==='dashboard'?'← В профиль':'← Сводка',back,{class:'desk-back'});
   const refresh=button([icon('M20 5v6h-6 M20 11a8 8 0 1 0-2 7'), 'Обновить'],()=>load(),{class:'desk-refresh'});
   const top=h('div',{class:'desk-bar'},backBtn,h('span',{class:'dim'},'Только просмотр'),refresh);
-  const heading=h('div',{class:'desk-title'},h('h1',{},selected?title(selected):users?'Пользователи':'Сводка'),
+  const heading=h('div',{class:'desk-title'},h('h1',{},selected?title(selected):screens[screen]),
    selected?h('span',{class:'desk-id'},'TG ID '+selected.telegramId):null);
   body=h('div',{class:'desk-body','aria-live':'polite'});
   search=null;
-  if(!selected&&!users)heading.append(button('Пользователи →',list,{class:'main dash-users'}));
-  if(!selected&&users){
+  if(!selected&&screen==='dashboard')heading.append(h('div',{class:'dash-actions'},
+   button(screens.positions,()=>show('positions'),{class:'dash-positions'}),
+   button('Пользователи →',()=>show('users'),{class:'main dash-users'})));
+  if(!selected&&screen==='users'){
    search=h('input',{type:'search',placeholder:'Имя или Telegram ID',value:query,maxLength:80,'aria-label':'Имя или Telegram ID'});
    const form=h('form',{class:'desk-search',onsubmit:e=>{
     e.preventDefault();query=search.value.trim();usersPage=1;load();
@@ -68,16 +74,21 @@ const AdminDesk=(()=>{
    heading.append(form);
   }
   root.replaceChildren(top,heading,body);
+  if(!selected&&screen==='positions')monitor=positionMonitor();
   scrollTo(0,0);load();
  }
  function page(){
   if(!root){root=h('section',{class:'desk'});mount()}
   return root;
  }
+ function denied(){
+  leave();go('profile');TelegramAuth.load();toast('Доступ к панели закрыт','bad');
+ }
  async function load(){
+  if(monitor)return monitor.refresh();
   request?.abort();
   const controller=request=new AbortController();
-  const overview=!selected&&!users;
+  const overview=!selected&&screen==='dashboard';
   const card=selected&&section!=='trades';
   const params=new URLSearchParams(overview?{period,offset}:{page:selected?tradePage:usersPage});
   if(card){
@@ -87,7 +98,7 @@ const AdminDesk=(()=>{
    params.set('state',mode);
    if(account)params.set('account',account);
    if(pairFilter)params.set('pair',pairFilter);
-  }else if(users&&query)params.set('q',query);
+  }else if(screen==='users'&&query)params.set('q',query);
   const path=api+(overview?'/dashboard':selected?'/users/'+selected.telegramId+(card?'':'/trades'):'/users')+'?'+params;
   const tabs=selected?[cardTabs()]:[];
   body.replaceChildren(...tabs,h('p',{class:'desk-empty dim'},'Загрузка…'));
@@ -96,7 +107,7 @@ const AdminDesk=(()=>{
    const response=await fetch(path,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
    if(request!==controller)return;
    if(response.status===401||response.status===403){
-    leave();go('profile');TelegramAuth.load();toast('Доступ к панели закрыт','bad');return;
+    return denied();
    }
    if(!response.ok)throw Error('HTTP '+response.status);
    const data=await response.json();
@@ -113,6 +124,92 @@ const AdminDesk=(()=>{
   }finally{clearTimeout(timer)}
  }
  const msk=t=>time.format(new Date(t));
+ const warning=.10;
+ const priceText=value=>value==null?'—':fmt(Number(value).toPrecision(12));
+ const room=r=>r?Math.min(r.daily?.fraction??Infinity,r.total.fraction):Infinity;
+ function positionGroup(item){
+  const {risk,accountId,telegramId}=item;
+  const open=()=>detail(item,'accounts',accountId);
+  const plan=(item.demo?'Демо':PLANS[item.plan]?.name||item.plan)+' · '+cash(Number(item.size))+' · '+accountId.slice(0,8);
+  const near=room(risk)<=warning;
+  function remaining(limit,label){
+   const warn=limit&&limit.fraction<=warning;
+   const amount=limit?usd(limit.usd)+' · '+pct(limit.fraction):risk?'Нет лимита':'—';
+   return two(h('b',{class:warn?'live-warn':''},amount),label+(warn?' · Риск':''));
+  }
+  const header=h('div',{class:'live-head'},
+   two(h('b',{},title(item)),'TG ID '+telegramId),
+   two(h('b',{},plan),risk?'Снимок в '+msk(risk.at).split(', ').pop()+' МСК':'Нет снимка'),
+   remaining(risk?.daily,'Дневной запас'),remaining(risk?.total,'Общий запас'));
+  const rows=item.positions.map(p=>{
+   const mark=risk?.marks[p.id],long=p.side===1;
+   return {action:open,cells:[
+    button([pairName(p.pair),h('small',{class:long?'ok':'bad'},long?'Лонг':'Шорт')],
+     e=>{e.stopPropagation();open()},{class:'live-pair','data-position':p.id,'aria-label':pairName(p.pair)+' · Открыть счёт '+accountId.slice(0,8)}),
+    fmt(p.qty)+' '+coinOf(p.pair),priceText(p.entry),
+    two(priceText(mark?.last),mark&&(long?'Bid ':'Ask ')+priceText(mark.exit)),
+    mark?fmt(+mark.leverage.toFixed(2))+'×':'—',feeAmount(+p.margin),priceText(p.tp),priceText(p.sl),mark?pnl(mark.pnl):'—'
+   ]};
+  });
+  return h('section',{class:'live-account'+(near?' live-risk':'')},header,
+   grid(['Пара','Объём','Вход','Текущая','Плечо','Маржа','TP','SL','Плавающий PnL'],rows,'live-grid'));
+ }
+ function positionMonitor(){
+  let data,received,offline=false,stopped=false,pending,retry,expiry;
+  const status=h('b',{role:'status'},'Загрузка…'),updated=h('small',{class:'dim'});
+  const summary=h('div',{class:'live-count'}),groups=h('div',{class:'live-groups'});
+  const sort=h('select',{'aria-label':'Сортировка по запасу',onchange:e=>{direction=+e.target.value;draw()}},
+   h('option',{value:'1',selected:direction===1},'Меньше запаса сначала'),
+   h('option',{value:'-1',selected:direction===-1},'Больше запаса сначала'));
+  body.setAttribute('aria-live','off');
+  body.replaceChildren(h('div',{class:'live-bar'},two(status,updated),summary,sort),
+   h('small',{class:'dim'},'Запас в % от допустимой просадки. Риск при остатке ≤ '+pct(warning,false,0)+
+    '. Сортировка по меньшему из двух процентов. Новый торговый день в 00:00 UTC. PnL по Bid для лонга и Ask для шорта.'),groups);
+  function freshness(){
+   clearTimeout(expiry);
+   if(stopped)return;
+   const now=data&&data.now+performance.now()-received;
+   let until=data?Math.min(data.engineAt,data.quoteAt)+10000:0;
+   if(data)for(const item of data.items)until=Math.min(until,item.risk?.expires||0);
+   const stale=offline||!(until>now);
+   status.textContent=offline?'Нет связи · повторяем запрос':stale?'Данные устарели · проверьте котировки':'Данные актуальны';
+   status.className=stale?'live-warn':'ok';
+   groups.classList.toggle('live-stale',stale);
+   updated.textContent=data?'Обновлено '+msk(data.now)+' МСК · Котировки '+(data.quoteAt?msk(data.quoteAt)+' МСК':'—'):'Обновлений пока нет';
+   if(!stale)expiry=setTimeout(freshness,until-now+1);
+  }
+  function draw(snapshot=data){
+   if(!snapshot)return;
+   const items=[...snapshot.items].sort((a,b)=>a.risk&&b.risk?direction*(room(a.risk)-room(b.risk)):Number(!!b.risk)-Number(!!a.risk));
+   summary.textContent='Счетов '+items.length+' · Позиций '+items.reduce((sum,i)=>sum+i.positions.length,0)+' · В зоне риска '+items.filter(i=>room(i.risk)<=warning).length;
+   const focus=document.activeElement?.dataset?.position;
+   groups.replaceChildren(...(items.length?items.map(positionGroup):[h('div',{class:'desk-empty'},'Открытых позиций нет')]));
+   if(focus)groups.querySelector('[data-position="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
+  }
+  async function refresh(){
+   if(stopped||pending||document.hidden)return;
+   clearTimeout(retry);
+   const controller=pending=new AbortController(),started=performance.now();
+   const timeout=setTimeout(()=>controller.abort(),5000);
+   try{
+    const response=await fetch(api+'/positions',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+    if(stopped)return;
+    if(response.status===401||response.status===403)return denied();
+    if(!response.ok)throw Error('HTTP '+response.status);
+    const next=await response.json();
+    if(stopped)return;
+    draw(next);
+    data=next;received=started;offline=false;
+   }catch(error){
+    if(!stopped&&error.name!=='AbortError')console.warn('Admin positions',error.message);
+    offline=true;
+   }finally{
+    pending=null;clearTimeout(timeout);
+    if(!stopped){freshness();retry=setTimeout(refresh,2000)}
+   }
+  }
+  return {refresh,stop(){stopped=true;clearTimeout(retry);clearTimeout(expiry);pending?.abort()}};
+ }
  function activity(data){
   const chart=h('div',{class:'dash-chart'});
   function draw(){

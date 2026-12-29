@@ -17,7 +17,7 @@ const instantiate = compileFunction(`
   ${core}
   return {S, PX, META, PLANS, MAX_ACTIVE, createAccount, joinTour, finish, buy, current, onPrice, clock, catchUp, curve, equity,
           submitOrder, setLevels, closePos, closeAll, cancelOrder, payout, isFunded,
-          tradeBlock, exitPx, floorTo, checkRisk, levelPrice,
+          tradeBlock, exitPx, upnl, dayStop, totalStop, floorTo, checkRisk, levelPrice,
           resume:t=>{lastLiveTick=t}, setWallet:x=>{S.wallet=x}};
 `, ['env'], {filename: 'peak-trading-rules.js'});
 
@@ -103,6 +103,26 @@ function valid(q, t) {
     && q.ask>=q.bid && Number.isFinite(q.rate) && t-q.ts>=-1000 && t-q.ts<MAX_AGE;
 }
 
+// Read the final portfolio and the same bid/ask quotes used by checkRisk.
+// Keep volatile marks out of positions, so a tick does not rewrite every row.
+function riskSnapshot(r,a,at) {
+  if (!a.positions.length || a.status!=='active') return null;
+  const quotes=a.positions.map(p=>r.PX[p.sym]);
+  if (!quotes.every(q=>valid(q,at)) || !Number.isFinite(a.equity)) return null;
+  const room=(stop,base)=>Number.isFinite(stop)
+    ? {usd:a.equity-stop, fraction:(a.equity-stop)/(base-stop)}
+    : null;
+  return {
+    at, expires:Math.min(...quotes.map(q=>q.ts))+MAX_AGE,
+    daily:room(r.dayStop(a),a.dayStart),
+    total:room(r.totalStop(a),r.PLANS[a.plan].trail?a.hwm:a.size),
+    marks:Object.fromEntries(a.positions.map((p,i)=>[p.id,{
+      last:quotes[i].last, quoteAt:quotes[i].ts, exit:r.exitPx(p.sym,p.side),
+      pnl:r.upnl(p), leverage:p.qty*p.entry/p.margin
+    }]))
+  };
+}
+
 async function settle({accounts,wallet,commands,previousTours=[]}, batch, wall=Date.now) {
   let t = batch.at;
   const fresh = sym => !sym || valid(r.PX[sym],t);
@@ -148,12 +168,14 @@ async function settle({accounts,wallet,commands,previousTours=[]}, batch, wall=D
     results.push({request_id:cmd.request_id,result,delta:+(S.wallet-before).toFixed(8)});
   }
   assignIds(accounts);
+  const risks=new Map();
   for (const a of accounts) {
     if (a.status==='active') r.curve(a);
     a.equity = r.equity(a);
     a.clock = S.clock;
+    risks.set(a.id,riskSnapshot(r,a,t));
   }
-  return {accounts,results,notes:S.notes,certs:S.certs,wallet:S.wallet};
+  return {accounts,risks,results,notes:S.notes,certs:S.certs,wallet:S.wallet};
 }
 
 module.exports = {settle,valid,decimals,MAX_AGE};

@@ -106,6 +106,15 @@ def dashboard(request: Request, period: Literal["day", "week", "month"] = "day",
         return JSONResponse(report, headers=HEADERS)
 
 
+@router.get("/positions")
+def positions(request: Request):
+    with authorized(request) as (db, ticket):
+        report, = db.execute("SELECT peak.admin_positions(%s)", (ticket,)).fetchone()
+        if report is None:
+            raise HTTPException(403, "access denied", headers=HEADERS)
+        return JSONResponse(report, headers=HEADERS)
+
+
 @router.get("/users")
 def users(request: Request, q: str = Query("", max_length=80), page: int = PAGE):
     with authorized(request) as (db, ticket):

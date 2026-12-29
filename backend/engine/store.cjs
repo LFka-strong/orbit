@@ -24,17 +24,17 @@ function dailyTotals(a) {
   return daily;
 }
 
-async function persist(db, uid, account, before) {
+async function persist(db, uid, account, before, risk) {
   const {hist,curve,balanceLog,...a} = account;
   const key = [uid,a.id];
   // The checkpoint retains exact rule inputs (including tick size and fees).
   // Time series and closed trades live outside it, so it stays bounded per trade.
   const snapshot = {...a,curve:curve.slice(-1),balanceLog:balanceLog.slice(-1),hist:[]};
-  await db.query(`INSERT INTO peak.accounts(user_id,account_id,plan,size,balance,stage,status,progress,created_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+  await db.query(`INSERT INTO peak.accounts(user_id,account_id,plan,size,balance,stage,status,progress,created_at,live_risk)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
       ON CONFLICT (user_id,account_id) DO UPDATE SET balance=excluded.balance,
-        stage=excluded.stage,status=excluded.status,progress=excluded.progress`,
-    [...key,a.plan,a.size,a.bal,a.stage,a.status,snapshot,new Date(a.created)]);
+        stage=excluded.stage,status=excluded.status,progress=excluded.progress,live_risk=excluded.live_risk`,
+    [...key,a.plan,a.size,a.bal,a.stage,a.status,snapshot,new Date(a.created),risk]);
   if (before?.positions!==JSON.stringify(a.positions)) {
     await db.query('DELETE FROM peak.positions WHERE user_id=$1 AND account_id=$2',key);
     for (const p of a.positions) await db.query(`INSERT INTO peak.positions
@@ -96,7 +96,7 @@ async function processUser(db,uid,batch,wall=Date.now) {
       : [];
     const result=await settle({accounts,previousTours,wallet:Number(wallet.balance),
       commands:commands.map(cmd=>({...cmd,submitted:cmd.submitted_at.getTime()}))},batch,wall);
-    for (const a of accounts) await persist(db,uid,a,before.get(a.id));
+    for (const a of accounts) await persist(db,uid,a,before.get(a.id),result.risks.get(a.id));
     for (const {request_id,result:out,delta} of result.results) {
       if (delta) {
         const reason=delta>0?'payout':'challenge';
