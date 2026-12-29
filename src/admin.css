@@ -167,6 +167,38 @@
  .access-table td:first-child{grid-column:1/-1}
  .dash-actions{width:100%}
 }
+.sys-output,.sys-services,.sys-panels,.sys-meter{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.sys-services{grid-template-columns:repeat(4,minmax(0,1fr))}
+.sys-panels{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sys-heading,.sys-line{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}
+.sys-heading h2{font-size:20px;letter-spacing:-.02em}
+.sys-line>span:last-child{text-align:right}
+.sys-box,.sys-tile{background:var(--surface);border:1px solid var(--edge);border-radius:18px;padding:20px;display:grid;gap:15px;align-content:start;overflow-wrap:anywhere}
+.sys-box{grid-template-columns:minmax(0,1fr)}
+.sys-box .sys-heading{margin-bottom:6px}
+.sys-tile{gap:9px}
+.sys-state{display:flex;align-items:center;gap:9px;font-weight:600}
+.sys-state:before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:currentColor}
+.sys-tile .sys-state{font-size:clamp(17px,1.55vw,24px);letter-spacing:-.025em}
+.sys-resource{display:grid;grid-template-columns:minmax(124px,.48fr) repeat(2,minmax(0,1fr));align-items:center;gap:16px 30px;padding:4px 0 16px;border-bottom:1px solid var(--edge)}
+.sys-meter{gap:8px;font-size:13px}
+.sys-track{background:#292c25;border-radius:8px;height:6px;overflow:hidden}
+.sys-track i{display:block;height:100%;background:var(--a);border-radius:inherit}
+@media(max-width:1050px){
+ .sys-services{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sys-resource{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}
+ .sys-resource>b{grid-column:1/-1}
+}
+@media(max-width:790px){
+ .sys-panels,.sys-resource{grid-template-columns:minmax(0,1fr)}
+ .sys-services,.sys-panels,.sys-output{gap:10px}
+ .sys-tile,.sys-box{padding:14px}
+ .sys-tile .sys-state{font-size:16px;gap:6px}
+ .sys-line,.sys-tile{font-size:13px}
+ .sys-box .sys-heading{gap:10px}
+ .desk .dash-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .dash-actions button:only-child,.dash-actions button:last-child:nth-child(odd){grid-column:1/-1}
+}
 .dash-actions,.live-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .dash-actions{margin-left:auto}
 .live-bar{justify-content:space-between}

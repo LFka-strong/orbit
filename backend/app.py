@@ -10,6 +10,7 @@ from .auth import router
 from .trading import router as trading_router
 from .sync import router as sync_router
 from .db import connect
+from .telemetry import sampler
 from .migrate import MIGRATIONS, manifest
 
 app = FastAPI(title="PeakFunded", docs_url=None, redoc_url=None, openapi_url=None)
@@ -19,31 +20,31 @@ app.include_router(trading_router)
 app.include_router(sync_router)
 expected = manifest(MIGRATIONS)
 logger = logging.getLogger(__name__)
-last_failure = float("-inf")
 
 
 @app.middleware("http")
 async def observe(request, call_next):
-    global last_failure
     try:
         response = await call_next(request)
     except psycopg.Error as error:
         logger.error("Database unavailable (%s)", type(error).__name__)
-        response = JSONResponse({"detail": "database unavailable"}, status_code=503)
+        response = JSONResponse({"detail": "database unavailable"}, status_code=503,
+                                headers={"Cache-Control": "no-store"})
     except Exception:
-        last_failure = time.monotonic()
+        sampler.last_failure = time.monotonic()
         raise
     if response.status_code >= 500 and request.url.path != "/internal/runtime":
-        last_failure = time.monotonic()
+        sampler.last_failure = time.monotonic()
     return response
 
 
 @app.get("/internal/runtime")
 def runtime():
+    sampler.sample(watchdog=True)
     with connect() as db:
         engine, quotes, queue, errors = db.execute("SELECT * FROM peak.runtime_health()").fetchone()
     flags = dict(engine=engine, quotes=quotes, queue=queue, transactions=not errors,
-                 api=time.monotonic()-last_failure >= 120)
+                 api=sampler.api_ok())
     ok = all(flags.values())
     if not ok:
         logger.warning("Runtime check failed: %s", [name for name, healthy in flags.items() if not healthy])

@@ -31,12 +31,27 @@ def runtime(client):
     return failed
 
 
+def backup_status(folder, now):
+    # ExecStopPost marks SERVICE_RESULT. Read timestamps only, never archive or file contents.
+    success = failure = None
+    for marker in folder.iterdir():
+        if marker.is_symlink() or not marker.is_file():
+            continue
+        stamp = marker.stat().st_mtime_ns
+        if marker.name == "success":
+            success = stamp
+        else:
+            failure = max(failure or 0, stamp)
+    attempt = max(success or 0, failure or 0)
+    return {"successAt": success // 1_000_000 if success else None,
+            "attemptAt": attempt // 1_000_000 if attempt else None,
+            "result": ("failed" if failure == attempt else "ok") if attempt else None,
+            "overdue": not success or not 0 <= now - success / 1e9 < 26 * 3600}
+
+
 def backup_ok(folder, now):
-    # ExecStopPost timestamps a file named after systemd's SERVICE_RESULT.
-    stamps = {p.name: p.stat().st_mtime_ns for p in folder.iterdir()}
-    last = stamps.get("success", 0)
-    return (0 <= now - last / 1e9 < 26 * 3600 and
-            all(t < last for name, t in stamps.items() if name != "success"))
+    status = backup_status(folder, now)
+    return status["result"] == "ok" and not status["overdue"]
 
 
 def probe():
