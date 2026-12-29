@@ -18,7 +18,6 @@ URL = "/api/trading/admin/reviews"
 START = datetime(2024, 1, 1, tzinfo=timezone.utc)
 
 
-@patch.dict(os.environ, ENV)
 class ReviewTest(unittest.TestCase):
     def setUp(self):
         self.assertTrue(os.environ.get("PG_CLUSTER_CONF_ROOT"))
@@ -26,6 +25,7 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(self.db.info.dbname, "peak_ci")
         self.addCleanup(self.db.execute, "UPDATE peak.rollout SET mode='paused'")
         self.db.execute("UPDATE peak.rollout SET mode='open'")
+        self.enterContext(patch.dict(os.environ, ENV))
         self.owner, self.reader, self.support, self.user = [self.enterContext(client()) for _ in range(4)]
         for c, tg in [(self.owner, 61003), (self.reader, 81501), (self.support, 81502), (self.user, 81503)]:
             login(c, tg)

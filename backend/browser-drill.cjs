@@ -225,7 +225,7 @@ async function drill(){
     assert.equal(commandCount(),beforeMonitor);
     console.log('SYSTEM_OK admin read-only, narrow viewport, DB failure and auto-recovery');
     await inspector.locator('.dash-reviews').click();
-    await inspector.locator('.review-list tr').filter({hasText:'61003'}).first().getByRole('button').click();
+    await inspector.locator('.review-list tr').filter({hasText:'61515'}).first().getByRole('button').click();
     await inspector.locator('.review-compare').waitFor();
     assert.equal(await inspector.locator('.review-edit').count(),0);
     assert.ok(await inspector.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));

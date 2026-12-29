@@ -36,10 +36,12 @@ class BrowserTest(unittest.TestCase):
                 login(inspector, 61003)
             db.execute("INSERT INTO peak.admin_users SELECT user_id FROM peak.users WHERE telegram_id=61002")
             db.execute("SELECT peak.bootstrap_owner(61003)")
-            # Keep the synthetic review outside the trading client's profile.
-            db.execute("""WITH a AS (
+            # A separate fixture user, never signed in on any of the browser clients.
+            db.execute("""WITH fixture AS (
+                INSERT INTO peak.users(telegram_id) VALUES(61515) RETURNING user_id
+            ), a AS (
                 INSERT INTO peak.accounts(user_id,plan,size,balance,status)
-                SELECT user_id,'base',5000,5000,'closed' FROM peak.users WHERE telegram_id=61003
+                SELECT user_id,'base',5000,5000,'closed' FROM fixture
                 RETURNING user_id,account_id)
                 INSERT INTO peak.trades(user_id,account_id,symbol,side,quantity,entry_price,exit_price,
                                         fees,funding,net,opened_at,closed_at)
