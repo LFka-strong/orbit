@@ -2,7 +2,7 @@
 const {chromium}=require('playwright-core');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
-const [origin,initData]=process.argv.slice(2);
+const [origin,initData,adminData]=process.argv.slice(2);
 assert.match(origin,/^https:\/\/127\.0\.0\.1:\d+$/);
 const cycle=price=>execFileSync(process.execPath,['backend/engine/test-cycle.cjs',String(price)],{stdio:'inherit'});
 const legacy={
@@ -18,7 +18,7 @@ const accounts=page=>page.evaluate(async()=> {
   return res.json();
 });
 const errors=[],requests=[];
-async function device(browser,mini){
+async function device(browser,mini,launchData=initData){
   const page=await browser.newPage({ignoreHTTPSErrors:true,viewport:{width:mini?390:1440,height:900},
     isMobile:mini,hasTouch:mini});
   page.setDefaultTimeout(10000);
@@ -36,7 +36,7 @@ async function device(browser,mini){
       Object.entries(legacy).forEach(([key,value])=>localStorage.setItem(key,value));
       sessionStorage.seeded='1';
     }
-  },{legacy,mini,initData});
+  },{legacy,mini,initData:launchData});
   return page;
 }
 
@@ -54,6 +54,8 @@ async function profileNavigation(page,mini){
   const left=await bell.boundingBox(),right=await profile.boundingBox();
   assert.ok(left.x+left.width<=right.x&&right.x<=left.x+left.width+16);
   await profile.click();
+  await history.waitFor();
+  assert.equal(await page.locator('.desk-link').count(),0);
   await history.click();
   await page.getByText('Закрытых счетов пока нет.').waitFor();
   assert.equal(await bell.getAttribute('data-n'),unread);
@@ -127,6 +129,31 @@ async function drill(){
     assert.equal(restored[0].id,account.id);
     assert.equal(restored[0].positions.length,0);
     assert.equal(restored[0].bal.toFixed(2),'25099.23');
+    const inspector=await device(browser,true,adminData);
+    await inspector.goto(origin);
+    await inspector.getByText('Активных счетов нет').waitFor();
+    await inspector.locator('#profileBtn').click();
+    await inspector.getByRole('button',{name:'Админка'}).click();
+    const search=inspector.getByRole('searchbox');
+    await search.fill('61001');
+    await search.press('Enter');
+    await inspector.waitForFunction(()=>document.querySelectorAll('.desk-user').length===1);
+    await inspector.locator('.desk-user').click();
+    const trade=inspector.locator('.desk-trades tbody tr');
+    await trade.waitFor();
+    assert.match(await trade.innerText(),/BTC\/USDT/);
+    assert.match(await trade.locator('[data-label="При открытии"]').textContent(),/^10 BTC/);
+    assert.equal(await trade.locator('[data-label="Вход, ср."]').textContent(),'100');
+    assert.equal(await trade.locator('[data-label="Выход"]').textContent(),'110');
+    assert.match(await trade.locator('[data-label="Чистый PnL"]').textContent(),/99,23/);
+    for(const width of [1440,320]){
+      await inspector.setViewportSize({width,height:820});
+      assert.ok(await inspector.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
+    }
+    await inspector.evaluate(()=>window.telegramBack());
+    assert.equal(await search.inputValue(),'61001');
+    await inspector.close();
+    console.log('ADMIN_BROWSER_OK role, search, offline trade, PnL, widths, Mini App back');
     await again.route('**/api/auth/session',route=>route.fulfill({status:503}));
     await again.reload();
     await again.getByRole('button',{name:'Повторить проверку'}).waitFor();

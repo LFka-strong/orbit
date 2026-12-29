@@ -31,3 +31,4 @@ PGUSER=peak_backup PGPASSWORD="$backup_pass" PGHOST=127.0.0.1 PGDATABASE=peak_ci
 # The pilot is only opened after the encrypted backup has been restored and verified.
 python -m unittest backend.test_browser -v
 python -m unittest backend.test_rollout -v
+python -m unittest backend.test_admin -v

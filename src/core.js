@@ -187,7 +187,7 @@ function openPos(a,o,price,trigger=PX[o.sym]?.last){
  if(p){                                            // добор: объём складывается, цена входа усредняется
   p.entry=entry;p.qty=size;p.margin+=margin;p.fee+=charge;p.liq=liq;p.tick=meta.tick;p.dec=meta.dec;
   if(tp)p.tp=tp;if(sl)p.sl=sl;
- }else a.positions.push({id:S.seq++,sym:o.sym,side:o.side,qty,entry,margin,fee:charge,fund:0,tp,sl,dec:meta.dec,tick:meta.tick,step:o.step,min:o.min,liq,opened:tm()});
+ }else a.positions.push({id:S.seq++,sym:o.sym,side:o.side,qty,entry,initialQty:qty,initialEntry:entry,margin,fee:charge,fund:0,tp,sl,dec:meta.dec,tick:meta.tick,step:o.step,min:o.min,liq,opened:tm()});
  curve(a);
  return null;
 }
@@ -197,7 +197,7 @@ function closePos(a,p,price,reason,qty=p.qty){
  const part=qty/p.qty,pnl=p.side*qty*(price-p.entry),charge=qty*price*EXIT_FEE,openFee=p.fee*part,fund=p.fund*part;
  a.bal+=pnl-charge;
  // Маржа закрытой доли позволяет восстановить доходность и плечо после доборов.
- a.hist.unshift({sym:p.sym,side:p.side,qty,margin:p.margin*part,entry:p.entry,exit:price,dec:p.dec,step:p.step,pnl,fee:openFee+charge,fund,net:pnl-openFee-charge-fund,opened:p.opened,closed:tm(),reason});
+ a.hist.unshift({sym:p.sym,side:p.side,qty,initialQty:p.initialQty,initialEntry:p.initialEntry,margin:p.margin*part,entry:p.entry,exit:price,dec:p.dec,step:p.step,pnl,fee:openFee+charge,fund,net:pnl-openFee-charge-fund,opened:p.opened,closed:tm(),reason});
  recordBalance(a,a.hist[0].closed);
  a.hist.length=Math.min(a.hist.length,1000);
  if(part>=1-1e-9)a.positions=a.positions.filter(x=>x!==p);

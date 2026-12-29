@@ -34,11 +34,11 @@ function background(name) {
 
 // Поставляемая production-версия уже минифицирована и содержит лицензию.
 const charts = asset('js/charts', 'min.js', fs.readFileSync(source('vendor/lightweight-charts.standalone.production.js')));
-const css = asset('css/style', 'min.css', minify(read('style.css'), 'css'));
+const css = asset('css/style', 'min.css', minify(read('style.css') + '\n' + read('admin.css'), 'css'));
 const cards = read('trade-card.js').replace('@PROFIT@', background('profit')).replace('@LOSS@', background('loss'));
 const trail = read('peak-trail.js').replace("'mountains.webp'", JSON.stringify(background('mountains')));
 const app = [
-  scripts(['feed', 'core', 'stats']), cards, trail, scripts(['ui', 'accounts', 'auth', 'sync', 'telegram']),
+  scripts(['feed', 'core', 'stats']), cards, trail, scripts(['ui', 'accounts', 'auth', 'sync', 'telegram', 'admin']),
   'const Chart=(()=>{',
   scripts(['indicators', 'chart', 'chart-height', 'chart-price-touch', 'draw']),
   'return {start,sync,reset,stale,redraw,replaceSettings,saveCH,settings:()=>CH,precision:precisionOf,loading:on=>{$("loadNote").hidden=!on},show(){full=true;sync();redraw()},leaveFull(){if(isFull())setFull(false)}};',

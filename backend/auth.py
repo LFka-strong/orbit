@@ -48,7 +48,10 @@ def profile(db, ticket):
         SELECT telegram_id, display_name, balance FROM peak.users
         JOIN peak.wallets USING (user_id) WHERE user_id = %s
     """, (uid,)).fetchone()
-    return {"telegramId": str(tg), "name": name, "balance": str(balance)}
+    result = {"telegramId": str(tg), "name": name, "balance": str(balance)}
+    if db.execute("SELECT peak.can_inspect(%s)", (ticket,)).fetchone()[0]:
+        result["admin"] = True
+    return result
 
 
 def issue_session(request, response, user, proof=None):

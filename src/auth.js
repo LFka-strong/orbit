@@ -19,7 +19,14 @@ const TelegramAuth=(()=>{
   if(result==='cancelled')message='Вход отменён.';
   if(result==='failed')message='Не удалось подтвердить вход. Попробуйте ещё раз.';
  }
- function refresh(){if(S.view==='profile'){uiDirty=true;render()}}
+ function isAdmin(){return !!S.remote&&!busy&&profile?.admin===true}
+ function refresh(){
+  if(S.view==='admin'){
+   if(busy)return AdminDesk.suspend();
+   if(!isAdmin())return go('profile');
+  }
+  if(S.view==='profile'||S.view==='admin'){uiDirty=true;render()}
+ }
  async function request(path,data){
   const res=await fetch(api+path,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(12000),
    ...(data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});
@@ -52,7 +59,10 @@ const TelegramAuth=(()=>{
    if(id!==generation)return;
    if(S.remote){
     if(error.cause===401)ProfileSync.leave();
-    else message='Не удалось проверить сессию.';
+    else{
+     if(profile)delete profile.admin;
+     message='Не удалось проверить сессию.';
+    }
     return;
    }
    local=error.cause===404&&!seen;
@@ -91,5 +101,5 @@ const TelegramAuth=(()=>{
  addEventListener('pageshow',e=>{if(e.persisted&&!busy)load()});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy&&profile)load()});
  addEventListener('storage',e=>{if(e.key===marker&&e.newValue==='1'&&local)location.reload()});
- return {load,panel,returning,allowLocal:()=>local&&!seen};
+ return {load,panel,returning,isAdmin,allowLocal:()=>local&&!seen};
 })();
