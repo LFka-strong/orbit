@@ -165,6 +165,25 @@ async function drill(){
     await inspector.getByText('Активных счетов нет').waitFor();
     await inspector.locator('#profileBtn').click();
     await inspector.getByRole('button',{name:'Админка'}).click();
+    const dashboard=inspector.locator('.dash-counts');
+    await dashboard.waitFor();
+    assert.match(await dashboard.innerText(),/Сейчас онлайн/);
+    const controls=inspector.locator('.dash-controls');
+    for(const period of ['День','Неделя','Месяц']){
+      await controls.getByRole('button',{name:period,exact:true}).click();
+      await controls.getByRole('button',{name:period,pressed:true}).waitFor();
+      assert.match(await controls.innerText(),/МСК/);
+      for(const width of [1440,320]){
+        await inspector.setViewportSize({width,height:820});
+        assert.ok(await inspector.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
+      }
+    }
+    await inspector.getByRole('button',{name:'Регистрации',exact:true}).click();
+    await inspector.getByRole('button',{name:'Закрытия',exact:true}).click();
+    await controls.getByRole('button',{name:'Предыдущий период'}).click();
+    await controls.getByRole('button',{name:'Следующий период',disabled:false}).click();
+    await dashboard.waitFor();
+    await inspector.locator('.dash-users').click();
     const search=inspector.getByRole('searchbox');
     await search.fill('61001');
     await search.press('Enter');
@@ -183,6 +202,9 @@ async function drill(){
     }
     await inspector.evaluate(()=>window.telegramBack());
     assert.equal(await search.inputValue(),'61001');
+    await inspector.evaluate(()=>window.telegramBack());
+    await dashboard.waitFor();
+    console.log('DASHBOARD_OK periods, activity, responsive layout, directory and back');
     await inspector.close();
     console.log('ADMIN_BROWSER_OK role, search, offline trade, PnL, widths, Mini App back');
     await again.route('**/api/auth/session',route=>route.fulfill({status:503}));

@@ -86,3 +86,72 @@
  .desk-grid tr{padding:14px}
  .desk-stats small{font-size:12px}
 }
+
+/* Сводка администратора */
+.dash-users{margin-left:auto}
+.dash-counts,.dash-panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.dash-panels{grid-template-columns:minmax(0,1.9fr) minmax(325px,1fr)}
+.dash-stat,.dash-chart,.dash-results,.dash-recent{background:var(--surface);border:1px solid var(--edge);border-radius:18px;padding:22px 24px}
+.dash-stat>div,.dash-row,.dash-controls,.dash-dates{display:flex;align-items:center;gap:10px}
+.dash-stat>div{color:#d2d6cb;font-weight:550}
+.dash-stat .desk-icon{color:var(--a)}
+.dash-stat strong,.dash-results>b{display:block;font-size:clamp(28px,2.4vw,40px);line-height:1.15;letter-spacing:-.03em;margin:10px 0 5px;overflow-wrap:anywhere}
+.dash-controls{flex-wrap:wrap;margin:10px 0 0;gap:10px 18px}
+.dash-controls small{margin-left:auto}
+.dash-controls .desk-tabs{margin:0}
+.dash-dates button{font-size:21px;padding:0;width:34px;height:34px;line-height:1}
+.dash-dates span{font-size:13px;font-weight:550}
+.dash-panels h2,.dash-recent h2{font-size:19px;letter-spacing:-.02em}
+.dash-row{justify-content:space-between}
+.dash-chart,.dash-results{display:flex;flex-direction:column;min-height:320px}
+.dash-chart .desk-tabs{margin:0}
+.dash-chart .desk-tabs button{font-size:13px;padding:7px 12px}
+.dash-caption{font-size:13px;margin:6px 0}
+.dash-empty{display:grid;place-items:center;flex:1}
+.dash-plot{position:relative;display:flex;flex:1;align-items:stretch;margin:20px 4px 30px 44px}
+.dash-guide{position:absolute;inset-inline:0;border-bottom:1px dashed #30342d;pointer-events:none}
+.dash-guide small,.dash-col small{position:absolute;white-space:nowrap;color:var(--dim);font-size:11px}
+.dash-guide small{right:calc(100% + 10px);transform:translateY(-50%)}
+.dash-plot .dash-col{flex:1;display:flex;position:relative;justify-content:center;align-items:end;padding:0;background:transparent;border:0;border-radius:4px}
+.dash-col i{background:var(--a);border-radius:4px 4px 0 0;width:72%;max-width:48px;opacity:.8}
+.dash-col:is(:hover,:focus-visible){background:#ffffff08}
+.dash-col:is(:hover,:focus-visible) i{opacity:1}
+.dash-col small{top:calc(100% + 9px)}
+.dash-results{padding-block:30px}
+.dash-results>b{margin-top:22px}
+.dash-stage{display:grid;gap:12px;padding-top:20px;border-top:1px solid var(--edge);margin-top:auto}
+.dash-stage .dash-row b{font-size:17px}
+.dash-split{border-radius:8px;overflow:hidden;height:6px;background:var(--edge)}
+.dash-split.filled{background:var(--r)}
+.dash-split i{display:block;height:100%;background:var(--a)}
+.dash-recent{padding-bottom:8px}
+.dash-recent h2{margin-bottom:16px}
+.dash-recent .dash-trade{display:grid;grid-template-columns:minmax(0,1.3fr) 1fr 1fr 1fr auto;align-items:center;gap:12px;width:100%;padding:13px 0;text-align:left;background:none;border:0;border-top:1px solid var(--edge);border-radius:0}
+.dash-trade b{text-align:right}
+.dash-trade>span:last-child,.dash-trade:hover .desk-two{color:var(--a)}
+@media(max-width:980px){
+ .dash-stat,.dash-chart,.dash-results,.dash-recent{padding:18px}
+ .dash-panels{grid-template-columns:1fr}
+ .dash-results{min-height:0}
+ .dash-stage{margin-top:20px}
+ .dash-controls small{margin:0}
+}
+@media(max-width:790px){
+ .dash-counts,.dash-panels{gap:10px;grid-template-columns:minmax(0,1fr)}
+ .dash-stat{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 8px;padding:14px}
+ .dash-stat strong{grid-area:1/2/3/3;margin:0;font-size:24px}
+ .dash-stat small{font-size:11px}
+ .dash-chart>.dash-row{flex-wrap:wrap}
+ .dash-controls{justify-content:space-between;margin:0}
+ .dash-controls small{font-size:11px}
+ .dash-dates{width:100%;justify-content:space-between;gap:3px}
+ .dash-dates span{font-size:12px}
+ .dash-recent .dash-trade{grid-template-columns:minmax(0,1fr) auto;gap:5px}
+ .dash-trade b{grid-area:1/2}
+ .dash-trade>small{font-size:11px}
+ .dash-trade>span{grid-area:2/2;text-align:right;font-size:12px}
+ .dash-trade>span:last-child{display:none}
+ .dash-plot{margin-inline:32px 12px;min-height:145px}
+ .dash-col small{font-size:10px}
+ .dash-chart .desk-tabs button{padding-inline:6px}
+}
