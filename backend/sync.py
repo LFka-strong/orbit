@@ -41,13 +41,13 @@ def snapshot(ticket, previous=None):
     """Use one MVCC snapshot. Only the server chooses the history cursor."""
     with connect() as db:
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        uid, = db.execute("SELECT peak.session_user(%s)", (ticket,)).fetchone()
+        uid, role = db.execute("SELECT peak.session_user(%s),peak.admin_role(%s)", (ticket, ticket)).fetchone()
         if not uid:
             return None
         db.execute("SELECT set_config('peak.user_id', %s, true)", (str(uid),))
         version, history = db.execute("SELECT revision,history_revision FROM peak.sync_versions").fetchone()
         if previous and previous["version"] == version:
-            return {"version": version}
+            return {"version": version, "adminRole": role}
         tg, name, wallet, prefs, chart, revision = db.execute("""
             SELECT telegram_id, display_name, balance, preferences, chart, revision
             FROM peak.users JOIN peak.wallets USING(user_id) JOIN peak.user_settings USING(user_id)
@@ -87,7 +87,7 @@ def snapshot(ticket, previous=None):
             SELECT account_id,created_at,amount FROM peak.payouts JOIN peak.transactions USING(user_id,operation_id)
             ORDER BY created_at DESC,operation_id
         """)]
-        data = dict(version=version, history=history, clocks=clocks, telegramId=str(tg),
+        data = dict(version=version, adminRole=role, history=history, clocks=clocks, telegramId=str(tg),
                     base=None if full else previous["version"], accounts=accounts, wallet=float(wallet),
                     name=prefs.get("name") or name, notes=notes, certs=certs, payouts=payouts,
                     settingsVersion=revision, preferences=prefs)
@@ -113,8 +113,13 @@ async def live(ws: WebSocket):
                 await ws.close(code=4401)
                 return
             if "accounts" in frame:
-                previous = {k: frame[k] for k in ("version","history","clocks","settingsVersion","telegramId")}
+                previous = {k: frame[k] for k in ("version","history","clocks","settingsVersion","telegramId","adminRole")}
                 await ws.send_json(frame)
+                idle = 0
+            elif frame["adminRole"] != previous["adminRole"]:
+                # Role changes matter even when the trader's data has not changed.
+                previous["adminRole"] = frame["adminRole"]
+                await ws.send_json({"ping": True, "adminRole": frame["adminRole"]})
                 idle = 0
             else:
                 idle += 1

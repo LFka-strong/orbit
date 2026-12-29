@@ -128,6 +128,28 @@
 }
 
 /* Сводка администратора */
+.access-content{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.access-status:empty,.access-review:empty{display:none}
+.access-tools,.access-editor{background:var(--surface);border:1px solid var(--edge);border-radius:16px;padding:18px}
+.access-form,.access-review{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.access-form label{flex:1;min-width:145px;max-width:320px}
+.access-form label{grid-template-columns:minmax(0,1fr)}
+.access-form :is(input,select){width:100%;height:40px;min-width:0}
+.access-form button{min-height:40px}
+.access-form>.desk-two:not(label),.access-form>small{align-self:center;overflow-wrap:anywhere}
+.access-editor{border-color:#617331}
+.access-review{margin-top:16px;padding-top:16px;border-top:1px solid var(--edge);align-items:center;overflow-wrap:anywhere}
+.access-confirm{margin-left:auto}
+@media(max-width:790px){
+ .access-form label{flex-basis:45%;max-width:100%;min-width:min(100%,160px)}
+ .access-form>.desk-two:not(label){width:100%}
+ .access-form button,.access-review button{flex:1 0 auto}
+ .access-form button{min-width:max-content}
+ .access-review>*{width:100%}
+ .access-form>small{order:-1;width:100%}
+ .access-table td:first-child{grid-column:1/-1}
+ .dash-actions{width:100%}
+}
 .dash-actions,.live-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .dash-actions{margin-left:auto}
 .live-bar{justify-content:space-between}

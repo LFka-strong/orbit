@@ -1,6 +1,6 @@
-"""Read-only trading desk. The server verifies the actor on every request."""
+"""Administrative desk. The server verifies the actor on every request."""
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -8,9 +8,10 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict
 
 from . import telegram
-from .auth import HEADERS, current
+from .auth import HEADERS, check_origin, current
 from .db import connect
 from .sync import online_count
 
@@ -20,18 +21,18 @@ PAGE = Query(default=1, ge=1, le=80_000_000)
 
 
 @contextmanager
-def authorized(request):
+def authorized(request, roles=("owner", "admin")):
     ticket = current(request)
     if not ticket or not telegram.settings():
         raise HTTPException(401, "login required", headers=HEADERS)
     with connect() as db:
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        uid, allowed = db.execute(
-            "SELECT peak.session_user(%s),peak.can_inspect(%s)", (ticket, ticket)
+        uid, role = db.execute(
+            "SELECT peak.session_user(%s),peak.admin_role(%s)", (ticket, ticket)
         ).fetchone()
         if not uid:
             raise HTTPException(401, "login required", headers=HEADERS)
-        if not allowed:
+        if role not in roles:
             raise HTTPException(403, "access denied", headers=HEADERS)
         yield db, ticket
 
@@ -78,6 +79,69 @@ def dashboard_window(now, period, offset):
         start = midnight - span * offset
         end = start + span
     return start, end if offset else now.astimezone(MSK)
+
+
+STAFF = {"owner", "admin", "support"}
+OWNER = {"owner"}
+TG_MAX = 2**63 - 1
+Role = Literal["none", "support", "admin", "owner"]
+
+
+class RoleEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected: Role
+    role: Role
+    reason: Literal["duties", "temporary", "review", "departure", "security"]
+
+
+@router.get("/support/{telegram_id}")
+def support(request: Request, telegram_id: int = Path(ge=1, le=TG_MAX)):
+    with authorized(request, STAFF) as (db, ticket):
+        record, = db.execute("SELECT peak.support_case(%s,%s)", (ticket, telegram_id)).fetchone()
+        if not record:
+            raise HTTPException(404, "profile not found", headers=HEADERS)
+        return JSONResponse(record, headers=HEADERS)
+
+
+@router.get("/roles")
+def roles(request: Request, target: int | None = Query(None, ge=1, le=TG_MAX)):
+    with authorized(request, OWNER) as (db, ticket):
+        items, = db.execute("SELECT peak.staff(%s,%s)", (ticket, target)).fetchone()
+        return JSONResponse({"items": items or []}, headers=HEADERS)
+
+
+@router.post("/roles/{telegram_id}")
+def change_role(request: Request, edit: RoleEdit, telegram_id: int = Path(ge=1, le=TG_MAX)):
+    check_origin(request)
+    ticket = current(request)
+    if not ticket:
+        raise HTTPException(401, "login required", headers=HEADERS)
+    actor = request.headers.get("x-peak-profile", "")
+    if not (actor.isascii() and actor.isdecimal() and len(actor) <= 19 and 0 < int(actor) <= TG_MAX):
+        raise HTTPException(403, "profile required", headers=HEADERS)
+    # The DB resolves the actor from the cookie and checks ownership under the edit lock.
+    # Return errors after committing so rejected changes also appear in the audit log.
+    with connect() as db:
+        outcome, = db.execute("SELECT peak.change_role(%s,%s,%s,%s,%s,%s)",
+                              (ticket, int(actor), telegram_id, edit.expected, edit.role, edit.reason)).fetchone()
+    status = {"ok": 200, "expired": 401, "denied": 403, "missing": 404,
+              "last_owner": 409, "self": 409, "conflict": 409, "invalid": 422}
+    return JSONResponse({"outcome": outcome}, status_code=status[outcome], headers=HEADERS)
+
+
+@router.get("/audit")
+def audit(request: Request, actor: int | None = Query(None, ge=1, le=TG_MAX),
+          target: int | None = Query(None, ge=1, le=TG_MAX),
+          action: Literal["migration", "bootstrap", "grant", "change", "revoke"] | None = None,
+          start: date | None = None, end: date | None = None, page: int = PAGE):
+    with authorized(request, OWNER) as (db, ticket):
+        if (start and end and start > end) or end == date.max:
+            raise HTTPException(422, "invalid period", headers=HEADERS)
+        since = datetime.combine(start, time.min, MSK) if start else None
+        until = datetime.combine(end + timedelta(days=1), time.min, MSK) if end else None
+        log, = db.execute("SELECT peak.audit_log(%s,%s,%s,%s,%s,%s,%s::integer)",
+                          (ticket, actor, target, action, since, until, (page-1)*PAGE_SIZE)).fetchone()
+        return JSONResponse(dict(log, page=page, pageSize=PAGE_SIZE), headers=HEADERS)
 
 
 @router.get("/dashboard")

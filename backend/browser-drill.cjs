@@ -2,7 +2,7 @@
 const {chromium}=require('playwright-core');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
-const [origin,initData,adminData]=process.argv.slice(2);
+const [origin,initData,adminData,ownerData]=process.argv.slice(2);
 assert.match(origin,/^https:\/\/127\.0\.0\.1:\d+$/);
 const cycle=price=>execFileSync(process.execPath,['backend/engine/test-cycle.cjs',String(price)],{stdio:'inherit'});
 const legacy={
@@ -268,6 +268,45 @@ async function drill(){
     await inspector.evaluate(()=>window.telegramBack());
     await dashboard.waitFor();
     console.log('DASHBOARD_OK periods, activity, responsive layout, directory and back');
+    assert.equal(await inspector.locator('.dash-access').count(),0);
+    const owner=await device(browser,true,ownerData);
+    await owner.goto(origin);
+    await owner.getByText('Активных счетов нет').waitFor();
+    await owner.locator('#profileBtn').click();
+    await owner.locator('.desk-link').click();
+    await owner.locator('.dash-access').click();
+    const staff=owner.locator('.access-table tbody tr').filter({hasText:'61002'});
+    const setRole=async role=>{
+      await staff.locator('.access-edit').click();
+      await owner.getByLabel('Новая роль').selectOption(role);
+      await owner.getByLabel('Причина').selectOption('review');
+      await owner.getByRole('button',{name:'Проверить',exact:true}).click();
+      await owner.locator('.access-confirm').click();
+      await owner.getByText(/Доступ обновлён/).waitFor();
+    };
+    await inspector.locator('.dash-positions').click();
+    await inspector.locator('.live-bar').waitFor();
+    await setRole('support');
+    await inspector.locator('.live-bar').waitFor({state:'detached'});
+    await inspector.locator('.desk-link').click();
+    await inspector.getByLabel('Telegram ID пользователя').fill('61001');
+    await inspector.getByRole('button',{name:'Найти',exact:true}).click();
+    const support=inspector.locator('.access-table');
+    assert.ok((await support.innerText()).includes(account.id.slice(0,8)));
+    assert.doesNotMatch(await support.innerText(),/Баланс|PnL|\$/);
+    await setRole('none');
+    await inspector.getByRole('heading',{name:'Профиль',exact:true}).waitFor();
+    assert.equal(await inspector.locator('.desk-link,.access-table').count(),0);
+    await owner.getByRole('button',{name:'Журнал действий'}).click();
+    await owner.getByLabel('Пользователь',{exact:true}).fill('61002');
+    await owner.getByRole('button',{name:'Применить'}).click();
+    await owner.locator('.access-table tbody tr').filter({hasText:'Отзыв'}).waitFor();
+    for(const width of [1440,320]){
+      await owner.setViewportSize({width,height:820});
+      assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
+    }
+    await owner.close();
+    console.log('ROLES_OK owner, admin, support, revocation during live monitoring, audit');
     await inspector.close();
     console.log('ADMIN_BROWSER_OK role, search, offline trade, PnL, widths, Mini App back');
     await again.route('**/api/auth/session',route=>route.fulfill({status:503}));
