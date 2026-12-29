@@ -134,11 +134,12 @@ async function cycle(db,batch) {
   }
   const quotes={...batch.initial};
   for (const {sym,quote} of batch.events) quotes[sym]=quote;
-  const oldest=Math.min(...Object.values(quotes).map(q=>q.ts));
+  const times=Object.values(quotes).map(q=>q.ts);
   await db.query(`UPDATE peak.engine_status
-      SET completed_at=clock_timestamp(),quote_at=$1,failures=failures+$2::bigint,
+      SET completed_at=clock_timestamp(),quote_at=$1,newest_quote_at=$3,
+          feed_error_at=NULL,failures=failures+$2::bigint,
           failed_at=CASE WHEN $2::bigint>0 THEN clock_timestamp() ELSE failed_at END
-      WHERE singleton`,[new Date(oldest),failures]);
+      WHERE singleton`,[new Date(Math.min(...times)),failures,new Date(Math.max(...times))]);
 }
 
 module.exports={acquire,processUser,cycle};

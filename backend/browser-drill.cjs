@@ -201,6 +201,29 @@ async function drill(){
     const dashboard=inspector.locator('.dash-counts');
     await dashboard.waitFor();
     assert.match(await dashboard.innerText(),/Сейчас онлайн/);
+    const systemApi='**/api/trading/admin/system';
+    cycle(100);
+    await inspector.locator('.dash-system').click();
+    const services=inspector.locator('.sys-services');
+    await services.waitFor();
+    assert.match(await services.innerText(),/PostgreSQL/);
+    await inspector.locator('.sys-market').getByText('Подключено',{exact:true}).waitFor();
+    await inspector.locator('.sys-backup').waitFor();
+    await inspector.locator('.sys-resources').waitFor();
+    for(const width of [1440,320]){
+      await inspector.setViewportSize({width,height:820});
+      assert.ok(await inspector.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
+    }
+    await inspector.route(systemApi,route=>route.fulfill({status:503,json:{detail:'database unavailable'}}));
+    await inspector.locator('.desk-refresh').click();
+    await inspector.getByText('PostgreSQL недоступна',{exact:true}).waitFor();
+    assert.equal(await services.count(),0);
+    await inspector.unroute(systemApi);
+    await services.waitFor();
+    await inspector.evaluate(()=>window.telegramBack());
+    await dashboard.waitFor();
+    assert.equal(commandCount(),beforeMonitor);
+    console.log('SYSTEM_OK admin read-only, narrow viewport, DB failure and auto-recovery');
     const controls=inspector.locator('.dash-controls');
     for(const period of ['День','Неделя','Месяц']){
       await controls.getByRole('button',{name:period,exact:true}).click();

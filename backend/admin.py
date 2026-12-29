@@ -15,6 +15,7 @@ from . import telegram
 from .auth import HEADERS, check_origin, current
 from .db import connect
 from .sync import online_count
+from .telemetry import sampler
 
 router = APIRouter(prefix="/api/trading/admin")
 PAGE_SIZE = 25
@@ -221,6 +222,17 @@ def dashboard(request: Request, period: Literal["day", "week", "month"] = "day",
                       closures=sum(p["closures"] for p in points),
                       registrations=sum(p["registrations"] for p in points))
         return JSONResponse(report, headers=HEADERS)
+
+
+@router.get("/system")
+def system_status(request: Request):
+    with authorized(request) as (db, ticket):
+        report, = db.execute("SELECT peak.system_status(%s)", (ticket,)).fetchone()
+        if report is None:
+            raise HTTPException(503, "no measurements", headers=HEADERS)
+    # No cached measurements are served without fresh session and role checks.
+    report.update(sampler.sample())
+    return JSONResponse(report, headers=HEADERS)
 
 
 @router.get("/positions")

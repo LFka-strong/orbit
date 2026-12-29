@@ -20,7 +20,7 @@ const AdminDesk=(()=>{
   return (n>=86400?Math.floor(n/86400)+' д ':'')+pad(Math.floor(n/3600)%24)+':'+pad(Math.floor(n/60)%60)+':'+pad(n%60);
  }
  let root,body,search,request,selected,query='',usersPage=1,tradePage=1,mode='closed',account='',pairFilter='';
- const screens={dashboard:'Сводка',users:'Пользователи',positions:'Открытые позиции',access:'Роли и доступ',support:'Поиск для поддержки'};
+ const screens={dashboard:'Сводка',users:'Пользователи',positions:'Открытые позиции',access:'Роли и доступ',system:'Состояние системы',support:'Поиск для поддержки'};
  let monitor,screen='dashboard',direction=1,period='day',offset=0,metric='closures';
  let section='accounts',cardAccount='',range='all',walletPage=1;
  function suspend(){
@@ -66,6 +66,7 @@ const AdminDesk=(()=>{
   body=h('div',{class:'desk-body','aria-live':'polite'});
   search=null;
   if(!selected&&screen==='dashboard')heading.append(h('div',{class:'dash-actions'},
+   button(screens.system,()=>show('system'),{class:'dash-system'}),
    role==='owner'&&button(screens.access,()=>show('access'),{class:'dash-access'}),
    button(screens.positions,()=>show('positions'),{class:'dash-positions'}),
    button('Пользователи →',()=>show('users'),{class:'main dash-users'})));
@@ -79,6 +80,7 @@ const AdminDesk=(()=>{
   }
   root.replaceChildren(top,heading,body);
   if(!selected&&screen==='positions')monitor=positionMonitor();
+  if(!selected&&screen==='system')monitor=systemMonitor({api,body,denied,msk});
   if(!selected&&(screen==='access'||screen==='support')){
    monitor=adminAccess({api,body,denied,button,two,grid,stamp,title,support:screen==='support',actor:TelegramAuth.actor()});
   }

@@ -19,6 +19,7 @@ async function main() {
       });
     } catch (error) {
       if (error.message==='Database cycle failed') throw error.cause;
+      await db.query("UPDATE peak.engine_status SET feed_error_at=clock_timestamp() WHERE singleton");
       console.error('Public market feed interrupted',error.message);
       await delay(retry);
       retry=Math.min(30000,retry*2);
