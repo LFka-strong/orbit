@@ -295,14 +295,26 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #42443f;border
 td .shareTrade{display:grid;place-items:center;padding:6px;color:var(--dim);background:transparent;border-color:transparent;border-radius:8px}
 td .shareTrade:hover,td .shareTrade:focus-visible{color:var(--a);background:#272924}
 dialog:has(.tradeCard){padding:16px;max-width:94vw;max-height:92dvh}
-.tradeCard{display:grid;gap:12px;width:min(600px,94vw - 34px)}
+.tradeCard{display:grid;gap:12px;width:min(680px,94vw - 34px)}
 .tradeCardHead{display:flex;align-items:center;justify-content:space-between}
 .tradeCard h3{margin:0}.tradeCard .ghost{padding:4px 8px;font-size:24px}
-.tradeCard canvas{display:block;width:100%;max-width:max(250px,138dvh - 330px);margin:auto;border-radius:12px;background:#11130e}
+.cardPreview{display:grid;grid-template-columns:38px minmax(0,1fr) 38px;align-items:center}
+.tradeCard canvas{display:block;width:100%;max-width:max(250px,138dvh - 390px);margin:auto;border-radius:12px;background:#11130e}
+.tradeCard .cardArrow,.cardDots button,.cardActions button{background:transparent;border:0;padding:0;color:var(--dim)}
+.tradeCard .cardArrow{font:32px/48px Arial}
+.cardDots{display:flex;justify-content:center;margin:-7px 0}
+.cardDots button{display:grid;place-items:center;width:26px;height:26px}
+.cardDots button::before{content:'';width:7px;height:7px;border-radius:9px;background:#595b55}
+.cardDots [aria-pressed=true]::before{width:20px;background:var(--text)}
+.cardActions{display:grid;grid-template-columns:repeat(3,1fr);margin-top:5px}
+.cardActions button{display:grid;justify-items:center;gap:7px;font-size:12px;font-weight:600}
+.cardActions span{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#242522;color:var(--text)}
+.cardActions button:hover span,.tradeCard .cardArrow:hover{color:var(--a)}
+.tradeCard small{text-align:center}.tradeCard small a{color:var(--a)}
+@media(max-width:520px){.cardPreview{margin-inline:-14px;grid-template-columns:28px minmax(0,1fr) 28px}}
 .tradeCard .seg{flex-wrap:nowrap;padding:3px;border-radius:12px;background:#191b17}
 .tradeCard .seg button{border:0;flex:1;background:none;color:var(--dim);border-radius:9px;font-weight:600;padding:8px}
 .tradeCard .seg [aria-pressed=true]{color:var(--a);background:#383a35}
-.tradeCard .btns button{flex:1;padding:10px 6px}
 .tradeCard small:empty{display:none}
 .levelEditor{width:min(354px,92vw - 46px);display:grid;gap:14px}
 .levelEditor h3,.levelRR{display:flex;align-items:center;justify-content:space-between;margin:0}
