@@ -82,3 +82,34 @@ test('amounts below a cent keep their sign and price precision',()=>{
  assert.equal(data.result,'−0,00032');assert.equal(data.entry,'0.000142');assert.equal(data.exit,'0.000141');
  assert.equal(s.card({...t,net:0},false).result,'0,00');
 });
+
+test('carousel wraps, retains ROI and exports the selected PNG to each action',async()=>{
+ const nodes=[],downloads=[],clipboard=[],shares=[];
+ const dialog={replaceChildren(){},showModal(){}};
+ const h=(tag,props,...kids)=>{
+  const node={tag,...props,kids,setAttribute(k,v){this[k]=v},click(){downloads.push(this.download)},
+   toBlob(done,type){done(new Blob([this.frame],{type}))}};
+  nodes.push(node);return node;
+ };
+ const ctx={h,$:()=>dialog,document:{querySelector:()=>({decode(){}})},Image:class{decode(){}},
+  statsWhen:()=>'',coinOf:()=> 'BTC',File,Blob,URL,setTimeout:fn=>fn(),
+  ClipboardItem:class{constructor(entry){this.png=entry['image/png']}},
+  navigator:{clipboard:{write:items=>clipboard.push(...items)},canShare:()=>true,share:data=>shares.push(...data.files)}};
+ vm.runInNewContext(fs.readFileSync('src/trade-card.js','utf8')+`
+  paintTradeCard=(canvas,art,logo,data,other,theme)=>canvas.frame=theme+data.unit;
+  showTradeCard({sym:'BTCUSDT',qty:.1,entry:50000,exit:52486,margin:1000,side:1,net:248.6,dec:2,closed:42},{demo:true});
+ `,ctx);
+ await new Promise(resolve=>setImmediate(resolve));
+ const buttons=nodes.filter(n=>n.tag==='button'),press=label=>buttons.find(n=>n.kids.includes(label)).on();
+ const dots=nodes.find(n=>n.class==='cardDots').kids,canvas=nodes.find(n=>n.tag==='canvas');
+ assert.equal(dots.length,3);
+ press('Доходность');press('‹');assert.equal(canvas.frame,'2%');
+ press('›');assert.equal(canvas.frame,'0%');
+ dots[1].on();assert.equal(canvas.frame,'1%');
+ assert.deepEqual(dots.map(n=>n['aria-pressed']),['false','true','false']);
+ await press('Копировать');await press('Telegram');await press('Скачать');
+ assert.equal(await (await clipboard[0].png).text(),'1%');
+ assert.equal(await shares[0].text(),'1%');
+ assert.equal(shares[0].type,'image/png');
+ assert.deepEqual(downloads,['PeakFunded-BTCUSDT-42-percent.png']);
+});

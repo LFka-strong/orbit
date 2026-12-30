@@ -79,25 +79,53 @@ function showTradeCard(t,account){
  const logo=document.querySelector('#brand img');
  const badge=account.demo?'ДЕМО':account.tour?'ТУРНИР':'СИМУЛЯЦИЯ';
  let theme=0;
- const themes=cardThemes.map((name,i)=>h('button',{on:()=>{theme=i;draw(unit==='percent')}},name));
+ function select(index){
+  theme=(index+cardThemes.length)%cardThemes.length;
+  draw(unit==='percent');
+ }
+ const dots=cardThemes.map((name,i)=>h('button',{'aria-label':name+', '+(i+1)+' из '+cardThemes.length,on:()=>select(i)}));
+ const arrow=step=>h('button',{class:'cardArrow','aria-label':step<0?'Предыдущий фон':'Следующий фон',on:()=>select(theme+step)},step<0?'‹':'›');
+ const preview=h('div',{class:'cardPreview'},arrow(-1),canvas,arrow(1));
  const status=h('small',{role:'status'},'Готовим карточку…');
- const money=h('button',{on:()=>draw(false)},'USDT'),percent=h('button',{on:()=>draw(true)},'%');
+ const money=h('button',{on:()=>draw(false)},'Прибыль'),percent=h('button',{on:()=>draw(true)},'Доходность');
  const legacy=!tradeCardData(t,false).canPercent;
  const manual=h('input',{type:'number',inputMode:'decimal',min:1,step:'any',placeholder:'Например, 2'});
- const save=h('button',{class:'main',disabled:true,on:()=>exportCard(false)},'Скачать PNG');
- const share=h('button',{hidden:true,on:()=>exportCard(true)},'Поделиться');
  let loaded=false,unit='USDT';
- // Кодируем только выбранный кадр по нажатию. Системное меню требует жеста пользователя.
- async function exportCard(send){
+ function action(id,label,path){
+  const icon=h('span',{'aria-hidden':'true'});
+  icon.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+  return h('button',{disabled:true,on:()=>exportCard(id)},icon,label);
+ }
+ const actions=[
+  action('download','Скачать','M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4'),
+  action('telegram','Telegram','M21 3 2 11l7 3 3 7 9-18ZM9 14l6-6'),
+  action('copy','Копировать','M10 9h9q2 0 2 2v8q0 2-2 2h-9q-2 0-2-2v-8q0-2 2-2ZM5 15H4q-1 0-1-2V5q0-2 2-2h8q2 0 2 2v1')
+ ];
+ async function exportCard(id){
   status.textContent='';
+  const name='PeakFunded-'+t.sym+'-'+t.closed+'-'+unit+'.png';
   try{
-   const png=canvas.toDataURL('image/png'),name='PeakFunded-'+t.sym+'-'+t.closed+'-'+unit+'.png';
-   if(!send){h('a',{href:png,download:name}).click();return}
-   const raw=atob(png.split(',')[1]),bytes=new Uint8Array(raw.length);
-   for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
-   await navigator.share({files:[new File([bytes],name,{type:'image/png'})]});
+   // В Safari разрешение на запись нужно запросить до завершения кодирования.
+   const png=new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error()),'image/png'));
+   if(id==='telegram'&&navigator.share&&navigator.canShare?.({files:[new File([],name,{type:'image/png'})]})){
+    const file=new File([await png],name,{type:'image/png'});
+    status.textContent='Выберите Telegram и чат в меню отправки.';
+    await navigator.share({files:[file]});
+    status.textContent='';
+    return;
+   }
+   if(id==='download'||!navigator.clipboard?.write||typeof ClipboardItem==='undefined'){
+    const url=URL.createObjectURL(await png);
+    h('a',{href:url,download:name}).click();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    if(id!=='download')status.textContent=id==='telegram'?'Прикрепите скачанный PNG в Telegram.':'Копирование недоступно. Скачиваем PNG.';
+    return;
+   }
+   await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+   status.textContent='Картинка скопирована.';
+   if(id==='telegram')status.append(' Вставьте её в чат. ',h('a',{href:'https://web.telegram.org/',target:'_blank',rel:'noopener noreferrer'},'Открыть Telegram Web'));
   }catch(e){
-   if(e.name!=='AbortError')status.textContent=send?'Не удалось поделиться. Скачайте PNG и отправьте его вручную.':'Не удалось подготовить PNG.';
+   status.textContent=e.name==='AbortError'?'':id==='download'?'Не удалось скачать PNG.':id==='copy'?'Не удалось скопировать. Проверьте доступ к буферу обмена.':'Не удалось отправить. Скачайте PNG и прикрепите его в Telegram.';
   }
  }
  function draw(asPercent){
@@ -105,24 +133,30 @@ function showTradeCard(t,account){
   if(!data.canPercent&&asPercent)return draw(false);
   money.setAttribute('aria-pressed',String(!asPercent));percent.setAttribute('aria-pressed',String(asPercent));
   percent.disabled=!data.canPercent;
-  themes.forEach((button,i)=>button.setAttribute('aria-pressed',String(theme===i)));
+  dots.forEach((button,i)=>button.setAttribute('aria-pressed',String(theme===i)));
   unit=asPercent?'percent':'USDT';
   if(!loaded)return;
   status.textContent='';
   paintTradeCard(canvas,art,logo,data,tradeCardData(t,!asPercent,manual.valueAsNumber),theme,badge);
-  save.disabled=false;
+  actions.forEach(button=>button.disabled=false);
  }
  manual.oninput=()=>draw(unit==='percent');
  const close=h('button',{class:'ghost','aria-label':'Закрыть',on:()=>d.close()},'×');
- d.replaceChildren(h('section',{class:'tradeCard','aria-label':'Карточка сделки'},
+ function navigate(e){
+  if(e.target===manual||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+   e.preventDefault();select(theme+(e.key==='ArrowLeft'?-1:1));
+   if(dots.includes(e.target))dots[theme].focus();
+  }
+ }
+ d.replaceChildren(h('section',{class:'tradeCard','aria-label':'Карточка сделки',onkeydown:navigate},
   h('div',{class:'tradeCardHead'},h('h3',{},'Карточка сделки'),close),
-  canvas,h('div',{class:'seg',role:'group','aria-label':'Фон карточки'},...themes),legacy?h('label',{},'Плечо не сохранено. Для расчёта в % укажите его только для этой карточки.',manual):null,
-  h('div',{class:'seg',role:'group','aria-label':'Единицы PnL'},money,percent),status,
-  h('div',{class:'btns'},save,share)));
+  preview,h('div',{class:'cardDots',role:'group','aria-label':'Фон карточки'},...dots),legacy?h('label',{},'Плечо не сохранено. Для расчёта в % укажите его только для этой карточки.',manual):null,
+  h('div',{class:'seg',role:'group','aria-label':'Единицы PnL'},percent,money),
+  h('div',{class:'cardActions'},...actions),status));
  draw(false);d.showModal();
  art.src=t.net<0?cardArt.loss:cardArt.profit;
  Promise.all([art.decode(),logo.decode()]).then(()=>{
   loaded=true;draw(unit==='percent');
-  share.hidden=!(navigator.share&&navigator.canShare?.({files:[new File([],'PeakFunded.png',{type:'image/png'})]}));
  }).catch(()=>{status.textContent='Не удалось подготовить карточку.'});
 }
