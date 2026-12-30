@@ -295,10 +295,10 @@ dialog{background:var(--panel);color:var(--text);border:1px solid #42443f;border
 td .shareTrade{display:grid;place-items:center;padding:6px;color:var(--dim);background:transparent;border-color:transparent;border-radius:8px}
 td .shareTrade:hover,td .shareTrade:focus-visible{color:var(--a);background:#272924}
 dialog:has(.tradeCard){padding:16px;max-width:94vw;max-height:92dvh}
-.tradeCard{display:grid;gap:12px;width:min(368px,94vw - 34px)}
+.tradeCard{display:grid;gap:12px;width:min(600px,94vw - 34px)}
 .tradeCardHead{display:flex;align-items:center;justify-content:space-between}
 .tradeCard h3{margin:0}.tradeCard .ghost{padding:4px 8px;font-size:24px}
-.tradeCard canvas{display:block;width:100%;max-width:max(205px,72dvh - 128px);margin:auto;border-radius:12px;background:#11130e}
+.tradeCard canvas{display:block;width:100%;max-width:max(250px,138dvh - 330px);margin:auto;border-radius:12px;background:#11130e}
 .tradeCard .seg{flex-wrap:nowrap;padding:3px;border-radius:12px;background:#191b17}
 .tradeCard .seg button{border:0;flex:1;background:none;color:var(--dim);border-radius:9px;font-weight:600;padding:8px}
 .tradeCard .seg [aria-pressed=true]{color:var(--a);background:#383a35}

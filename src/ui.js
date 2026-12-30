@@ -209,7 +209,7 @@ function pageStats(){
   h('div',{class:'six'},kp('Средний PnL',H.length?usd(sum(H,t=>t.net)/H.length,true):'—',H.length?tone(sum(H,t=>t.net)):'','Средний итог сделки после комиссий и фандинга'),kp('Прибыль к убытку',avgL&&avgW?(avgW/avgL).toFixed(2):'—','','Средняя прибыльная сделка к средней убыточной'),kp('Прибыльных',winRate),kp('Профит-фактор',factor,'','Сумма прибылей к сумме убытков'),kp('Лучший день',usd(best,true),tone(best)),kp('Среднее удержание',holding)),
   h('div',{class:'split even'},curveCard(curveStats),card('Сделки',h('p',{},'Закрыто сделок: '+H.length),h('div',{class:'grid2 tight'},gauge(long,H.length-long,'Лонг','Шорт',String(H.length),'сделок'),gauge(w.length,l.length,'Прибыльные','Убыточные',H.length?pct(w.length/H.length,false,1):'—','прибыльных')))),
   calendar(a,daily,stats.until,H),
-  H.length>0&&card('Закрытые сделки',histTable(H.slice(0,100),statsWhen))].filter(Boolean);
+  H.length>0&&card('Закрытые сделки',histTable(a,H.slice(0,100),statsWhen))].filter(Boolean);
 }
 function gauge(a,b,la,lb,mid,sub){
  const R=62,L=Math.PI*R*1.5,part=a+b?a/(a+b):0,arc='M '+(80-R*Math.SQRT1_2)+' '+(76+R*Math.SQRT1_2)+' A '+R+' '+R+' 0 1 1 '+(80+R*Math.SQRT1_2)+' '+(76+R*Math.SQRT1_2);
@@ -370,9 +370,9 @@ function calendar(a,daily,until,history=[]){
    (total==null&&vals.length?' Итог за выбранные дни неизвестен.':'')+
    (shownDays.some(d=>d?.replay)?' ≈ — есть расчёты по пропущенным свечам.':'')+' Выберите день, чтобы увидеть подробности.'));
 }
-const histTable=(list,format=when)=>table(['Пара','Сторона','Размер','Вход','Выход','PnL','Комиссия','Фандинг','Итог','Причина','Закрыта'],list.map(t=>[
+const histTable=(account,list,format=when)=>table(['Пара','Сторона','Размер','Вход','Выход','PnL','Комиссия','Фандинг','Итог','Причина','Закрыта'],list.map(t=>[
  coinOf(t.sym),[t.side>0?'Лонг':'Шорт',t.side>0?'ok':'bad'],String(t.qty),t.entry.toFixed(t.dec),t.exit.toFixed(t.dec),
- [usd(t.pnl,true),tone(t.pnl)],feeAmount(-t.fee),usd(-t.fund),tradeResult(t),t.reason,format(t.closed)
+ [usd(t.pnl,true),tone(t.pnl)],feeAmount(-t.fee),usd(-t.fund),tradeResult(t,account),t.reason,format(t.closed)
 ]));
 
 // ───────── турниры ─────────
@@ -632,7 +632,7 @@ function rows(a){
   const list=a.orders.filter(mine);
   const level=(o,k)=>o[k+'Pct']!=null?o[k]+' ('+o[k+'Pct']+'%)':o[k]||'—';
   el=list.length?table(['Пара','Тип','Сторона','Цена','Маржа','Плечо','TP / SL','Создана',''],list.map(o=>[goPair(o),o.type==='limit'?'Лимит':'Стоп',sideCell(o),o.price.toFixed(o.dec),usd(o.margin),o.lev+'×',level(o,'tp')+' / '+level(o,'sl'),when(o.created),h('button',{on:act(()=>cancelOrder(a,o),'Заявка отменена')},'Отменить')])):h('p',{class:'nothing'},'Активных заявок нет');
- }else{const list=a.hist.filter(mine).slice(0,100);el=list.length?histTable(list):h('p',{class:'nothing'},'Закрытых сделок нет')}
+ }else{const list=a.hist.filter(mine).slice(0,100);el=list.length?histTable(a,list):h('p',{class:'nothing'},'Закрытых сделок нет')}
  $('rows').replaceChildren(el);
 }
 function liveRows(a){

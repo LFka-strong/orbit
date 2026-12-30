@@ -41,9 +41,17 @@ test('multiple entries and partial exits use effective leverage and the margin o
  s.close(110,6);s.close(95);
  const [last,first]=s.reload().hist;
  assert.equal(first.margin,200);assert.equal(last.margin,800);
+ assert.equal(s.card(first,false).volume,'6.00 BTC');
  for(const t of [first,last])assert.equal(s.card(t,false).leverage,'3×');
  assert.equal(s.card(first,true).result,'+29,77');
  assert.equal(s.card(last,true).result,'−15,22');
+});
+
+test('card volume retains fractional coins and uses the traded symbol',()=>{
+ const s=setup();s.open();s.close(110);
+ const t={...s.a.hist[0],sym:'ETHUSDT',qty:.00001234};
+ assert.equal(s.card(t,false).volume,'0.00001234 ETH');
+ assert.equal(s.card({...t,qty:.1},true).volume,'0.10 ETH');
 });
 
 test('fees and funding can turn a positive price move into a losing card',()=>{
