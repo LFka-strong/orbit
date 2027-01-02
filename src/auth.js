@@ -8,16 +8,16 @@ const TelegramAuth=(()=>{
  function serverOnly(){
   if(seen)return;
   seen=true;
-  try{localStorage.setItem(marker,'1')}catch{console.warn('Не удалось запомнить режим профиля')}
+  try{localStorage.setItem(marker,'1')}catch{console.warn(tr('Не удалось запомнить режим профиля'))}
  }
  const url=new URL(location.href),result=url.searchParams.get('login');
  const returning=['ok','failed','cancelled','paused'].includes(result);
  if(returning){
   url.searchParams.delete('login');
   history.replaceState(history.state,'',url);
-  if(result==='paused')message='Вход временно ограничен. Повторите попытку позже.';
-  if(result==='cancelled')message='Вход отменён.';
-  if(result==='failed')message='Не удалось подтвердить вход. Попробуйте ещё раз.';
+  if(result==='paused')message=tr('Вход временно ограничен. Повторите попытку позже.');
+  if(result==='cancelled')message=tr('Вход отменён.');
+  if(result==='failed')message=tr('Не удалось подтвердить вход. Попробуйте ещё раз.');
  }
  function isAdmin(){return !!S.remote&&!busy&&profile?.admin===true}
  function updateRole(role){
@@ -57,26 +57,26 @@ const TelegramAuth=(()=>{
    enabled=info.enabled;
    if(enabled)serverOnly();
    local=!enabled&&!seen;
-   if(!enabled)message='Вход через Telegram пока не настроен.';
+   if(!enabled)message=tr('Вход через Telegram пока не настроен.');
    if(S.view==='admin'&&profile?.adminRole!==info.profile?.adminRole)AdminDesk.leave();
    profile=info.profile;
    if(profile){message='';ProfileSync.enter(profile)}
    else if(S.remote)ProfileSync.leave();
-   else if(initData||result==='ok')message='Сессия не создана. Проверьте разрешение на cookie и повторите вход.';
+   else if(initData||result==='ok')message=tr('Сессия не создана. Проверьте разрешение на cookie и повторите вход.');
   }catch(error){
    if(id!==generation)return;
    if(S.remote){
     if(error.cause===401)ProfileSync.leave();
     else{
      if(profile)delete profile.admin;
-     message='Не удалось проверить сессию.';
+     message=tr('Не удалось проверить сессию.');
     }
     return;
    }
    local=error.cause===404&&!seen;
    profile=null;
    enabled=false;
-   message=error.cause===423?'Вход временно ограничен. Повторите попытку позже.':error.cause===401?'Срок входа истёк. Откройте приложение заново.':'Вход через Telegram временно недоступен.';
+   message=error.cause===423?tr('Вход временно ограничен. Повторите попытку позже.'):error.cause===401?tr('Срок входа истёк. Откройте приложение заново.'):tr('Вход через Telegram временно недоступен.');
   }finally{
    if(id===generation){busy=false;refresh()}
   }
@@ -89,21 +89,21 @@ const TelegramAuth=(()=>{
    await request(everywhere?'logout?everywhere=true':'logout',{});
    profile=null;
    ProfileSync.leave();
-   message=everywhere?'Вы вышли на всех устройствах.':'Вы вышли из профиля.';
+   message=everywhere?tr('Вы вышли на всех устройствах.'):tr('Вы вышли из профиля.');
   }catch{
-   message='Не удалось выйти. Проверьте подключение и повторите попытку.';
+   message=tr('Не удалось выйти. Проверьте подключение и повторите попытку.');
   }finally{busy=false;refresh()}
  }
  function panel(){
   const button=(label,on)=>h('button',{on,disabled:busy},label);
-  const controls=profile?h('div',{class:'btns'},button('Выйти',()=>logout(false)),button('Выйти на всех устройствах',()=>logout(true))):
-   enabled&&!TG?h('form',{method:'post',action:api+'telegram/start'},h('button',{type:'submit',class:'main',disabled:busy},'Войти через Telegram')):
-   !busy&&button('Повторить проверку',()=>location.reload());
+  const controls=profile?h('div',{class:'btns'},button(tr('Выйти'),()=>logout(false)),button(tr('Выйти на всех устройствах'),()=>logout(true))):
+   enabled&&!TG?h('form',{method:'post',action:api+'telegram/start'},h('button',{type:'submit',class:'main',disabled:busy},tr('Войти через Telegram'))):
+   !busy&&button(tr('Повторить проверку'),()=>location.reload());
   return h('section',{class:'card auth-panel'},
-   h('div',{},h('h2',{},profile?profile.name||'Профиль Telegram':'Telegram'),
-    profile?h('p',{class:'dim'},'ID '+profile.telegramId+' · Баланс на сервере '+cash(S.remote?S.wallet:Number(profile.balance))):
-     h('p',{class:'dim'},'Сайт и Mini App используют один профиль. При первом входе вы начнёте с нуля. Старые счета и настройки останутся в этом браузере и не появятся в профиле.'),
-    (busy||message)&&h('p',{role:'status',class:'dim'},busy?'Проверяем сессию…':message)),
+   h('div',{},h('h2',{},profile?profile.name||tr('Профиль Telegram'):'Telegram'),
+    profile?h('p',{class:'dim'},'ID '+profile.telegramId+tr(' · Баланс на сервере ')+cash(S.remote?S.wallet:Number(profile.balance))):
+     h('p',{class:'dim'},tr('Сайт и Mini App используют один профиль. При первом входе вы начнёте с нуля. Старые счета и настройки останутся в этом браузере и не появятся в профиле.')),
+    (busy||message)&&h('p',{role:'status',class:'dim'},busy?tr('Проверяем сессию…'):message)),
    controls);
  }
  addEventListener('pageshow',e=>{if(e.persisted&&!busy)load()});

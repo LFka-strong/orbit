@@ -1,4 +1,5 @@
 // Календарная арифметика идёт по полям МСК, независимо от зоны устройства.
+const statsText=globalThis.tr??(s=>s);
 function statsStart(range,t,created){
  if(range==='all')return created;
  const d=new Date(mskWall(t));
@@ -8,10 +9,12 @@ function statsStart(range,t,created){
  if(range==='1m')d.setUTCDate(1);
  return range==='1h'?+d-3*3600000:mskMidnight(+d);
 }
-function statsWhen(t){
- const s=new Date(mskWall(t)).toISOString();
- return s.slice(8,10)+'.'+s.slice(5,7)+'.'+s.slice(0,4)+' '+s.slice(11,16)+' МСК';
+function statsTimestamp(t){
+ const s=new Date(t).toISOString();
+ const day=globalThis.I18n?.date(s)??s.slice(8,10)+'.'+s.slice(5,7)+'.'+s.slice(0,4);
+ return day+' '+s.slice(11,16);
 }
+function statsWhen(t){return statsTimestamp(mskWall(t))+statsText(' МСК')}
 
 // Вычитаем до округления, чтобы на графике оставались комиссии меньше цента.
 const balanceChange=(value,base)=>+(value-base).toFixed(8);
@@ -47,10 +50,7 @@ function equityDays(a,month,until,observed=until){
 
 // Для отрисовки сохраняем первый/последний отсчёт и экстремумы в каждом
 // пикселе по времени. Историю не меняем; разрывы никогда не склеиваем.
-function utcWhen(t){
- const s=new Date(t).toISOString();
- return s.slice(8,10)+'.'+s.slice(5,7)+'.'+s.slice(0,4)+' '+s.slice(11,16)+' UTC';
-}
+function utcWhen(t){return statsTimestamp(t)+' UTC'}
 // Для «Всё»: покупка, закрытия суток UTC и последний доступный капитал.
 function dailyCapital(a,until){
  const end=Math.min(until,a.closed??until),samples=equitySeries(a,end);
@@ -231,16 +231,16 @@ function accountStats(a,range,t){
  const history=a.hist.filter(x=>x.closed>=from&&x.closed<=end);
  const daily={},points=[],warnings=[];
  const result={start,until,history,daily,points,warnings,capital:null,change:null,best:null};
- if(end<from){warnings.push('Счёт закрыт до начала периода.');return result}
- if(from>start)warnings.push('Счёт открыт '+statsWhen(from)+'. История начинается с этого момента.');
- if(a.equitySince==null||from<a.equitySince)warnings.push('Старая история содержит редкие замеры капитала. Не записанные движения внутри сделок восстановить нельзя.');
+ if(end<from){warnings.push(statsText('Счёт закрыт до начала периода.'));return result}
+ if(from>start)warnings.push(statsText('Счёт открыт ')+statsWhen(from)+statsText('. История начинается с этого момента.'));
+ if(a.equitySince==null||from<a.equitySince)warnings.push(statsText('Старая история содержит редкие замеры капитала. Не записанные движения внутри сделок восстановить нельзя.'));
 
  // Кривая хранит изменение с открытия счёта, включая прошлые этапы и выплаты.
  const samples=equitySeries(a,end).filter(([at])=>at>=from&&at<=end);
  const measured=new Map(samples);
  const e=a.positions.some(p=>!fresh(p.sym))?null:equity(a),last=e==null?null:a.banked+e;
  result.capital=last;
- if(last==null)warnings.push('Для текущего капитала не хватает котировок.');
+ if(last==null)warnings.push(statsText('Для текущего капитала не хватает котировок.'));
  const cents=x=>Math.round(x*100);
 
  // Идём от текущего баланса назад по сделкам. Без переносов капитал точно
@@ -253,9 +253,9 @@ function accountStats(a,range,t){
   fills.add(p.opened);
  }
  const truncated=a.hist.length>=1000&&a.hist.at(-1).closed>=from;
- if(truncated)warnings.push('Сохранены только последние 1 000 сделок. Показатели по сделкам могут быть неполными.');
+ if(truncated)warnings.push(statsText('Сохранены только последние 1 000 сделок. Показатели по сделкам могут быть неполными.'));
  const incomplete=a.hist.length<1000&&Math.abs(balance-a.size-a.hist.reduce((sum,x)=>sum+x.net,0))>.005;
- if(incomplete)warnings.push('История сделок не совпадает с балансом счёта. Показатели по сделкам могут быть неполными.');
+ if(incomplete)warnings.push(statsText('История сделок не совпадает с балансом счёта. Показатели по сделкам могут быть неполными.'));
  function opening(at){
   if(at===a.created)return a.size;
   while(i<a.hist.length&&a.hist[i].closed>=at){
@@ -282,10 +282,10 @@ function accountStats(a,range,t){
  points.push(...samples);
  if(last!=null)points.push([end,last]);
  points.sort((a,b)=>a[0]-b[0]);
- if(base==null)warnings.push('Нет точного капитала на '+statsWhen(from)+'. Изменение за период неизвестно.');
+ if(base==null)warnings.push(statsText('Нет точного капитала на ')+statsWhen(from)+statsText('. Изменение за период неизвестно.'));
  else if(last!=null)result.change=(cents(last)-cents(base))/100;
  const values=Object.values(daily);
- if(values.includes(null))warnings.push('Для части дней не хватает данных. Дневной PnL и итоги за неполные интервалы отмечены прочерком.');
+ if(values.includes(null))warnings.push(statsText('Для части дней не хватает данных. Дневной PnL и итоги за неполные интервалы отмечены прочерком.'));
  else result.best=Math.max(...values);
  return result;
 }

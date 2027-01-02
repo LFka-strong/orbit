@@ -8,7 +8,8 @@ const LIMIT=1000,MAX_BARS=20000,SETTLE=1500,STALE=10000;   // SETTLE: сколь
 const $=id=>document.getElementById(id),last=a=>a[a.length-1];
 const pair=$('pair'),green='#3dd9aa',red='#ff7189',warn='#ffbe72';
 for(const coin of 'BTC ETH SOL ZEC TRX XRP BNB DOGE ADA LINK'.split(' '))pair.add(new Option(coin+'/USDT',coin+'USDT'));
-const FRAMES=[['1','1м'],['3','3м'],['5','5м'],['15','15м'],['30','30м'],['60','1ч'],['120','2ч'],['240','4ч'],['D','1Д'],['W','1Н']];
+const feedText=globalThis.tr??((key,values)=>values?key.replace(/\{(\w+)\}/g,(_,name)=>values[name]):key);
+const FRAMES=[['1','1м'],['3','3м'],['5','5м'],['15','15м'],['30','30м'],['60','1ч'],['120','2ч'],['240','4ч'],['D','1Д'],['W','1Н']].map(([value,label])=>[value,globalThis.tr?.(label)??label]);
 
 let frame='1',precision=2,qtyStep=0,minQty=0;
 let link=0,socket=null,aborter=null,retryTimer=0,loadTimer=0,attempt=0,online=false,connecting=false,subscribed=false,hiddenAt=0,dataAt=0;
@@ -58,22 +59,22 @@ const exchange={offset:null,until:0,request:null,retry:0,timer:0,next:0,waiting:
 const now=()=>exchange.offset==null?Date.now():Math.floor(exchange.offset+performance.now());
 let chartFreshUntil=0;
 function clockStatus(t){
- if(!online)return 'Подключение…';
- if(!ready||!bars.length)return bars.length?'Обновление свечей':'Загрузка свечей';
- if(!fresh()||!fresh(pair.value)||t>=chartFreshUntil)return 'Задержка данных';
+ if(!online)return feedText('Подключение…');
+ if(!ready||!bars.length)return bars.length?feedText('Обновление свечей'):feedText('Загрузка свечей');
+ if(!fresh()||!fresh(pair.value)||t>=chartFreshUntil)return feedText('Задержка данных');
  const expected=candleStart(t);
- if(last(bars).t<expected)return t-last(bars).t-span()>=3000?'Задержка свечей':'Ждём свечу';
+ if(last(bars).t<expected)return t-last(bars).t-span()>=3000?feedText('Задержка свечей'):feedText('Ждём свечу');
  return '';
 }
 function showClock(t=now()){
  const synced=performance.now()<exchange.until;
- const note=synced?clockStatus(t):exchange.request?'Синхронизация…':'Нет синхронизации';
+ const note=synced?clockStatus(t):exchange.request?feedText('Синхронизация…'):feedText('Нет синхронизации');
  const value=synced?utc(t):'--:--:--',digits=$('exchangeTime'),status=$('clockStatus');
  exchange.next=t+1000-t%1000;
  exchange.waiting=synced&&!!note;
  if(digits.textContent!==value)digits.textContent=value;
- if(status.textContent!==(note||'Время биржи')){
-  status.textContent=note||'Время биржи';
+ if(status.textContent!==(note||feedText('Время биржи'))){
+  status.textContent=note||feedText('Время биржи');
   $('exchangeClock').classList.toggle('waiting',!!note);
  }
 }
@@ -100,14 +101,14 @@ async function syncTime(reset=false){
    const sent=performance.now(),j=await get('time',ctl,true),received=performance.now();
    if(exchange.request!==ctl)return;
    const server=+j.time,rtt=received-sent;
-   if(ctl.signal.aborted||rtt>SYNC_TIMEOUT)throw Error('Биржа слишком долго отвечает');
-   if(!Number.isSafeInteger(server)||server<1e12||server>=1e13)throw Error('Биржа не вернула время в миллисекундах');
+   if(ctl.signal.aborted||rtt>SYNC_TIMEOUT)throw Error(feedText('Биржа слишком долго отвечает'));
+   if(!Number.isSafeInteger(server)||server<1e12||server>=1e13)throw Error(feedText('Биржа не вернула время в миллисекундах'));
    if(!best||rtt<best.rtt)best={rtt,offset:server-(sent+received)/2,at:received};
    if(rtt<=200)break;
   }
  }catch(e){
   if(exchange.request!==ctl)return;
-  if(!best&&connecting&&!socket){fail(e.name==='AbortError'?'Не удалось сверить время биржи':e.message);return}
+  if(!best&&connecting&&!socket){fail(e.name==='AbortError'?feedText('Не удалось сверить время биржи'):e.message);return}
  }finally{clearTimeout(timeout)}
  if(best)exchange.offset=best.offset;
  exchange.until=best?best.at+SYNC_INTERVAL+30000:0;
@@ -221,7 +222,7 @@ async function loadOlder(){
   const list=historyRows(j,pair.value,true).filter(r=>r.t<bars[0].t);
   if(j.result.list.length<LIMIT)older.done=true;    // дошли до начала торгов контракта
   // порция обязана примыкать к тому, что уже на графике, иначе в ней дыра
-  if(list.length&&last(list).t+span()!==bars[0].t)throw Error('дыра в истории');
+  if(list.length&&last(list).t+span()!==bars[0].t)throw Error(feedText('дыра в истории'));
   if(list.length){bars=list.map(r=>({...r,final:true,approx:false,base:null,tape:[],audited:true})).concat(bars);full=true;paint()}
  }catch(e){if(id===chartGen){older.wait=now()+5000;audit.error=e.message}}
  finally{if(id===chartGen){older.busy=false;Chart.loading(false)}}
@@ -233,12 +234,12 @@ async function get(path,ctl=aborter,mayBeEmpty=false){
  try{r=await fetch(REST+path,{signal:ctl.signal,cache:'no-store'})}
  catch(e){
   if(e.name==='AbortError')throw e;
-  throw Error(navigator.onLine===false?'Нет подключения к сети':'Биржа не отвечает: нет сети, либо она не обслуживает вашу страну или сеть');
+  throw Error(navigator.onLine===false?feedText('Нет подключения к сети'):feedText('Биржа не отвечает: нет сети, либо она не обслуживает вашу страну или сеть'));
  }
- if(r.status===403)throw Error('Биржа отклонила запрос (403): доступ закрыт для вашей страны или сети');
- if(!r.ok)throw Error('Биржа ответила HTTP '+r.status);
+ if(r.status===403)throw Error(feedText('Биржа отклонила запрос (403): доступ закрыт для вашей страны или сети'));
+ if(!r.ok)throw Error(feedText('Биржа ответила HTTP {status}',{status:r.status}));
  const j=await r.json();
- if(j.retCode!==0||!mayBeEmpty&&!j.result?.list?.length)throw Error(j.retMsg&&j.retMsg!=='OK'?j.retMsg:'Биржа не вернула данных');
+ if(j.retCode!==0||!mayBeEmpty&&!j.result?.list?.length)throw Error(j.retMsg&&j.retMsg!=='OK'?j.retMsg:feedText('Биржа не вернула данных'));
  return j;
 }
 const send=m=>{if(socket?.readyState===1)socket.send(JSON.stringify(m))};
@@ -260,12 +261,15 @@ function showStatus(){
  $('price').classList.toggle('stale',!fresh(pair.value));
 }
 function info(text){$('info').textContent=text;$('info').className=text?'alert':''}
+function retryMessage(reason,wait){
+ return feedText('{reason}. Повтор через {seconds} с.',{reason:typeof messageText==='function'?messageText(reason):reason,seconds:Math.round(wait/1000)});
+}
 function fail(reason){
  drop();staleAt=staleAt||(bars.length?now():0);
  for(const x of FIELDS)$(x).textContent='—';
  const wait=Math.min(30000,2000*2**Math.min(4,attempt++));
  showStatus();uiDirty=true;
- info(reason+'. Повтор через '+Math.round(wait/1000)+' с.'+(bars.length?' На графике последние полученные данные, они не обновляются.':''));
+ info(retryMessage(reason,wait)+(bars.length?' '+feedText('На графике последние полученные данные, они не обновляются.'):''));
  calculate();Chart.stale();
  retryTimer=setTimeout(connect,wait);
 }
@@ -273,18 +277,18 @@ async function connect(){
  drop();connecting=true;
  const id=link,guard=fn=>(...a)=>{if(id===link)return fn(...a)};
  aborter=new AbortController();dataAt=performance.now();showStatus();calculate();
- loadTimer=setTimeout(guard(()=>fail('Биржа не ответила за 15 секунд')),15000);
+ loadTimer=setTimeout(guard(()=>fail(feedText('Биржа не ответила за 15 секунд'))),15000);
  await syncTime(true);
  if(id!==link)return;
- let ws;try{ws=socket=new WebSocket(STREAM)}catch{return fail('WebSocket недоступен')}
+ let ws;try{ws=socket=new WebSocket(STREAM)}catch{return fail(feedText('WebSocket недоступен'))}
  ws.onopen=guard(()=>send({req_id:'feed',op:'subscribe',args:COIN_LIST.map(c=>'tickers.'+c)}));
- ws.onclose=guard(()=>fail('Соединение с биржей прервано'));
+ ws.onclose=guard(()=>fail(feedText('Соединение с биржей прервано')));
  ws.onmessage=guard(e=>{
   const m=JSON.parse(e.data);
   if(m.topic){
    // вкладка спала и получила старую очередь: по таким ценам торговать нельзя, пропуск досчитаем по свечам
    // смотрим только тикеры: первый снимок свечи у тихого контракта законно несёт старую отметку
-   if(m.topic.startsWith('tickers.')&&+m.ts&&now()-m.ts>STALE)return fail('Данные пришли с опозданием');
+   if(m.topic.startsWith('tickers.')&&+m.ts&&now()-m.ts>STALE)return fail(feedText('Данные пришли с опозданием'));
    dataAt=performance.now();
    if(m.topic.startsWith('tickers.')){              // delta: отсутствующее поле значит «не изменилось»
     const c=m.topic.slice(8),d=TK[c]||(TK[c]={});
@@ -296,7 +300,7 @@ async function connect(){
    }else if(topics.includes(m.topic)){
     if(ready){route(m);refresh()}
     else if(chartLoad){
-     if(queue.length>=4096)return chartFail('Переполнен буфер графика');
+     if(queue.length>=4096)return chartFail(feedText('Переполнен буфер графика'));
      queue.push(m);
     }
    }
@@ -304,10 +308,10 @@ async function connect(){
   }
   if(m.op!=='subscribe')return;
   if(m.req_id==='feed'){
-   if(!m.success)return fail('Подписка отклонена: '+(m.ret_msg||'без причины'));
+   if(!m.success)return fail(feedText('Подписка отклонена: {reason}',{reason:m.ret_msg||feedText('без причины')}));
    subscribed=true;openChart();setTimeout(guard(()=>{if(!online)goOnline()}),5000);
   }else if(m.req_id==='c'+chartGen&&chartLoad){
-   if(m.success)loadChart(chartLoad);else chartFail('Подписка на свечи отклонена: '+(m.ret_msg||'без причины'));
+   if(m.success)loadChart(chartLoad);else chartFail(feedText('Подписка на свечи отклонена: {reason}',{reason:m.ret_msg||feedText('без причины')}));
   }
  });
 }
@@ -324,8 +328,8 @@ function route(m,buffered=false){
 // ───────── график: контракт и интервал ─────────
 async function instrumentMeta(s,ctl){
  const m=(await get('instruments-info?category=linear&symbol='+s,ctl)).result.list[0];
- if(m.symbol!==s||m.contractType!=='LinearPerpetual'||m.settleCoin!=='USDT'||m.status!=='Trading')throw Error('Бессрочный контракт '+s+' сейчас не торгуется');
- if(!(+m.priceFilter.tickSize>0))throw Error('Нет шага цены для '+s);
+ if(m.symbol!==s||m.contractType!=='LinearPerpetual'||m.settleCoin!=='USDT'||m.status!=='Trading')throw Error(feedText('Бессрочный контракт {symbol} сейчас не торгуется',{symbol:s}));
+ if(!(+m.priceFilter.tickSize>0))throw Error(feedText('Нет шага цены для {symbol}',{symbol:s}));
  return {dec:decimals(m.priceFilter.tickSize),tick:+m.priceFilter.tickSize,step:+m.lotSizeFilter?.qtyStep||0,min:+m.lotSizeFilter?.minOrderQty||0,at:Date.now()};
 }
 // reset: сменили контракт или интервал. Без него (обрыв, возврат из фона) масштаб и загруженная история сохраняются
@@ -338,7 +342,7 @@ async function openChart(reset=false){
  if(reset){
   bars=[];lastTrade=0;staleAt=0;chartTries=0;full=true;preview=false;built=new Map();audit=newAudit();older={busy:false,done:false,wait:0};
   for(const x of [...FIELDS,'price','stamp'])$(x).textContent='—';
-  $('report').textContent='';$('audit').textContent='Сверка с биржей: —';$('price').style.color='';
+  $('report').textContent='';$('audit').textContent=feedText('Сверка с биржей: —');$('price').style.color='';
   Chart.reset(true);
  }
  older.busy=false;Chart.loading(false);
@@ -355,7 +359,7 @@ async function openChart(reset=false){
  if(topics.length)send({op:'unsubscribe',args:topics});
  topics=['publicTrade.'+s,'kline.'+f+'.'+s];
  const ctl=chartAborter,job=chartLoad={id,s,f,ctl,cached,confirmed:false};
- chartTimer=setTimeout(()=>{if(id===chartGen)chartFail('Биржа не прислала свечи за 15 секунд')},15000);
+ chartTimer=setTimeout(()=>{if(id===chartGen)chartFail(feedText('Биржа не прислала свечи за 15 секунд'))},15000);
  send({req_id:'c'+id,op:'subscribe',args:topics});
  // Параметры, первые свечи и подписка не ждут друг друга.
  job.meta=!META[s]||Date.now()-META[s].at>600000?instrumentMeta(s,ctl).then(m=>{
@@ -371,22 +375,22 @@ async function openChart(reset=false){
   Chart.sync();
  }catch(e){
   // Промежуточный экран необязателен. Полный запрос после подписки независим.
-  if(chartLoad===job)info('Первый снимок недоступен. Ждём историю: '+e.message);
+  if(chartLoad===job)info(feedText('Первый снимок недоступен. Ждём историю: {error}',{error:e.message}));
  }
 }
 function useMeta(m){precision=m.dec;qtyStep=m.step;minQty=m.min;Chart.precision(m)}
 function historyRows(j,s,earlier=false){
- if(j.result.symbol&&j.result.symbol!==s)throw Error('Получена история другого контракта');
+ if(j.result.symbol&&j.result.symbol!==s)throw Error(feedText('Получена история другого контракта'));
  const rows=[],d=span();
  for(const r of j.result.list.map(row).reverse()){
-  if(!Object.values(r).every(Number.isFinite)||r.t!==candleStart(r.t))throw Error('Некорректная свеча');
+  if(!Object.values(r).every(Number.isFinite)||r.t!==candleStart(r.t))throw Error(feedText('Некорректная свеча'));
   const prev=last(rows);
   if(prev&&prev.t===r.t&&same(prev,r))continue;
-  if(prev&&prev.t+d!==r.t)throw Error('Пропуск в истории свечей');
+  if(prev&&prev.t+d!==r.t)throw Error(feedText('Пропуск в истории свечей'));
   rows.push(r);
  }
  if(!earlier&&(!rows.length||!Number.isFinite(+j.time)||+j.time-last(rows).t>d+STALE||
-  last(rows).t>+j.time||exchange.offset!=null&&now()-j.time>STALE))throw Error('Устаревший снимок свечей');
+  last(rows).t>+j.time||exchange.offset!=null&&now()-j.time>STALE))throw Error(feedText('Устаревший снимок свечей'));
  return rows;
 }
 async function loadChart(job){
@@ -419,7 +423,7 @@ async function loadChart(job){
   seen=new Set();seenOld=new Set();lastTrade=0;chartFreshUntil=asked+60000+STALE;
   try{
    for(const m of queue)route(m,true);
-   if(bars.some((b,i)=>i&&b.t!==bars[i-1].t+span()))throw Error('Пропуск в потоке свечей');
+   if(bars.some((b,i)=>i&&b.t!==bars[i-1].t+span()))throw Error(feedText('Пропуск в потоке свечей'));
   }catch(e){bars=previous;throw e}
   queue=[];chartLoad=null;preview=false;
   ready=true;full=true;staleAt=0;chartTries=0;clearTimeout(chartTimer);
@@ -431,7 +435,7 @@ function chartFail(reason){                        // свечи не пришл
  clearTimeout(chartTimer);ready=false;chartGen++;chartAborter?.abort();chartLoad=null;queue=[];
  Chart.loading(false);staleAt=staleAt||(bars.length?now():0);
  const wait=Math.min(30000,2000*2**Math.min(4,chartTries++));
- info(reason+'. Повтор через '+Math.round(wait/1000)+' с.');showStatus();Chart.stale();
+ info(retryMessage(reason,wait));showStatus();Chart.stale();
  chartTimer=setTimeout(()=>openChart(),wait);
 }
 
@@ -444,7 +448,7 @@ function refresh(){
 setInterval(()=>{if(performance.now()-painted>=1000)paint()},250);
 setInterval(()=>{
  if(!online)return;
- if(performance.now()-dataAt>22000)return fail('Биржа молчит больше 20 секунд');
+ if(performance.now()-dataAt>22000)return fail(feedText('Биржа молчит больше 20 секунд'));
  showStatus();
  if(ready&&now()>=audit.next)reconcile();
 },1000);
@@ -460,7 +464,7 @@ function wake(){
 }
 document.addEventListener('visibilitychange',wake);
 addEventListener('pageshow',e=>{if(e.persisted)connect()});
-addEventListener('offline',()=>fail('Нет подключения к сети'));
+addEventListener('offline',()=>fail(feedText('Нет подключения к сети')));
 addEventListener('online',()=>connect());
 
 const put=(id,text,color)=>{const e=$(id);if(e.textContent!==text)e.textContent=text;if(color)e.style.color=color};
@@ -470,38 +474,43 @@ function showQuote(b){
  const price=b?fmt(b.c):t.lastPrice||String(q.last);
  put('price',price,(b?b.c>=b.o:q.chg>=0)?green:red);
  if(t.price24hPcnt!=null)put('change',(+t.price24hPcnt>0?'+':'')+(100*t.price24hPcnt).toFixed(2)+'%',+t.price24hPcnt>=0?green:red);
- if(t.turnover24h)put('vol',Number(t.turnover24h).toLocaleString('ru',{notation:'compact',maximumFractionDigits:2}));
+ if(t.turnover24h)put('vol',Number(t.turnover24h).toLocaleString(globalThis.I18n?.locale??'ru-RU',{notation:'compact',maximumFractionDigits:2}));
  if(t.fundingRate)put('fund',(100*t.fundingRate).toFixed(4)+'%');
  if(+t.nextFundingTime)put('timer',utc(Math.max(0,t.nextFundingTime-now())));
- put('stamp','Last '+price+' · Mark '+(t.markPrice||'—')+' · Index '+(t.indexPrice||'—')+(b&&lastTrade?' · сделка '+utc(lastTrade,11,23)+' UTC':''));
+ put('stamp','Last '+price+' · Mark '+(t.markPrice||'—')+' · Index '+(t.indexPrice||'—')+(b&&lastTrade?' · '+feedText('сделка')+' '+utc(lastTrade,11,23)+' UTC':''));
 }
 function paint(){
  painted=performance.now();calculate();if(!ready||!bars.length)return;
  // Кадр с новой свечой может опередить таймер часов.
  if(now()>=exchange.next||exchange.waiting||!chartFreshUntil)showClock();
  showQuote(last(bars));
- put('audit','Сверка с биржей: '+(audit.error?'не удалась, повторяем':utc(audit.at)+' UTC · баров из потока '+audit.checked+', исправлено '+audit.fixed+', восстановлено '+audit.restored)+' · в памяти '+bars.length+' баров');
+ const result=audit.error?feedText('не удалась, повторяем'):feedText('{time} UTC · баров из потока {checked}, исправлено {fixed}, восстановлено {restored}',{
+  time:utc(audit.at),checked:audit.checked,fixed:audit.fixed,restored:audit.restored
+ });
+ put('audit',feedText('Сверка с биржей: {result} · в памяти {count} баров',{result,count:bars.length}));
  Chart.sync();
 }
 
 // Сравнение 10 закрытых баров: ответ биржи против того, что стояло на графике до сверки
 $('check').onclick=async()=>{
- const box=$('report');if(!ready){box.textContent='Нет связи с биржей, сверять не с чем.';return}
- const id=chartGen;box.textContent='Запрашиваем у биржи…';
+ const box=$('report');if(!ready){box.textContent=feedText('Нет связи с биржей, сверять не с чем.');return}
+ const id=chartGen;box.textContent=feedText('Запрашиваем у биржи…');
  try{
   const j=await get(kline(pair.value,frame,'&limit=13'),chartAborter);if(id!==chartGen)return;
   const list=j.result.list.map(row).filter(r=>r.t+span()+SETTLE<=+j.time).slice(0,10);let bad=0,live=0;
   const table=document.createElement('table'),body=table.createTBody();
   const add=(cells,tag='td')=>{const r=body.insertRow();for(const [text,cls] of cells){const c=document.createElement(tag);c.textContent=text;if(cls)c.className=cls;r.append(c)}};
   const four=b=>[b.o,b.h,b.l,b.c].map(fmt).join(' / ');
-  add([['UTC'],['Биржа O / H / L / C'],['Объём'],['График O / H / L / C'],['Объём'],['Источник'],['Итог']],'th');
+  add([['UTC'],[feedText('Биржа O / H / L / C')],[feedText('Объём')],[feedText('График O / H / L / C')],[feedText('Объём')],[feedText('Источник')],[feedText('Итог')]],'th');
   for(const r of list){
    const local=bars.find(b=>b.t===r.t),mine=built.get(r.t)||(local&&ohlcv(local)),stream=built.has(r.t)||!!(local?.live&&!local.audited),ok=!!mine&&same(mine,r);
    if(!ok)bad++;if(stream)live++;
-   add([[utc(r.t,0,16).replace('T',' ')],[four(r)],[String(r.v)],[mine?four(mine):'нет бара'],[mine?String(+mine.v.toFixed(8)):'—'],[stream?'поток':'история'],[ok?'✓':'расхождение',ok?'ok':'bad']]);
+   add([[utc(r.t,0,16).replace('T',' ')],[four(r)],[String(r.v)],[mine?four(mine):feedText('нет бара')],[mine?String(+mine.v.toFixed(8)):'—'],[stream?feedText('поток'):feedText('история')],[ok?'✓':feedText('расхождение'),ok?'ok':'bad']]);
   }
-  table.createCaption().textContent=pair.value+', Last Price: совпало '+(list.length-bad)+' из '+list.length+'. Собрано из потока: '+live+'. Строки «история» загружены из того же REST, показательны только строки «поток».';
+  table.createCaption().textContent=feedText('{symbol}, Last Price: совпало {matched} из {total}. Собрано из потока: {live}. Строки «история» загружены из того же REST, показательны только строки «поток».',{
+   symbol:pair.value,matched:list.length-bad,total:list.length,live
+  });
   box.replaceChildren(table);merge(j);
- }catch(e){if(id===chartGen)box.textContent='Сверка не удалась: '+e.message}
+ }catch(e){if(id===chartGen)box.textContent=feedText('Сверка не удалась: {error}',{error:e.message})}
 };
 pair.onchange=()=>{$('ordPrice').value='';orderTP.reset();orderSL.reset();uiDirty=true;S.pair=pair.value;if(S.remote)Chart.saveCH();pairLabel();rowsSig='';openChart(true)};

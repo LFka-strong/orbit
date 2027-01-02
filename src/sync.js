@@ -1,15 +1,16 @@
 // Один и тот же протокол для браузера и Mini App. Локальное хранилище сюда не входит.
 const ProfileSync=(()=>{
+ const syncText=globalThis.tr??(s=>s);
  let owner=null,ws=null,ready=false,version=-1,delay=500,retry,watchdog;
  let busy=false,selectId=null,reading=false;
  let revision=-1,saving=false,queued=null,saveTimer,deferred;
- const status=()=>ready?'':version<0?'Загружаем профиль…':'Связь с профилем потеряна. Только просмотр. Переподключаемся…';
+ const status=()=>ready?'':version<0?syncText('Загружаем профиль…'):syncText('Связь с профилем потеряна. Только просмотр. Переподключаемся…');
  function banner(){
   $('banner').textContent=status();
   $('banner').hidden=ready;
  }
  function block(a){
-  return status()||(busy?'Ждём ответ сервера':!a?'Сначала откройте счёт':a.paused?'Торговля на паузе до 00:00 UTC':null);
+  return status()||(busy?syncText('Ждём ответ сервера'):!a?syncText('Сначала откройте счёт'):a.paused?syncText('Торговля на паузе до 00:00 UTC'):null);
  }
  function enter(profile){
   if(owner===profile.telegramId)return;
@@ -95,7 +96,7 @@ const ProfileSync=(()=>{
   if(data.chart&&saving)deferred=data;
   if(data.chart&&data.settingsVersion>=revision){
    if(data.settingsVersion>revision&&queued&&!saving){
-    queued=null;toast('Настройки изменились на другом устройстве. Загружена версия сервера.');
+    queued=null;toast(syncText('Настройки изменились на другом устройстве. Загружена версия сервера.'));
    }
    if(!queued&&!saving){
     S.name=data.name;
@@ -116,8 +117,8 @@ const ProfileSync=(()=>{
   return res.json();
  }
  async function command(payload,select=false){
-  if(!ready||busy)return status()||'Операция уже отправлена';
-  if(Object.values(payload).some(x=>typeof x==='number'&&!Number.isFinite(x)))return 'Проверьте параметры операции';
+  if(!ready||busy)return status()||syncText('Операция уже отправлена');
+  if(Object.values(payload).some(x=>typeof x==='number'&&!Number.isFinite(x)))return syncText('Проверьте параметры операции');
   busy=true;
   const request_id=crypto.randomUUID();
   try{
@@ -137,19 +138,19 @@ const ProfileSync=(()=>{
      }
      return null;
     }catch(error){
-     if(error.cause===423)return 'Приём операций приостановлен. Доступен просмотр.';
-     if(error.cause===503)return 'Сервис временно недоступен. Проверьте состояние счёта перед повтором.';
-     if(error.cause===422)return 'Проверьте параметры операции';
-     if(error.cause===404)return 'Счёт или операция недоступны';
+     if(error.cause===423)return syncText('Приём операций приостановлен. Доступен просмотр.');
+     if(error.cause===503)return syncText('Сервис временно недоступен. Проверьте состояние счёта перед повтором.');
+     if(error.cause===422)return syncText('Проверьте параметры операции');
+     if(error.cause===404)return syncText('Счёт или операция недоступны');
      if(error.cause||i>=2)break;
     }
    }
    reconnect();
-   return 'Нет подтверждения операции. Проверьте состояние счёта после подключения.';
+   return syncText('Нет подтверждения операции. Проверьте состояние счёта после подключения.');
   }finally{busy=false}
  }
  function preferences(name=S.name){
-  if(!ready){toast('Нет связи. Настройки не сохранены.','bad');return}
+  if(!ready){toast(syncText('Нет связи. Настройки не сохранены.'),'bad');return}
   queued={name,pair:pair.value,chart:structuredClone(Chart.settings())};
   clearTimeout(saveTimer);saveTimer=setTimeout(flush,150);
  }
@@ -165,7 +166,7 @@ const ProfileSync=(()=>{
    }
   }catch(error){
    queued=null;
-   toast(error.cause===409?'Настройки изменились на другом устройстве. Загружаем версию сервера.':'Настройки не сохранены. Сверяемся с сервером.','bad');
+   toast(error.cause===409?syncText('Настройки изменились на другом устройстве. Загружаем версию сервера.'):syncText('Настройки не сохранены. Сверяемся с сервером.'),'bad');
    reconnect();
   }finally{deferred=null;saving=false;if(queued)flush()}
  }
@@ -174,7 +175,7 @@ const ProfileSync=(()=>{
   if(!ready||reading||!ids.length)return;
   reading=true;
   try{await api('sync/read',{ids})}
-  catch(error){toast('Не удалось отметить уведомления прочитанными','bad')}
+  catch(error){toast(syncText('Не удалось отметить уведомления прочитанными'),'bad')}
   finally{reading=false}
  }
  addEventListener('offline',reconnect);

@@ -37,7 +37,21 @@ const charts = asset('js/charts', 'min.js', fs.readFileSync(source('vendor/light
 const css = asset('css/style', 'min.css', minify(read('style.css') + '\n' + read('admin.css'), 'css'));
 const cards = read('trade-card.js').replace('@PROFIT@', background('profit')).replace('@LOSS@', background('loss'));
 const trail = read('peak-trail.js').replace("'mountains.webp'", JSON.stringify(background('mountains')));
+// Domain dictionaries share Russian source keys. Keep the bundle self-contained.
+const translations = {};
+for (const file of fs.readdirSync(source('locales')).sort()) {
+  const lang = file.match(/\.([a-zA-Z-]+)\.json$/)?.[1];
+  if (!lang) continue;
+  const dictionary = translations[lang] ??= {};
+  for (const [key, value] of Object.entries(JSON.parse(read('locales/' + file)))) {
+    if (typeof value !== 'string' || !value || (Object.hasOwn(dictionary,key) && value !== dictionary[key]))
+      throw Error('Invalid or conflicting translation in ' + file + ': ' + key);
+    dictionary[key] = value;
+  }
+}
 const app = [
+  'const translations=' + JSON.stringify(translations) + ';',
+  scripts(['i18n','messages','language']),
   scripts(['feed', 'core', 'stats']), cards, trail, scripts(['ui', 'accounts', 'auth', 'sync', 'telegram', 'admin-access', 'admin-operations', 'admin-system', 'admin-reviews', 'admin-finance', 'admin']),
   'const Chart=(()=>{',
   scripts(['indicators', 'chart', 'chart-height', 'chart-price-touch', 'draw']),

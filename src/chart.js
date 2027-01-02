@@ -11,11 +11,13 @@ function loadCH(source){
   return {...d,...s,draw:s.draw||{}};
  }catch{return d}
 }
-function saveCH(){if(S.pending)return;if(S.remote)return ProfileSync.preferences();if(!leader)return;try{localStorage.setItem(CHART_KEY,JSON.stringify(CH))}catch{toast('Браузер не сохраняет настройки графика и рисунки: место закончилось или хранилище закрыто','bad')}}
+function saveCH(){if(S.pending)return;if(S.remote)return ProfileSync.preferences();if(!leader)return;try{localStorage.setItem(CHART_KEY,JSON.stringify(CH))}catch{toast(chartText('Браузер не сохраняет настройки графика и рисунки: место закончилось или хранилище закрыто'),'bad')}}
 if(FRAMES.some(f=>f[0]===CH.frame))frame=CH.frame;
 
-const MONTHS=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
-const stampOf=t=>{const s=new Date(t).toISOString();return s.slice(8,10)+'.'+s.slice(5,7)+'.'+s.slice(2,4)+' '+s.slice(11,16)};
+const MONTHS=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'].map(month=>globalThis.tr?.(month)??month);
+const chartText=globalThis.tr??(key=>key);
+const chartDate=(s,yearDigits=0)=>globalThis.I18n?.date(s,yearDigits)??s.slice(8,10)+'.'+s.slice(5,7)+(yearDigits?'.'+s.slice(2,4):'');
+const stampOf=t=>{const s=new Date(t).toISOString();return chartDate(s,2)+' '+s.slice(11,16)};
 const chart=LC.createChart(box,{
  autoSize:true,
  layout:{background:{type:'solid',color:'transparent'},textColor:'#849ab6',fontSize:11,fontFamily:'ui-monospace,Consolas,monospace',attributionLogo:false,panes:{separatorColor:'#223044',separatorHoverColor:'#3b557366',enableResize:true}},
@@ -24,8 +26,8 @@ const chart=LC.createChart(box,{
  rightPriceScale:{borderColor:'#1a2331',scaleMargins:{top:.12,bottom:.2}},
  timeScale:{borderColor:'#1a2331',timeVisible:true,secondsVisible:false,minBarSpacing:.4,rightOffset:6,
   allowShiftVisibleRangeOnWhitespaceReplacement:true,tickMarkMaxCharacterLength:5,
-  tickMarkFormatter:(t,k)=>{const s=new Date(t*1000).toISOString();return k===0?s.slice(0,4):k===1?MONTHS[+s.slice(5,7)-1]:k===2?s.slice(8,10)+'.'+s.slice(5,7):s.slice(11,16)}},
- localization:{locale:'ru-RU',timeFormatter:t=>stampOf(t*1000)},
+  tickMarkFormatter:(t,k)=>{const s=new Date(t*1000).toISOString();return k===0?s.slice(0,4):k===1?MONTHS[+s.slice(5,7)-1]:k===2?chartDate(s):s.slice(11,16)}},
+ localization:{locale:globalThis.I18n?.locale??'ru-RU',timeFormatter:t=>stampOf(t*1000)},
  handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},
  trackingMode:{exitMode:0}, // OnTouchEnd: после перекрестия следующий жест сразу двигает график
  handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:{time:true,price:true}}
@@ -127,12 +129,12 @@ function reset(remember=false){                    // другой контра�
  if(nowLine){candles.removePriceLine(nowLine);nowLine=null}
  for(const r of runs){for(const s of r.series)s.setData([]);r.calc=null}
  candles.setData([]);dropDraft();sel=null;objBar();legendValues();redraw();
- $('staleNote').textContent='Загружаем свечи…';$('staleNote').hidden=false;box.classList.remove('stale');
+ $('staleNote').textContent=chartText('Загружаем свечи…');$('staleNote').hidden=false;box.classList.remove('stale');
 }
 function stale(){
  box.classList.toggle('stale',!!bars.length&&!online);
- const action=!online?'Нет связи':preview?'Загружаем индикаторы…':'Обновляем свечи…';
- $('staleNote').textContent=bars.length?action+' · '+utc(staleAt||now())+' UTC':'Нет данных биржи';$('staleNote').hidden=false;redraw();
+ const action=!online?chartText('Нет связи'):preview?chartText('Загружаем индикаторы…'):chartText('Обновляем свечи…');
+ $('staleNote').textContent=bars.length?action+' · '+utc(staleAt||now())+' UTC':chartText('Нет данных биржи');$('staleNote').hidden=false;redraw();
 }
 function fit(){
  const n=bars.length,k=box.clientWidth<700?60:140,v=chartViews.get(viewKey);
@@ -194,7 +196,7 @@ function legendBuild(){
  for(const cfg of CH.inds){
   const def=IND[cfg.type],r=runs.find(x=>x.cfg===cfg),vals=def.plots.map(p=>h('b',{style:'color:'+cfg.c[p.hist?p.hist[0]:p.line]}));
   const el=h('div',{class:'lg'+(cfg.on?'':' off'),'data-ind':cfg.id},h('span',{},def.name+' '+params(cfg)),...vals,h('i',{},
-   tool2(cfg.on?'Скрыть':'Показать',I.eye,()=>{cfg.on=!cfg.on;saveCH();build()}),tool2('Настроить '+def.name,I.gear,()=>editInd(cfg)),tool2('Убрать '+def.name,I.cross,()=>{CH.inds=CH.inds.filter(x=>x!==cfg);saveCH();build()})));
+   tool2(cfg.on?chartText('Скрыть'):chartText('Показать'),I.eye,()=>{cfg.on=!cfg.on;saveCH();build()}),tool2(tr('Настроить {name}',{name:def.name}),I.gear,()=>editInd(cfg)),tool2(tr('Убрать {name}',{name:def.name}),I.cross,()=>{CH.inds=CH.inds.filter(x=>x!==cfg);saveCH();build()})));
   L.append(el);legends.push({r,el,vals});
  }
  legendValues();
@@ -213,30 +215,30 @@ function legendValues(){
  }
  for(const l of legends){
   if(l.r?.pane){l.el.classList.add('pane');const y=(tops[l.r.pane]??0)+3+'px';if(l.el.style.top!==y)l.el.style.top=y}
-  l.vals.forEach((e,k)=>{const v=b&&l.r?.calc?.v[k]?.[i],f=l.r?.def;setText(e,v===undefined||!isFinite(v)?l.r?'—':'':f.int?Number(v).toLocaleString('ru',{notation:'compact',maximumFractionDigits:2}):v.toFixed(f.dec??(f.pane?meta.dec+1:meta.dec)))});
+  l.vals.forEach((e,k)=>{const v=b&&l.r?.calc?.v[k]?.[i],f=l.r?.def;setText(e,v===undefined||!isFinite(v)?l.r?'—':'':f.int?Number(v).toLocaleString(globalThis.I18n?.locale??'ru-RU',{notation:'compact',maximumFractionDigits:2}):v.toFixed(f.dec??(f.pane?meta.dec+1:meta.dec)))});
  }
 }
 function indMenu(){
  const d=$('dialog'),many=t=>IND[t].many||!CH.inds.some(i=>i.type===t);
- const draw=()=>d.replaceChildren(h('h3',{},'Индикаторы'),
-  h('div',{class:'indlist'},CH.inds.length?CH.inds.map(c=>h('div',{class:'indrow'},h('label',{class:'switch'},h('input',{type:'checkbox',checked:c.on,onchange:e=>{c.on=e.target.checked;saveCH();build()}}),h('i',{class:'dot',style:'background:'+c.c[0]}),IND[c.type].name+' '+params(c)),tool2('Настроить',I.gear,()=>editInd(c,true)),tool2('Убрать',I.trash,()=>{CH.inds=CH.inds.filter(x=>x!==c);saveCH();build();draw()}))):h('p',{},'Ничего не включено')),
-  h('h3',{},'Добавить'),h('div',{class:'indadd'},Object.entries(IND).map(([t,x])=>h('button',{disabled:!many(t),title:x.full,'data-add':t,on:()=>{if(CH.inds.length>=20)return toast('Не больше 20 индикаторов','bad');CH.inds.push(newInd(t));saveCH();build();draw()}},h('b',{},x.name),h('small',{},x.full)))),
-  h('div',{class:'btns'},h('button',{class:'main',on:()=>d.close()},'Готово')));
+ const draw=()=>d.replaceChildren(h('h3',{},chartText('Индикаторы')),
+  h('div',{class:'indlist'},CH.inds.length?CH.inds.map(c=>h('div',{class:'indrow'},h('label',{class:'switch'},h('input',{type:'checkbox',checked:c.on,onchange:e=>{c.on=e.target.checked;saveCH();build()}}),h('i',{class:'dot',style:'background:'+c.c[0]}),IND[c.type].name+' '+params(c)),tool2(chartText('Настроить'),I.gear,()=>editInd(c,true)),tool2(chartText('Убрать'),I.trash,()=>{CH.inds=CH.inds.filter(x=>x!==c);saveCH();build();draw()}))):h('p',{},chartText('Ничего не включено'))),
+  h('h3',{},chartText('Добавить')),h('div',{class:'indadd'},Object.entries(IND).map(([t,x])=>h('button',{disabled:!many(t),title:x.full,'data-add':t,on:()=>{if(CH.inds.length>=20)return toast(chartText('Не больше 20 индикаторов'),'bad');CH.inds.push(newInd(t));saveCH();build();draw()}},h('b',{},x.name),h('small',{},x.full)))),
+  h('div',{class:'btns'},h('button',{class:'main',on:()=>d.close()},chartText('Готово'))));
  draw();if(!d.open)d.showModal();
 }
-function widths(v,fn){return h('select',{'aria-label':'Толщина',onchange:e=>fn(+e.target.value)},[1,2,3,4].map(w=>h('option',{value:w,selected:w===v},w+' px')))}
+function widths(v,fn){return h('select',{'aria-label':chartText('Толщина'),onchange:e=>fn(+e.target.value)},[1,2,3,4].map(w=>h('option',{value:w,selected:w===v},w+' px')))}
 function editInd(cfg,back=false){
  const def=IND[cfg.type],d=$('dialog'),p={...cfg.p},c=[...cfg.c],w=[...cfg.w];
  d.replaceChildren(h('h3',{},def.name+': '+def.full.toLowerCase()),
   ...Object.entries(def.p).map(([k,v])=>h('label',{},v[0],typeof v[2]==='object'?h('select',{'data-p':k,onchange:e=>p[k]=e.target.value},Object.entries(v[2]).map(([x,t])=>h('option',{value:x,selected:p[k]===x},t))):h('input',{type:'number','data-p':k,inputMode:'decimal',min:v[2],max:v[3],step:Number.isInteger(v[1])&&v[2]>=0&&Number.isInteger(v[2])?1:.1,value:p[k],oninput:e=>p[k]=+e.target.value}))),
-  ...def.c.map(([t,,wd],k)=>h('div',{class:'indrow'},h('span',{},t),h('input',{type:'color',value:c[k],'aria-label':'Цвет: '+t,oninput:e=>c[k]=e.target.value}),wd?widths(w[k],x=>w[k]=x):null)),
-  h('div',{class:'btns'},h('button',{on:()=>back?indMenu():d.close()},'Отмена'),h('button',{on:()=>{const n=newInd(cfg.type);Object.assign(p,n.p);n.c.forEach((x,k)=>c[k]=x);n.w.forEach((x,k)=>w[k]=x);save()}},'По умолчанию'),h('button',{class:'main',on:()=>save()},'Применить')));
+  ...def.c.map(([t,,wd],k)=>h('div',{class:'indrow'},h('span',{},t),h('input',{type:'color',value:c[k],'aria-label':tr('Цвет: {name}',{name:t}),oninput:e=>c[k]=e.target.value}),wd?widths(w[k],x=>w[k]=x):null)),
+  h('div',{class:'btns'},h('button',{on:()=>back?indMenu():d.close()},chartText('Отмена')),h('button',{on:()=>{const n=newInd(cfg.type);Object.assign(p,n.p);n.c.forEach((x,k)=>c[k]=x);n.w.forEach((x,k)=>w[k]=x);save()}},chartText('По умолчанию')),h('button',{class:'main',on:()=>save()},chartText('Применить'))));
  function save(){
   for(const [k,v] of Object.entries(def.p)){
    if(typeof v[2]==='object')continue;const whole=Number.isInteger(v[2]);
-   if(!(p[k]>=v[2]&&p[k]<=v[3])||whole&&!Number.isInteger(p[k]))return toast(v[0]+': '+(whole?'целое ':'')+'число от '+v[2]+' до '+v[3],'bad');
+   if(!(p[k]>=v[2]&&p[k]<=v[3])||whole&&!Number.isInteger(p[k]))return toast(tr(whole?'{name}: целое число от {min} до {max}':'{name}: число от {min} до {max}',{name:v[0],min:v[2],max:v[3]}),'bad');
   }
-  if(cfg.type==='macd'&&p.f>=p.s)return toast('Быстрый период должен быть меньше медленного','bad');
+  if(cfg.type==='macd'&&p.f>=p.s)return toast(chartText('Быстрый период должен быть меньше медленного'),'bad');
   Object.assign(cfg,{p,c,w});saveCH();build();if(back)indMenu();else d.close();
  }
  if(!d.open)d.showModal();
@@ -248,12 +250,12 @@ nav.append(h('i'));
 function zoom(k){const r=ts.getVisibleLogicalRange();if(!r)return;const w=(r.to-r.from)*k,edge=ts.scrollPosition()>=-1;if(w<8||w>bars.length+200&&k>1)return;const to=edge?r.to:(r.from+r.to+w)/2;ts.setVisibleLogicalRange({from:to-w,to})}
 const shift=n=>ts.scrollToPosition(ts.scrollPosition()+n,false);
 function toNow(){scale().setAutoScale(true);ts.scrollToPosition(6,false);redraw()}
-const autoBtn=h('button',{title:'Подбирать масштаб цены автоматически',on:()=>{scale().setAutoScale(!scale().options().autoScale);buttons()}},'Авто'),logBtn=h('button',{title:'Логарифмическая шкала цены',on:()=>{CH.log=!CH.log;saveCH();applyLog()}},'Лог');
+const autoBtn=h('button',{title:chartText('Подбирать масштаб цены автоматически'),on:()=>{scale().setAutoScale(!scale().options().autoScale);buttons()}},chartText('Авто')),logBtn=h('button',{title:chartText('Логарифмическая шкала цены'),on:()=>{CH.log=!CH.log;saveCH();applyLog()}},chartText('Лог'));
 const applyLog=()=>{scale().applyOptions({mode:CH.log?1:0});scale().setAutoScale(true);buttons();redraw()};
-nav.append(h('button',{class:'wideBtn',id:'indBtn',on:indMenu},'Индикаторы'),h('button',{title:'Показать или убрать панель рисования',id:'toolsBtn',on:()=>{CH.tools=!CH.tools;saveCH();toolsShow()}},'Рисование'),autoBtn,logBtn,
+nav.append(h('button',{class:'wideBtn',id:'indBtn',on:indMenu},chartText('Индикаторы')),h('button',{title:chartText('Показать или убрать панель рисования'),id:'toolsBtn',on:()=>{CH.tools=!CH.tools;saveCH();toolsShow()}},chartText('Рисование')),autoBtn,logBtn,
  h('span',{class:'zoom'},
- ...[['−','Мельче',()=>zoom(1.25)],['+','Крупнее',()=>zoom(.8)],['←','Назад',()=>shift(-20)],['→','Вперёд',()=>shift(20)],['Сейчас','К текущей цене',toNow]].map(([t,title,fn])=>h('button',{title,'aria-label':title,on:()=>{if(bars.length)fn()}},t)),
- h('button',{title:'На весь экран',id:'fullBtn',on:()=>setFull(!isFull())},'⛶')));
+ ...[['−',chartText('Мельче'),()=>zoom(1.25)],['+',chartText('Крупнее'),()=>zoom(.8)],['←',chartText('Назад'),()=>shift(-20)],['→',chartText('Вперёд'),()=>shift(20)],[chartText('Сейчас'),chartText('К текущей цене'),toNow]].map(([t,title,fn])=>h('button',{title,'aria-label':title,on:()=>{if(bars.length)fn()}},t)),
+ h('button',{title:chartText('На весь экран'),id:'fullBtn',on:()=>setFull(!isFull())},'⛶')));
 $('toNow').onclick=toNow;$('full2').onclick=()=>setFull(!isFull());
 // Lightweight Charts сам меняет размер холста. Обновляем подписи после раскладки панелей.
 new ResizeObserver(()=>requestAnimationFrame(legendValues)).observe(box);

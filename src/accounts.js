@@ -1,30 +1,30 @@
 
 // ═════════ СТРАНИЦА «СЧЕТА» ═════════
-const left=ms=>{const m=Math.max(0,Math.floor(ms/60000));return m>=1440?Math.floor(m/1440)+' д '+Math.floor(m%1440/60)+' ч':(m>=60?Math.floor(m/60)+' ч ':'')+m%60+' мин'};
+const left=ms=>{const m=Math.max(0,Math.floor(ms/60000));return m>=1440?Math.floor(m/1440)+tr(' д ')+Math.floor(m%1440/60)+tr(' ч'):(m>=60?Math.floor(m/60)+tr(' ч '):'')+m%60+tr(' мин')};
 const whole=x=>Math.min(100,Math.max(0,Math.floor((x||0)*100+1e-6)))+'%';
-const plural=(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>1&&n%10<5&&(n%100<10||n%100>20)?b:c;
+const plural=(n,a,b,c)=>I18n.lang==='en'?(n===1?a:c):n%10===1&&n%100!==11?a:n%10>1&&n%10<5&&(n%100<10||n%100>20)?b:c;
 const goalOf=a=>stage(a).goal?a.size*stage(a).goal:0;
 const gotOf=(a,e)=>e==null?null:e-a.size-closeCost(a);          // результат этапа после закрытия сделок
 const share=a=>Math.max(0,a.bal-a.size)*(a.boost?.9:.8);
-const canOpen=()=>!online?'Дождитесь связи с биржей':live().filter(a=>!a.tour).length>=MAX_ACTIVE?'Можно держать не больше '+MAX_ACTIVE+' активных счетов':null;
+const canOpen=()=>!online?tr('Дождитесь связи с биржей'):live().filter(a=>!a.tour).length>=MAX_ACTIVE?tr('Можно держать не больше ')+MAX_ACTIVE+tr(' активных счетов'):null;
 const openDemo=act(()=>{const w=canOpen();if(w)return w;if(S.remote)return ProfileSync.command({action:'demo'});createAccount('base',10000,{demo:true})});
-function explain(title,text){const d=$('dialog');d.replaceChildren(h('h3',{},title),h('p',{},text),h('div',{class:'btns'},h('button',{class:'main',on:()=>d.close()},'Понятно')));d.showModal()}
+function explain(title,text){const d=$('dialog');d.replaceChildren(h('h3',{},title),h('p',{},text),h('div',{class:'btns'},h('button',{class:'main',on:()=>d.close()},tr('Понятно'))));d.showModal()}
 
 function pageAccounts(){
  const list=live(),a=current()||list[0]||null,e=a?equity(a):null;
  if(a&&S.active!==a.id)S.active=a.id;
  const main=a?[overviewHero(a,e,list),h('div',{class:'overview-grid'},h('div',{'data-slot':'equity'}),h('div',{class:'overview-side'},overviewGoals(a,e),overviewLimits(a,e)))]:
-  h('section',{class:'hero'},h('div',{class:'rings'}),empty('Активных счетов нет','Откройте челлендж или бесплатный демо-счёт на $10 000. Доллары виртуальные, цены настоящие.',h('button',{class:'main',on:()=>go('new')},'＋ Новый челлендж'),h('button',{on:openDemo},'Открыть демо')));
- return h('div',{class:'overview'},h('div',{class:'overview-caption dim'},'Ваш путь к Funded'),
+  h('section',{class:'hero'},h('div',{class:'rings'}),empty(tr('Активных счетов нет'),tr('Откройте челлендж или бесплатный демо-счёт на $10 000. Доллары виртуальные, цены настоящие.'),h('button',{class:'main',on:()=>go('new')},tr('＋ Новый челлендж')),h('button',{on:openDemo},tr('Открыть демо'))));
+ return h('div',{class:'overview'},h('div',{class:'overview-caption dim'},tr('Ваш путь к Funded')),
   h('div',{class:'dashmain','data-key':a?a.id:'none'},main));
 }
 function overviewHero(a,e,list){
  const result=e==null?null:e-a.size,st=stage(a);
  return h('section',{class:'overview-hero'},h('peak-trail',{'data-slot':'trail'}),h('div',{class:'overview-info'},
-  h('div',{class:'overview-account'},h('select',{class:'account-picker','aria-label':'Выбрать счёт',value:a.id,onchange:event=>{S.active=event.target.value;save();document.activeElement?.blur();render()}},...list.map(x=>h('option',{value:x.id,selected:x===a},label(x)))),h('span',{class:'stage-badge'},st.name),h('button',{id:'accMore',class:'more3','aria-label':'Действия со счётом','aria-haspopup':'menu','aria-expanded':String(menuBtn?.id==='accMore'),on:event=>accMenu(event.currentTarget,a)},'•••')),
-  h('div',{class:'overview-balance'},h('b',{},usd(e)),h('span',{class:tone(result)},usd(result,true)+(result==null?'':' ('+pct(result/a.size,true)+')')),h('small',{},'за этап')),
-  h('div',{class:'btns'},h('button',{class:'main',on:()=>{S.active=a.id;go('trade')}},'Торговать ↗'),h('button',{class:'outline',on:()=>go('new')},'＋ Новый челлендж')),
-  (a.paused||a.shield||a.boost)&&h('div',{class:'chips'},a.paused&&chip('Пауза до 00:00 UTC','red'),a.shield&&chip(a.shieldUsed?'Защита использована':'Защита есть'),a.boost&&chip('Доля 90%'))));
+  h('div',{class:'overview-account'},h('select',{class:'account-picker','aria-label':tr('Выбрать счёт'),value:a.id,onchange:event=>{S.active=event.target.value;save();document.activeElement?.blur();render()}},...list.map(x=>h('option',{value:x.id,selected:x===a},messageText(label(x))))),h('span',{class:'stage-badge'},tr(st.name)),h('button',{id:'accMore',class:'more3','aria-label':tr('Действия со счётом'),'aria-haspopup':'menu','aria-expanded':String(menuBtn?.id==='accMore'),on:event=>accMenu(event.currentTarget,a)},'•••')),
+  h('div',{class:'overview-balance'},h('b',{},usd(e)),h('span',{class:tone(result)},usd(result,true)+(result==null?'':' ('+pct(result/a.size,true)+')')),h('small',{},tr('за этап'))),
+  h('div',{class:'btns'},h('button',{class:'main',on:()=>{S.active=a.id;go('trade')}},tr('Торговать ↗')),h('button',{class:'outline',on:()=>go('new')},tr('＋ Новый челлендж'))),
+  (a.paused||a.shield||a.boost)&&h('div',{class:'chips'},a.paused&&chip(tr('Пауза до 00:00 UTC'),'red'),a.shield&&chip(a.shieldUsed?tr('Защита использована'):tr('Защита есть')),a.boost&&chip(tr('Доля 90%')))));
 }
 function overviewHeading(title,path){
  const image=svg(24,24,'<path d="'+path+'" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>','overview-icon');
@@ -33,72 +33,72 @@ function overviewHeading(title,path){
 function overviewGoals(a,e){
  const goal=goalOf(a),got=gotOf(a,e),st=stage(a),remaining=Math.max(0,st.days-a.days);
  const row=(name,value)=>h('div',{class:'row'},h('span',{},name),h('span',{},value));
- if(a.tour)return h('section',{class:'card overview-goals'},h('h2',{},'Цели турнира'),h('div',{class:'goal-block'},row('Результат',usd(e==null?null:e-a.size,true)),row('Закрыто сделок',String(a.hist.length)),row('До финиша',left(a.ends-now()))));
- return h('section',{class:'card overview-goals'},h('div',{class:'cardhead'},overviewHeading('Цели этапа','M4 22V3M4 4c5-4 9 4 16 0v11c-7 4-11-4-16 0'),h('button',{class:'text-btn',on:()=>go('rules')},'Правила ↗')),
-  goal?h('div',{class:'goal-block'},row('Прибыль',usd(got)+' из '+usd(goal,false,0)),bar(got==null?0:got/goal,'good'),row('Осталось '+usd(got==null?null:Math.max(0,goal-got)),h('b',{class:'ok'},got==null?'—':whole(got/goal)))):
-   h('div',{class:'goal-block'},row('Статус',isFunded(a)?'Funded':st.name),h('p',{class:'dim'},a.demo?'Тренировочный счёт':payoutState(a)||'Доступно к выводу '+usd(share(a))),!a.demo&&isFunded(a)&&h('button',{class:'main',on:act(()=>payout(a))},a.remote?'Запросить выплату':'Вывести прибыль')),
-  h('div',{class:'goal-block'},row('Прибыльные дни',a.days+' из '+st.days),h('div',{class:'day-progress'},...Array.from({length:Math.max(1,st.days)},(_,i)=>h('i',{class:i<a.days?'done':''}))),h('small',{},remaining?'Ещё '+remaining+' '+plural(remaining,'день','дня','дней')+' от '+usd(a.size*WIN_DAY,false,0):'Условие выполнено')));
+ if(a.tour)return h('section',{class:'card overview-goals'},h('h2',{},tr('Цели турнира')),h('div',{class:'goal-block'},row(tr('Результат'),usd(e==null?null:e-a.size,true)),row(tr('Закрыто сделок'),String(a.hist.length)),row(tr('До финиша'),left(a.ends-now()))));
+ return h('section',{class:'card overview-goals'},h('div',{class:'cardhead'},overviewHeading(tr('Цели этапа'),'M4 22V3M4 4c5-4 9 4 16 0v11c-7 4-11-4-16 0'),h('button',{class:'text-btn',on:()=>go('rules')},tr('Правила ↗'))),
+  goal?h('div',{class:'goal-block'},row(tr('Прибыль'),usd(got)+tr(' из ')+usd(goal,false,0)),bar(got==null?0:got/goal,'good'),row(tr('Осталось ')+usd(got==null?null:Math.max(0,goal-got)),h('b',{class:'ok'},got==null?'—':whole(got/goal)))):
+   h('div',{class:'goal-block'},row(tr('Статус'),isFunded(a)?'Funded':tr(st.name)),h('p',{class:'dim'},a.demo?tr('Тренировочный счёт'):messageText(payoutState(a))||tr('Доступно к выводу ')+usd(share(a))),!a.demo&&isFunded(a)&&h('button',{class:'main',on:act(()=>payout(a))},a.remote?tr('Запросить выплату'):tr('Вывести прибыль'))),
+  h('div',{class:'goal-block'},row(tr('Прибыльные дни'),a.days+tr(' из ')+st.days),h('div',{class:'day-progress'},...Array.from({length:Math.max(1,st.days)},(_,i)=>h('i',{class:i<a.days?'done':''}))),h('small',{},remaining?tr('Ещё {count} {days} от {amount}',{count:remaining,days:plural(remaining,tr('день'),tr('дня'),tr('дней')),amount:usd(a.size*WIN_DAY,false,0)}):tr('Условие выполнено'))));
 }
 function overviewLimits(a,e){
  const pl=plan(a),lost=e==null?null:Math.max(0,a.dayStart-e),totalLost=e==null?null:Math.max(0,(pl.trail?a.hwm:a.size)-e),totalCap=(pl.trail?a.hwm:a.size)-totalStop(a);
- const line=(name,value,cap)=>h('div',{class:'limit-block'},h('div',{class:'row'},h('span',{},name),h('span',{},h('b',{class:value>0?'bad':''},usd(value==null?null:value>0?-value:0)), ' из '+usd(cap,false,0))),bar(value==null?0:value/cap,'red'));
- return h('section',{class:'card overview-limits'},overviewHeading('Лимиты просадки','M12 2c3 3 6 3 9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6c3-1 6-1 9-4Z'),pl.daily&&line('За день',lost,a.size*pl.daily),line(pl.trail?'От максимума':'За весь этап',totalLost,totalCap),h('div',{class:'row reset-row'},h('span',{},'◷ До сброса дня'),h('b',{},left((Math.floor(now()/DAY)+1)*DAY-now()))));
+ const line=(name,value,cap)=>h('div',{class:'limit-block'},h('div',{class:'row'},h('span',{},name),h('span',{},h('b',{class:value>0?'bad':''},usd(value==null?null:value>0?-value:0)), tr(' из ')+usd(cap,false,0))),bar(value==null?0:value/cap,'red'));
+ return h('section',{class:'card overview-limits'},overviewHeading(tr('Лимиты просадки'),'M12 2c3 3 6 3 9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6c3-1 6-1 9-4Z'),pl.daily&&line(tr('За день'),lost,a.size*pl.daily),line(pl.trail?tr('От максимума'):tr('За весь этап'),totalLost,totalCap),h('div',{class:'row reset-row'},h('span',{},tr('◷ До сброса дня')),h('b',{},left((Math.floor(now()/DAY)+1)*DAY-now()))));
 }
 function accCard(a,on){
  const e=equity(a),st=stage(a),goal=goalOf(a),res=e==null?null:e-a.size;
- const [name,part,text]=a.tour?['До финиша',1-(a.ends-now())/604800000,left(a.ends-now())]:goal?['Прогресс',gotOf(a,e)/goal,whole(gotOf(a,e)/goal)]:['Дни до вывода',a.days/st.days,a.days+' из '+st.days];
+ const [name,part,text]=a.tour?[tr('До финиша'),1-(a.ends-now())/604800000,left(a.ends-now())]:goal?[tr('Прогресс'),gotOf(a,e)/goal,whole(gotOf(a,e)/goal)]:[tr('Дни до вывода'),a.days/st.days,a.days+tr(' из ')+st.days];
  return h('button',{class:'acc'+(on?' on':''),'data-key':a.id,'aria-pressed':String(on),on:()=>{S.active=a.id;save();render()}},
-  h('span',{class:'row'},chip(a.demo?'Демо':a.tour?'Неделя':'Челлендж','blue'),chip(st.name)),
-  h('b',{class:'sum'},usd(e,false,0)),h('span',{class:'name'},(a.demo?'Демо · ':'')+plan(a).name+' · $'+a.size/1000+'K'),
-  h('span',{class:'row'},h('b',{class:tone(res)},usd(res,true)),h('small',{},a.tour?'за неделю':'за этап')),bar(part,'good'),
+  h('span',{class:'row'},chip(a.demo?tr('Демо'):a.tour?tr('Неделя'):tr('Челлендж'),'blue'),chip(tr(st.name))),
+  h('b',{class:'sum'},usd(e,false,0)),h('span',{class:'name'},(a.demo?tr('Демо · '):'')+tr(plan(a).name)+' · $'+a.size/1000+'K'),
+  h('span',{class:'row'},h('b',{class:tone(res)},usd(res,true)),h('small',{},a.tour?tr('за неделю'):tr('за этап'))),bar(part,'good'),
   h('span',{class:'row'},h('small',{},name),h('small',{},text)));
 }
 function strip(a,e){
  const goal=goalOf(a),got=gotOf(a,e),funded=isFunded(a)&&!a.demo,midnight_=(Math.floor(now()/DAY)+1)*DAY;
  const cell=(k,v,c)=>h('div',{class:'cell'},h('small',{},k),h('b',{class:c||''},v));
  return h('section',{class:'strip'},
-  h('div',{class:'who'},h('h1',{},(a.demo?'Демо · ':'')+plan(a).name+' · $'+a.size/1000+'K'),h('small',{},'Крипто · бессрочные контракты'),
-   (a.paused||a.shield||a.boost)&&h('div',{class:'chips'},a.paused&&chip('Пауза до 00:00 UTC','red'),a.shield&&chip(a.shieldUsed?'Защита использована':'Защита есть'),a.boost&&chip('Доля 90%'))),
-  cell('Баланс',usd(a.bal)),
-  a.tour?cell('До финиша',left(a.ends-now())):goal?cell('До цели',got==null?'—':got>=goal-1e-6?'Цель взята':usd(goal-got)):cell('Ваша доля прибыли',usd(share(a))),
-  cell('Сброс дня',left(midnight_-now())),
-  h('div',{class:'btns'},h('button',{id:'accMore',class:'more3','aria-label':'Действия со счётом','aria-haspopup':'menu','aria-expanded':String(menuBtn?.id==='accMore'),on:ev=>accMenu(ev.currentTarget,a)},'•••'),
-   funded&&h('button',{on:act(()=>payout(a))},a.remote?'Запросить выплату':'Вывести'),h('button',{class:'tradeBtn',on:()=>{S.active=a.id;go('trade')}},'Торговать ↗')));
+  h('div',{class:'who'},h('h1',{},(a.demo?tr('Демо · '):'')+tr(plan(a).name)+' · $'+a.size/1000+'K'),h('small',{},tr('Крипто · бессрочные контракты')),
+   (a.paused||a.shield||a.boost)&&h('div',{class:'chips'},a.paused&&chip(tr('Пауза до 00:00 UTC'),'red'),a.shield&&chip(a.shieldUsed?tr('Защита использована'):tr('Защита есть')),a.boost&&chip(tr('Доля 90%')))),
+  cell(tr('Баланс'),usd(a.bal)),
+  a.tour?cell(tr('До финиша'),left(a.ends-now())):goal?cell(tr('До цели'),got==null?'—':got>=goal-1e-6?tr('Цель взята'):usd(goal-got)):cell(tr('Ваша доля прибыли'),usd(share(a))),
+  cell(tr('Сброс дня'),left(midnight_-now())),
+  h('div',{class:'btns'},h('button',{id:'accMore',class:'more3','aria-label':tr('Действия со счётом'),'aria-haspopup':'menu','aria-expanded':String(menuBtn?.id==='accMore'),on:ev=>accMenu(ev.currentTarget,a)},'•••'),
+   funded&&h('button',{on:act(()=>payout(a))},a.remote?tr('Запросить выплату'):tr('Вывести')),h('button',{class:'tradeBtn',on:()=>{S.active=a.id;go('trade')}},tr('Торговать ↗'))));
 }
 function accMenu(btn,a){
  const it=(t,fn,c='')=>h('button',{role:'menuitem',class:c,on:()=>{closeMenu();fn()}},t);
- if(menuBtn!==btn)$('accMenu').replaceChildren(it('Статистика счёта',()=>{statAcc=a.id;go('stats')}),it('Правила',()=>go('rules')),h('hr'),
-  it('Закрыть счёт',()=>ask('Закрыть счёт '+label(a)+'?','Позиции закроются по рынку, вернуть счёт нельзя.','Закрыть счёт',()=>{if(S.remote)return ProfileSync.command({action:'close_account',account_id:a.id});const w=tradeBlock({...a,paused:false},...a.positions.map(p=>p.sym));if(w)return w;finish(a,'closed','Закрыт вручную')}),'bad'));
+ if(menuBtn!==btn)$('accMenu').replaceChildren(it(tr('Статистика счёта'),()=>{statAcc=a.id;go('stats')}),it(tr('Правила'),()=>go('rules')),h('hr'),
+  it(tr('Закрыть счёт'),()=>ask(tr('Закрыть счёт ')+messageText(label(a))+'?',tr('Позиции закроются по рынку, вернуть счёт нельзя.'),tr('Закрыть счёт'),()=>{if(S.remote)return ProfileSync.command({action:'close_account',account_id:a.id});const w=tradeBlock({...a,paused:false},...a.positions.map(p=>p.sym));if(w)return w;finish(a,'closed','Закрыт вручную')}),'bad'));
  toggleMenu(btn,$('accMenu'));
 }
 function progress(a,e){
  const all=plan(a).stages,n=all.length,i=a.stage,st=all[i],goal=goalOf(a),part=a.tour?1-(a.ends-now())/604800000:Math.min(goal?Math.max(0,gotOf(a,e)||0)/goal:1,st.days?a.days/st.days:1);
- const fill=100*((i+.5)/n+Math.min(1,Math.max(0,part))*(i<n-1?1:.5)/n),days=st.days+' '+plural(st.days,'прибыльный день','прибыльных дня','прибыльных дней');
- const text=a.tour?'Обойти свой лучший результат до конца недели':goal?st.name+': заработать '+usd(goal,false,0)+' и набрать '+days:a.demo?'Этапы пройдены. На демо-счёте вывода нет':payoutState(a)||'Вывод доступен: '+cash(share(a));
- return h('section',{class:'card prog'},h('div',{class:'progtitle'},h('h2',{},'Прогресс'),h('span',{class:'dim'},text)),
+ const fill=100*((i+.5)/n+Math.min(1,Math.max(0,part))*(i<n-1?1:.5)/n),days=st.days+' '+plural(st.days,tr('прибыльный день'),tr('прибыльных дня'),tr('прибыльных дней'));
+ const text=a.tour?tr('Обойти свой лучший результат до конца недели'):goal?tr(st.name)+tr(': заработать ')+usd(goal,false,0)+tr(' и набрать ')+days:a.demo?tr('Этапы пройдены. На демо-счёте вывода нет'):messageText(payoutState(a))||tr('Вывод доступен: ')+cash(share(a));
+ return h('section',{class:'card prog'},h('div',{class:'progtitle'},h('h2',{},tr('Прогресс')),h('span',{class:'dim'},text)),
   h('div',{class:'steps',style:'--n:'+n},h('i',{class:'track'},h('i',{style:'width:'+fill.toFixed(1)+'%'})),
-   ...all.map((s,k)=>h('div',{class:'step'+(k<i?' done':k===i?' on':''),'aria-current':k===i?'step':null},h('span',{'aria-hidden':'true'},k<i?'✓':'◒'),h('b',{},s.name)))));
+   ...all.map((s,k)=>h('div',{class:'step'+(k<i?' done':k===i?' on':''),'aria-current':k===i?'step':null},h('span',{'aria-hidden':'true'},k<i?'✓':'◒'),h('b',{},tr(s.name))))));
 }
 function metrics(a,e){
  const pl=plan(a),st=stage(a),goal=goalOf(a),got=gotOf(a,e),stop=totalStop(a),day=e==null?null:e-a.dayStart,toReset=left((Math.floor(now()/DAY)+1)*DAY-now()),out=[];
- const box=(title,help,value,of,p,cls,lo,hi,foot,vc='')=>h('section',{class:'card metric'},h('div',{class:'mhead'},h('span',{},title),h('button',{class:'q','aria-label':'Что такое «'+title+'»',on:()=>explain(title,help)},'?')),
+ const box=(title,help,value,of,p,cls,lo,hi,foot,vc='')=>h('section',{class:'card metric'},h('div',{class:'mhead'},h('span',{},title),h('button',{class:'q','aria-label':tr('Что такое «{title}»',{title}),on:()=>explain(title,help)},'?')),
   h('div',{class:'mval'},h('b',{class:vc},value),of&&h('small',{},of)),h('div',{class:'mpct '+(p.c||'')},p.t),bar(p.v,cls),h('div',{class:'row dim'},h('span',{},lo||''),h('span',{},hi||'')),h('p',{class:'dim'},foot));
- if(pl.daily){const cap=a.size*pl.daily,lost=e==null?null:Math.max(0,-day);out.push(box('Дневная просадка','Сколько капитал потерял с 00:00 UTC. Если потеря дойдёт до лимита, счёт будет провален (защита спасает один раз).',usd(lost==null?null:lost>0?-lost:0),'/ '+usd(cap,false,0),{t:whole(lost/cap),v:lost/cap,c:lost>0?'bad':''},'red','Использовано','Лимит','До сброса '+toReset,lost>0?'bad':''))}
- else{const room=a.hwm-stop,lost=e==null?null:Math.max(0,a.hwm-e);out.push(box('Просадка от максимума','Лимит идёт за максимумом капитала вверх и назад не опускается. При касании счёт будет провален.',usd(lost),'/ '+usd(room,false,0),{t:whole(lost/room),v:lost/room,c:lost/room>=.7?'bad':''},lost/room>=.7?'red':'risk','Использовано','Лимит','Максимум '+usd(a.hwm)))}
+ if(pl.daily){const cap=a.size*pl.daily,lost=e==null?null:Math.max(0,-day);out.push(box(tr('Дневная просадка'),tr('Сколько капитал потерял с 00:00 UTC. Если потеря дойдёт до лимита, счёт будет провален (защита спасает один раз).'),usd(lost==null?null:lost>0?-lost:0),'/ '+usd(cap,false,0),{t:whole(lost/cap),v:lost/cap,c:lost>0?'bad':''},'red',tr('Использовано'),tr('Лимит'),tr('До сброса ')+toReset,lost>0?'bad':''))}
+ else{const room=a.hwm-stop,lost=e==null?null:Math.max(0,a.hwm-e);out.push(box(tr('Просадка от максимума'),tr('Лимит идёт за максимумом капитала вверх и назад не опускается. При касании счёт будет провален.'),usd(lost),'/ '+usd(room,false,0),{t:whole(lost/room),v:lost/room,c:lost/room>=.7?'bad':''},lost/room>=.7?'red':'risk',tr('Использовано'),tr('Лимит'),tr('Максимум ')+usd(a.hwm)))}
  // середина полосы: стартовый размер, слева стоп, справа цель
  const top=goal?a.size+goal:Math.max(a.hwm,a.size*1.01),mid=stop<a.size?a.size:null,pos=e==null?0:mid==null?(e-stop)/(top-stop):e<mid?.5*(e-stop)/(mid-stop):.5+.5*(e-mid)/(top-mid);
- out.push(box('Торговый баланс','Баланс вместе с открытыми сделками по цене немедленного закрытия. Слева на полосе уровень, на котором счёт будет провален, справа '+(goal?'цель этапа.':'максимум капитала.')+(mid==null?'':' Середина полосы: стартовый размер счёта.')+(goal?' Процент показывает путь к цели за вычетом комиссии закрытия.':''),usd(e),'',{t:goal?whole(got/goal):pct(e==null?null:e/a.size-1,true),v:pos,c:goal?'ok':tone(e-a.size)},'mix','Стоп '+usd(stop,false,0),goal?'Цель '+usd(top,false,0):'Максимум '+usd(a.hwm,false,0),usd(e==null?null:e-a.size,true)+' к старту'));
- if(a.tour)out.push(box('Сделки','Закрытые сделки на турнирном счёте.',String(a.hist.length),'закрыто',{t:whole(a.hist.length?a.hist.filter(t=>t.net>0).length/a.hist.length:0),v:a.hist.length?a.hist.filter(t=>t.net>0).length/a.hist.length:0,c:'ok'},'good','Прибыльных','','Открыто позиций: '+a.positions.length));
- else{const rest=Math.max(0,st.days-a.days);out.push(box('Прибыльные дни','День засчитывается в 00:00 UTC, если за сутки капитал вырос хотя бы на 0,5% стартового размера. Дни не обязаны идти подряд.',String(a.days),'из '+st.days,{t:whole(a.days/st.days),v:a.days/st.days,c:'ok'},'good','','',rest?(rest%10===1&&rest%100!==11?'Остался ':'Осталось ')+rest+' '+plural(rest,'прибыльный день','прибыльных дня','прибыльных дней'):'Дни набраны'))}
+ out.push(box(tr('Торговый баланс'),tr('Баланс вместе с открытыми сделками по цене немедленного закрытия. Слева на полосе уровень, на котором счёт будет провален, справа ')+(goal?tr('цель этапа.'):tr('максимум капитала.'))+(mid==null?'':tr(' Середина полосы: стартовый размер счёта.'))+(goal?tr(' Процент показывает путь к цели за вычетом комиссии закрытия.'):''),usd(e),'',{t:goal?whole(got/goal):pct(e==null?null:e/a.size-1,true),v:pos,c:goal?'ok':tone(e-a.size)},'mix',tr('Стоп ')+usd(stop,false,0),goal?tr('Цель ')+usd(top,false,0):tr('Максимум ')+usd(a.hwm,false,0),usd(e==null?null:e-a.size,true)+tr(' к старту')));
+ if(a.tour)out.push(box(tr('Сделки'),tr('Закрытые сделки на турнирном счёте.'),String(a.hist.length),tr('закрыто'),{t:whole(a.hist.length?a.hist.filter(t=>t.net>0).length/a.hist.length:0),v:a.hist.length?a.hist.filter(t=>t.net>0).length/a.hist.length:0,c:'ok'},'good',tr('Прибыльных'),'',tr('Открыто позиций: ')+a.positions.length));
+ else{const rest=Math.max(0,st.days-a.days);out.push(box(tr('Прибыльные дни'),tr('День засчитывается в 00:00 UTC, если за сутки капитал вырос хотя бы на 0,5% стартового размера. Дни не обязаны идти подряд.'),String(a.days),tr('из ')+st.days,{t:whole(a.days/st.days),v:a.days/st.days,c:'ok'},'good','','',rest?(rest%10===1&&rest%100!==11?tr('Остался '):tr('Осталось '))+rest+' '+plural(rest,tr('прибыльный день'),tr('прибыльных дня'),tr('прибыльных дней')):tr('Дни набраны')))}
  const need=a.size*WIN_DAY;
- out.push(box('Дневной доход',a.tour?'Изменение капитала с 00:00 UTC.':'Изменение капитала с 00:00 UTC. Если к сбросу набрать '+usd(need,false,0)+' или больше, день станет прибыльным.',usd(day,true),a.tour?'':'/ '+usd(need,false,0),{t:a.tour?pct(day==null?null:day/a.size,true):whole(day/need),v:a.tour?0:day/need,c:'ok'},'good','','',!a.tour&&day>=need-1e-6?'День станет прибыльным через '+toReset:'До сброса '+toReset,tone(day)));
+ out.push(box(tr('Дневной доход'),a.tour?tr('Изменение капитала с 00:00 UTC.'):tr('Изменение капитала с 00:00 UTC. Если к сбросу набрать ')+usd(need,false,0)+tr(' или больше, день станет прибыльным.'),usd(day,true),a.tour?'':'/ '+usd(need,false,0),{t:a.tour?pct(day==null?null:day/a.size,true):whole(day/need),v:a.tour?0:day/need,c:'ok'},'good','','',!a.tour&&day>=need-1e-6?tr('День станет прибыльным через ')+toReset:tr('До сброса ')+toReset,tone(day)));
  return out;
 }
 function pageAccountHistory(){
  const old=S.accounts.filter(a=>a.status!=='active').reverse();
- return [h('div',{class:'profile-heading'},h('h1',{},'История счетов'),
-  h('button',{on:backToProfile},'← В профиль')),
-  card(null,old.length?table(['Счёт','Этап','Итог','Причина','Закрыт',''],old.map(a=>{const r=a.banked+a.bal-a.size;return [label(a)+(a.origin==='gift'?' · Бесплатно':a.origin==='reset'?' · Сброс этапа':''),stage(a).name,[usd(r,true),tone(r)],[a.reason,a.status==='failed'?'bad':''],when(a.closed),h('button',{on:()=>{statAcc=a.id;go('stats')}},'Статистика')]})):h('p',{class:'dim'},'Закрытых счетов пока нет.'))];
+ return [h('div',{class:'profile-heading'},h('h1',{},tr('История счетов')),
+  h('button',{on:backToProfile},tr('← В профиль'))),
+  card(null,old.length?table([tr('Счёт'),tr('Этап'),tr('Итог'),tr('Причина'),tr('Закрыт'),''],old.map(a=>{const r=a.banked+a.bal-a.size;return [messageText(label(a))+(a.origin==='gift'?tr(' · Бесплатно'):a.origin==='reset'?tr(' · Сброс этапа'):''),tr(stage(a).name),[usd(r,true),tone(r)],[messageText(a.reason),a.status==='failed'?'bad':''],when(a.closed),h('button',{on:()=>{statAcc=a.id;go('stats')}},tr('Статистика'))]})):h('p',{class:'dim'},tr('Закрытых счетов пока нет.')))];
 }
 
 // Обновление по месту: узлы остаются теми же, поэтому не сбиваются фокус, прокрутка и меню
@@ -114,15 +114,16 @@ function morph(o,n){
 
 // ───────── кривая капитала с выбором участка ─────────
 const Equity=(()=>{
- const W=1000,H=240,BH=56,MIN=.02,RANGES=[['1h','1Ч','За час'],['1d','1Д','За день'],['1w','1Н','За неделю'],['all','Всё','Весь период']];
+ const tr=globalThis.tr??(s=>s);
+ const W=1000,H=240,BH=56,MIN=.02,RANGES=[['1h',tr('1Ч'),tr('За час')],['1d',tr('1Д'),tr('За день')],['1w',tr('1Н'),tr('За неделю')],['all',tr('Всё'),tr('Весь период')]];
  let acc=null,eq=null,range='all',win=[0,1],hover=null,v=null,model=null,signature='';
- const MON=['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'],two=n=>String(n).padStart(2,'0');
- const day=t=>{const d=new Date(t);return d.getUTCDate()+' '+MON[d.getUTCMonth()]},time=t=>{const d=new Date(t);return two(d.getUTCHours())+':'+two(d.getUTCMinutes())};
+ const MON=[tr('янв'),tr('фев'),tr('мар'),tr('апр'),tr('мая'),tr('июн'),tr('июл'),tr('авг'),tr('сен'),tr('окт'),tr('ноя'),tr('дек')],two=n=>String(n).padStart(2,'0');
+ const day=t=>{const d=new Date(t);return globalThis.I18n?.lang==='en'?MON[d.getUTCMonth()]+' '+d.getUTCDate():d.getUTCDate()+' '+MON[d.getUTCMonth()]},time=t=>{const d=new Date(t);return two(d.getUTCHours())+':'+two(d.getUTCMinutes())};
  const val=h('b'),of=h('small'),sub=h('p',{class:'dim'}),plot=svg(W,H,'','eqsvg'),mini=svg(W,BH,'','eqsvg'),ylab=h('div',{class:'ylab'}),xlab=h('div',{class:'xlab'}),line=h('i',{class:'vline',hidden:true}),dot=h('i',{class:'vdot',hidden:true}),tip=h('div',{class:'eqtip',hidden:true});
  for(const s of [plot,mini])s.firstChild.setAttribute('preserveAspectRatio','none');
  const segs=RANGES.map(([k,t,name])=>h('button',{'aria-label':name,on:()=>{range=k;win=[0,1];refresh()}},t));
- const area=h('div',{class:'eqarea'},plot,line,dot,tip),sel=h('div',{class:'bsel'}),grips=[0,1].map(i=>h('button',{class:'grip',role:'slider','aria-label':i?'Конец участка':'Начало участка','aria-valuemin':'0','aria-valuemax':'100'},i?'›':'‹')),brush=h('div',{class:'brush'},mini,sel,...grips),t0=h('span'),t1=h('span');
- const el=h('section',{class:'card eqcard'},h('div',{class:'cardhead'},h('div',{},h('span',{class:'dim'},'Кривая капитала'),h('div',{class:'mval'},val,of),sub),h('div',{class:'seg'},...segs)),h('div',{class:'eqwrap'},area,ylab),xlab,brush,h('div',{class:'row dim btimes'},t0,t1));
+ const area=h('div',{class:'eqarea'},plot,line,dot,tip),sel=h('div',{class:'bsel'}),grips=[0,1].map(i=>h('button',{class:'grip',role:'slider','aria-label':i?tr('Конец участка'):tr('Начало участка'),'aria-valuemin':'0','aria-valuemax':'100'},i?'›':'‹')),brush=h('div',{class:'brush'},mini,sel,...grips),t0=h('span'),t1=h('span');
+ const el=h('section',{class:'card eqcard'},h('div',{class:'cardhead'},h('div',{},h('span',{class:'dim'},tr('Кривая капитала')),h('div',{class:'mval'},val,of),sub),h('div',{class:'seg'},...segs)),h('div',{class:'eqwrap'},area,ylab),xlab,brush,h('div',{class:'row dim btimes'},t0,t1));
  const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
  const path=(p,a,b,lo,hi,ht)=>p.map((q,i)=>(i&&q[2]!=='gap'?'L':'M')+((q[0]-a)/Math.max(1,b-a)*W).toFixed(1)+' '+(ht-(q[1]-lo)/(hi-lo)*ht).toFixed(1)).join('');
  const fills=(p,a,b,lo,hi,ht)=>{
@@ -142,7 +143,7 @@ const Equity=(()=>{
   const ys=p.map(q=>q[1]);let lo=ys.length?Math.min(...ys):0,hi=ys.length?Math.max(...ys):0;const least=acc.size*.015,pad=Math.max((hi-lo)*.08,(least-(hi-lo))/2);lo-=pad;hi+=pad;
   const raw=(hi-lo)/4,ten=10**Math.floor(Math.log10(raw)),step=[1,2,2.5,5,10].find(k=>k*ten>=raw-1e-9)*ten;lo=Math.floor(lo/step+1e-9)*step;hi=Math.ceil(hi/step-1e-9)*step;
   const ticks=[];for(let k=0;k<=Math.round((hi-lo)/step);k++)ticks.push(lo+k*step);
-  const name=x=>{const s=acc.size+x;return step>=100?'$'+(s/1000).toLocaleString('ru-RU',{maximumFractionDigits:step%1000?step%100?2:1:0})+'K':usd(s,false,step%1?2:0)};
+  const name=x=>{const s=acc.size+x;return step>=100?'$'+(s/1000).toLocaleString(globalThis.I18n?.locale??'ru-RU',{maximumFractionDigits:step%1000?step%100?2:1:0})+'K':usd(s,false,step%1?2:0)};
   const d=path(p,a,b,lo,hi,H),selected=win[0]>0||win[1]<1,first=curveValue(all,a),last=curveValue(all,b),chg=selected?(first==null||last==null?null:balanceChange(last,first)):model.change,goal=goalOf(acc),got=gotOf(acc,eq);
   plot.firstChild.innerHTML='<defs><linearGradient id="eqg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="'+H+'"><stop offset="0" stop-color="#d0fa38" stop-opacity=".28"/><stop offset="1" stop-color="#d0fa38" stop-opacity="0"/></linearGradient></defs>'+ticks.map(x=>'<path d="M0 '+(H-(x-lo)/(hi-lo)*H).toFixed(1)+'H'+W+'" stroke="#30332b" vector-effect="non-scaling-stroke"/>').join('')+fills(p,a,b,lo,hi,H)+'<path d="'+d+'" fill="none" stroke="#d0fa38" stroke-width="2" vector-effect="non-scaling-stroke"/>';
   ylab.replaceChildren(...ticks.map(x=>h('span',{style:'top:'+(100-(x-lo)/(hi-lo)*100).toFixed(2)+'%'},name(x))));
@@ -154,7 +155,7 @@ const Equity=(()=>{
   grips.forEach((g,i)=>{g.style.left=win[i]*100+'%';g.setAttribute('aria-valuenow',Math.round(win[i]*100));g.setAttribute('aria-valuetext',when(i?b:a))});
   setText(t0,when(a));setText(t1,when(b));
   val.textContent=usd(chg,true);val.className=chg<0?'bad':'ok';of.textContent=goal?'/ '+usd(goal,false,0):'';
-  sub.textContent=(selected?'Выбранный участок':r[2])+(goal?' · '+whole(got/goal)+' к цели этапа':'')+(acc.banked?' · с учётом прошлых этапов и выплат':'');sub.title=model.warnings.join(' ');
+  sub.textContent=(selected?tr('Выбранный участок'):r[2])+(goal?' · '+whole(got/goal)+tr(' к цели этапа'):'')+(acc.banked?tr(' · с учётом прошлых этапов и выплат'):'');sub.title=model.warnings.join(' ');
   segs.forEach((s,i)=>{const on=RANGES[i][0]===range;s.className=on?'on':'';s.setAttribute('aria-pressed',String(on))});
   v={a,b,p,lo,hi};point();
  }

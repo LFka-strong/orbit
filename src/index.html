@@ -13,11 +13,13 @@
 <link rel="stylesheet" href="@STYLE@">
 </head>
 <body>
-<header id="top"><b id="brand"><img src="@BRAND@" alt="PeakFunded" width="2172" height="724" decoding="async"></b><nav id="topnav" aria-label="Разделы"></nav><div class="top-actions"><button id="bell" data-n="" aria-label="Уведомления"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 21h4"/></svg></button>
+<header id="top"><b id="brand"><img src="@BRAND@" alt="PeakFunded" width="2172" height="724" decoding="async"></b><nav id="topnav" aria-label="Разделы"></nav><div class="top-actions">
+<label class="language-picker" title="Язык"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></svg><span id="languageCode" aria-hidden="true"></span><select id="language" aria-label="Язык"></select></label>
+<button id="bell" data-n="" aria-label="Уведомления"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 21h4"/></svg></button>
 <button id="profileBtn" aria-label="Профиль" title="Профиль"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg></button></div><button id="newBtn" class="main">＋ Новый челлендж</button></header>
 <div id="banner" hidden></div>
 <main id="page" hidden></main>
-<main id="trade">
+<main id="trade" hidden>
 <article>
  <div class="stats">
   <div><small>Бессрочный контракт</small><button id="pairBtn" aria-haspopup="menu" aria-expanded="false" class="moreBtn" aria-label="Выбрать монету"></button><select id="pair" hidden></select></div>
