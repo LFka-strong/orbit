@@ -13,7 +13,10 @@ async function boot(){
  document.body.inert=false;
  if(COIN_LIST.includes(S.pair))pair.value=S.pair;
  if(!S.locked){pairLabel();Chart.start()}
- go(TelegramAuth.returning?'profile':PAGES[S.view]||S.view==='trade'?S.view:'accounts');
+ const {peakLocaleView,...state}=history.state||{};
+ if(peakLocaleView)history.replaceState(state,'');
+ const target=peakLocaleView||S.view;
+ go(TelegramAuth.returning?'profile':Object.hasOwn(PAGES,target)||target==='trade'?target:'accounts');
  if(!S.locked)connect();
 }
 // две вкладки не должны вести одни и те же счета одновременно

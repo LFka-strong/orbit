@@ -1,11 +1,12 @@
 // ═════════ РИСУНКИ И СДЕЛКИ НА ГРАФИКЕ ═════════
 // Рисунок хранит точки {t: время, p: цена}, поэтому остаётся на месте при любом масштабе и интервале.
 // Всё рисуется слоем внутри самой библиотеки и сдвигается вместе со свечами.
+const drawText=globalThis.tr??(key=>key);
 const TOOLS={
- cursor:['Перекрестие и выбор','M12 3v18M3 12h18'],h:['Горизонтальная линия','M3 12h7M14 12h7M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4'],v:['Вертикальная линия','M12 3v7M12 14v7M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4'],
- trend:['Трендовая линия','M7 17L17 7M5 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4M19 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4'],ray:['Луч','M7 17L21 3M5 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4'],rect:['Прямоугольник','M4 6h16v12H4z'],
- fib:['Уровни Фибоначчи','M3 5h18M3 10h18M3 14h18M3 19h18'],measure:['Измерение: проценты и цена','M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4'],text:['Заметка','M5 6V4h14v2M12 4v16M9 20h6'],
- long:['Long Position: риск и прибыль','M4 20h16M4 14h16M12 11V3M8 7l4-4 4 4'],short:['Short Position: риск и прибыль','M4 4h16M4 10h16M12 13v8M8 17l4 4 4-4']
+ cursor:[drawText('Перекрестие и выбор'),'M12 3v18M3 12h18'],h:[drawText('Горизонтальная линия'),'M3 12h7M14 12h7M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4'],v:[drawText('Вертикальная линия'),'M12 3v7M12 14v7M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4'],
+ trend:[drawText('Трендовая линия'),'M7 17L17 7M5 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4M19 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4'],ray:[drawText('Луч'),'M7 17L21 3M5 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4'],rect:[drawText('Прямоугольник'),'M4 6h16v12H4z'],
+ fib:[drawText('Уровни Фибоначчи'),'M3 5h18M3 10h18M3 14h18M3 19h18'],measure:[drawText('Измерение: проценты и цена'),'M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4'],text:[drawText('Заметка'),'M5 6V4h14v2M12 4v16M9 20h6'],
+ long:[drawText('Long Position: риск и прибыль'),'M4 20h16M4 14h16M12 11V3M8 7l4-4 4 4'],short:[drawText('Short Position: риск и прибыль'),'M4 4h16M4 10h16M12 13v8M8 17l4 4 4-4']
 };
 const COLOR={h:'#76ccff',v:'#76ccff',trend:'#76ccff',ray:'#76ccff',rect:'#b9a6ff',fib:'#ffbe72',measure:'#76ccff',text:'#edf4ff',long:green,short:red};
 const FIB=[0,.236,.382,.5,.618,.786,1,1.272,1.618],FIBC=['#849ab6','#ff7189','#ffbe72','#3dd9aa','#76ccff','#8c9eff','#849ab6','#b9a6ff','#f58fd0'];
@@ -52,7 +53,7 @@ function paintShape(g,d,on){
  if(d.type==='measure'){
   const up=b.y<=a.y,c=up?green:red;g.fillStyle=c+'22';g.fillRect(...o.area);g.strokeStyle=c;g.lineWidth=1;
   const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,k=up?5:-5;seg(g,[mx,a.y,mx,b.y]);seg(g,[mx-4,b.y+k,mx,b.y]);seg(g,[mx+4,b.y+k,mx,b.y]);seg(g,[a.x,my,b.x,my]);
-  const dp=d.p[1].p-d.p[0].p,n=Math.round(toLogical(d.p[1].t)-toLogical(d.p[0].t)),t=(dp>0?'+':dp<0?'−':'')+Math.abs(dp).toFixed(meta.dec)+' ('+pct(dp/d.p[0].p,true)+')',t2=n+' бар. · '+dur(Math.abs(d.p[1].t-d.p[0].t));
+  const dp=d.p[1].p-d.p[0].p,n=Math.round(toLogical(d.p[1].t)-toLogical(d.p[0].t)),t=(dp>0?'+':dp<0?'−':'')+Math.abs(dp).toFixed(meta.dec)+' ('+pct(dp/d.p[0].p,true)+')',t2=n+' '+(globalThis.I18n?.lang==='en'&&Math.abs(n)===1?drawText('бар'):drawText('бар.'))+' · '+dur(Math.abs(d.p[1].t-d.p[0].t));
   const w1=g.measureText(t).width+10,y=Math.min(view.h-34,Math.max(14,up?b.y-32:b.y+16));tag(g,mx-w1/2,y,t,c);const w2=g.measureText(t2).width+10;tag(g,mx-w2/2,y+19,t2,'#182434','#edf4ff');
  }else if(d.type==='fib'){
   g.setLineDash([4,4]);g.globalAlpha=.6;seg(g,o.lines[0]);g.setLineDash([]);g.globalAlpha=1;const l=Math.min(a.x,b.x),r=Math.max(a.x,b.x);
@@ -61,7 +62,7 @@ function paintShape(g,d,on){
   const [e,t,s]=P,[pe,pt,ps]=d.p.map(q=>q.p),w=t.x-e.x,gain=Math.abs(pt-pe),loss=Math.abs(pe-ps),qty=floorTo(loss?d.risk/loss:0,qtyStep),rr=loss?gain/loss:0;
   g.fillStyle=green+'26';g.fillRect(e.x,e.y,w,t.y-e.y);g.fillStyle=red+'26';g.fillRect(e.x,e.y,w,s.y-e.y);g.strokeStyle='#edf4ff';g.lineWidth=d.w;seg(g,[e.x,e.y,t.x,e.y]);
   const dir=t.y<e.y?-1:1,mid=(text,y,c,f)=>{const tw=g.measureText(text).width+10;tag(g,e.x+Math.max(0,(w-tw)/2),y,text,c,f)};
-  mid('Цель '+pt.toFixed(meta.dec)+' ('+pct(gain/pe)+') +'+usd(qty*gain),t.y+dir*12,green);mid('Стоп '+ps.toFixed(meta.dec)+' ('+pct(loss/pe)+') −'+usd(qty*loss),s.y-dir*12,red);
+  mid(drawText('Цель')+' '+pt.toFixed(meta.dec)+' ('+pct(gain/pe)+') +'+usd(qty*gain),t.y+dir*12,green);mid(drawText('Стоп')+' '+ps.toFixed(meta.dec)+' ('+pct(loss/pe)+') −'+usd(qty*loss),s.y-dir*12,red);
   mid('R/R '+rr.toFixed(2)+' · '+qty+' '+coinOf(pair.value),e.y,'#182434','#edf4ff');
  }else if(d.type==='text'){
   const fs=11+d.w*2;g.fillStyle='#0a0f17cc';g.fillRect(...o.area);g.fillStyle=d.color;g.font=fs+'px system-ui,sans-serif';
@@ -82,15 +83,15 @@ function tradeLines(){                             // уровни текуще�
  for(const p of a.positions)if(p.sym===s){
   const u=upnl(p),est=x=>usd(p.side*p.qty*(x-p.entry),true),moving=k=>drag?.kind==='level'&&drag.pos===p&&drag.which===k;
   const add=k=>({text:k.toUpperCase(),bg:'#223044',fg:k==='tp'?green:red,title:k,grab:{kind:'level',acc:a,pos:p,which:k}});
-  out.push({price:p.entry,color:'#76ccff',parts:[{text:(p.side>0?'Лонг ':'Шорт ')+p.qty,bg:'#76ccff'},{text:u==null?'—':usd(u,true),bg:u>=0?green:red},...(p.tp||moving('tp')?[]:[add('tp')]),...(p.sl||moving('sl')?[]:[add('sl')]),{text:'×',bg:'#223044',fg:'#edf4ff',run:()=>closeDialog(a,p)}]});
+  out.push({price:p.entry,color:'#76ccff',parts:[{text:(p.side>0?drawText('Лонг'):drawText('Шорт'))+' '+p.qty,bg:'#76ccff'},{text:u==null?'—':usd(u,true),bg:u>=0?green:red},...(p.tp||moving('tp')?[]:[add('tp')]),...(p.sl||moving('sl')?[]:[add('sl')]),{text:'×',bg:'#223044',fg:'#edf4ff',run:()=>closeDialog(a,p)}]});
   for(const k of ['tp','sl']){
    const active=moving(k),x=active?drag.price:p[k];if(!x)continue;const c=k==='tp'?green:red;
-   const note=active?(levelError(drag,x)?' · Недопустимо':drag.snapped?' · ТВХ':''):'';
-   out.push({price:x,color:c,active,grab:{kind:'level',acc:a,pos:p,which:k},parts:[{text:k.toUpperCase()+' '+x.toFixed(meta.dec)+' '+est(x)+note,bg:c,grab:{kind:'level',acc:a,pos:p,which:k}},{text:'×',bg:'#223044',fg:'#edf4ff',run:act(()=>setLevels(a,p,k==='tp'?0:p.tp,k==='sl'?0:p.sl,meta),k==='tp'?'Тейк-профит снят':'Стоп-лосс снят')}]});
+   const note=active?(levelError(drag,x)?' · '+drawText('Недопустимо'):drag.snapped?' · '+drawText('ТВХ'):''):'';
+   out.push({price:x,color:c,active,grab:{kind:'level',acc:a,pos:p,which:k},parts:[{text:k.toUpperCase()+' '+x.toFixed(meta.dec)+' '+est(x)+note,bg:c,grab:{kind:'level',acc:a,pos:p,which:k}},{text:'×',bg:'#223044',fg:'#edf4ff',run:act(()=>setLevels(a,p,k==='tp'?0:p.tp,k==='sl'?0:p.sl,meta),k==='tp'?drawText('Тейк-профит снят'):drawText('Стоп-лосс снят'))}]});
   }
-  out.push({price:p.liq,color:warn,parts:[{text:'Ликвидация',bg:warn}]});
+  out.push({price:p.liq,color:warn,parts:[{text:drawText('Ликвидация'),bg:warn}]});
  }
- for(const o of a.orders)if(o.sym===s)out.push({price:o.price,color:'#b9a6ff',parts:[{text:(o.type==='limit'?'Лимит ':'Стоп ')+(o.side>0?'лонг ':'шорт ')+usd(o.margin,false,0)+' ×'+o.lev,bg:'#b9a6ff'},{text:'×',bg:'#223044',fg:'#edf4ff',run:act(()=>cancelOrder(a,o),'Заявка отменена')}]});
+ for(const o of a.orders)if(o.sym===s)out.push({price:o.price,color:'#b9a6ff',parts:[{text:(o.type==='limit'?drawText('Лимит'):drawText('Стоп'))+' '+(o.side>0?drawText('лонг'):drawText('шорт'))+' '+usd(o.margin,false,0)+' ×'+o.lev,bg:'#b9a6ff'},{text:'×',bg:'#223044',fg:'#edf4ff',run:act(()=>cancelOrder(a,o),drawText('Заявка отменена'))}]});
  return out;
 }
 function paintTrades(g){
@@ -108,9 +109,9 @@ function paintTrades(g){
 }
 function marks(){                                  // открытия и закрытия по истории счёта
  const a=current(),s=pair.value,out=[],seen=new Set();if(!a||!bars.length)return out;
- const open=(p,t)=>{const k=p.side+'|'+t;if(!seen.has(k)){seen.add(k);out.push({t,p:p.entry,side:p.side,text:(p.side>0?'Открыт лонг ':'Открыт шорт ')+p.entry.toFixed(p.dec)})}};
+ const open=(p,t)=>{const k=p.side+'|'+t;if(!seen.has(k)){seen.add(k);out.push({t,p:p.entry,side:p.side,text:(p.side>0?drawText('Открыт лонг'):drawText('Открыт шорт'))+' '+p.entry.toFixed(p.dec)})}};
  for(const p of a.positions)if(p.sym===s)open(p,p.opened);
- for(const x of a.hist)if(x.sym===s){open(x,x.opened);out.push({t:x.closed,p:x.exit,win:x.net>=0,close:true,text:x.reason+' '+x.exit.toFixed(x.dec)+' · '+usd(x.net,true)})}
+ for(const x of a.hist)if(x.sym===s){open(x,x.opened);out.push({t:x.closed,p:x.exit,win:x.net>=0,close:true,text:messageText(x.reason)+' '+x.exit.toFixed(x.dec)+' · '+usd(x.net,true)})}
  return out;
 }
 let markHits=[];
@@ -149,21 +150,21 @@ function mutate(fn){const b=JSON.stringify(list());fn();commit(b)}
 function travel(from,to){const s=stack(),x=s[from].pop();if(!x)return;s[to].push(JSON.stringify(list()));CH.draw[pair.value]=JSON.parse(x);if(!selected())sel=null;saveCH();toolState();objBar();redraw()}
 const undo=()=>{if(draft)return dropDraft();travel('undo','redo')},redo=()=>travel('redo','undo');
 function removeSel(){if(!selected())return;mutate(()=>{CH.draw[pair.value]=list().filter(d=>d.id!==sel)});sel=null;objBar();toolState()}
-function clearAll(){if(!list().length)return toast('Рисунков нет');ask('Удалить все рисунки?','Все объекты на графике '+coinOf(pair.value)+' будут удалены. Действие можно отменить.','Удалить',()=>{mutate(()=>{CH.draw[pair.value]=[]});sel=null;objBar();toolState()})}
+function clearAll(){if(!list().length)return toast(drawText('Рисунков нет'));ask(drawText('Удалить все рисунки?'),tr('Все объекты на графике {symbol} будут удалены. Действие можно отменить.',{symbol:coinOf(pair.value)}),drawText('Удалить'),()=>{mutate(()=>{CH.draw[pair.value]=[]});sel=null;objBar();toolState()})}
 function dropDraft(){draft=null;redraw()}
 function setTool(t){tool=t;dropDraft();if(t!=='cursor'){sel=null;objBar()}box.classList.toggle('drawing',t!=='cursor');toolState()}
 function toolState(){for(const b of $('tools').querySelectorAll('[data-tool]'))b.classList.toggle('on',b.dataset.tool===tool);const s=stack();$('undo').disabled=!s.undo.length;$('redo').disabled=!s.redo.length;$('delObj').disabled=!selected()}
 function finish(){
  const d=draft;draft=null;if(!d)return;
- if(list().length>=300)return toast('Не больше 300 рисунков на контракт','bad');
+ if(list().length>=300)return toast(drawText('Не больше 300 рисунков на контракт'),'bad');
  if(d.type==='text')return textDialog('',t=>{d.text=t;put(d)});
  put(d);
 }
 function put(d){mutate(()=>list().push(d));sel=d.id;setToolKeep();objBar();toolState()}
 function setToolKeep(){tool='cursor';box.classList.remove('drawing')}
 function textDialog(value,done){
- const d=$('dialog'),i=h('textarea',{rows:3,maxLength:300,value,'aria-label':'Текст заметки'});
- d.replaceChildren(h('h3',{},'Заметка'),i,h('div',{class:'btns'},h('button',{on:()=>{d.close();setTool('cursor')}},'Отмена'),h('button',{class:'main',on:()=>{const t=i.value.trim();if(!t)return toast('Введите текст','bad');d.close();done(t)}},'Сохранить')));d.showModal();i.focus();
+ const d=$('dialog'),i=h('textarea',{rows:3,maxLength:300,value,'aria-label':drawText('Текст заметки')});
+ d.replaceChildren(h('h3',{},drawText('Заметка')),i,h('div',{class:'btns'},h('button',{on:()=>{d.close();setTool('cursor')}},drawText('Отмена')),h('button',{class:'main',on:()=>{const t=i.value.trim();if(!t)return toast(drawText('Введите текст'),'bad');d.close();done(t)}},drawText('Сохранить'))));d.showModal();i.focus();
 }
 function create(q){
  const a=pointAt(q),d={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:tool,p:[a],color:COLOR[tool],w:tool==='text'?1:2};
@@ -197,9 +198,9 @@ function hitTest(q,pad){
  return null;
 }
 function levelError(d,price){
- if(current()!==d.acc||pair.value!==d.pos.sym||!d.acc.positions.includes(d.pos))return 'Позиция уже недоступна';
+ if(current()!==d.acc||pair.value!==d.pos.sym||!d.acc.positions.includes(d.pos))return drawText('Позиция уже недоступна');
  const last=PX[d.pos.sym]?.last;
- if(!(last>0)||!Number.isFinite(price)||!(price>0))return 'Нет допустимой цены';
+ if(!(last>0)||!Number.isFinite(price)||!(price>0))return drawText('Нет допустимой цены');
  return checkLevels(d.pos.side,last,d.which==='tp'?price:0,d.which==='sl'?price:0,d.pos.liq);
 }
 function moveLevel(d,y){
@@ -268,7 +269,7 @@ function release(e){
  else if(x.kind==='level'){
   if(current()!==x.acc||pair.value!==x.pos.sym||!x.acc.positions.includes(x.pos))return redraw();
   if(!x.moved)editLevels(x.acc,x.pos);
-  else act(()=>levelError(x,x.price)||setLevels(x.acc,x.pos,x.which==='tp'?x.price:x.pos.tp,x.which==='sl'?x.price:x.pos.sl,meta),(x.which==='tp'?'Тейк-профит ':'Стоп-лосс ')+x.price.toFixed(meta.dec))();
+  else act(()=>levelError(x,x.price)||setLevels(x.acc,x.pos,x.which==='tp'?x.price:x.pos.tp,x.which==='sl'?x.price:x.pos.sl,meta),(x.which==='tp'?drawText('Тейк-профит'):drawText('Стоп-лосс'))+' '+x.price.toFixed(meta.dec))();
  }else if(JSON.stringify(list())!==x.before)commit(x.before);
  redraw();
 }
@@ -288,22 +289,22 @@ addEventListener('keydown',e=>{
 
 // ───────── панель инструментов и свойства объекта ─────────
 $('tools').append(...Object.entries(TOOLS).map(([t,[title,d]])=>h('button',{'data-tool':t,title,'aria-label':title,on:()=>setTool(tool===t?'cursor':t)},icon(d))),h('hr'),
- h('button',{id:'undo',title:'Отменить (Ctrl+Z)','aria-label':'Отменить',on:undo},icon('M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3')),h('button',{id:'redo',title:'Повторить (Ctrl+Y)','aria-label':'Повторить',on:redo},icon('M15 6l5 5-5 5M20 11H10a5 5 0 0 0 0 10h3')),
- h('button',{id:'delObj',title:'Удалить выбранный объект (Delete)','aria-label':'Удалить выбранный объект',on:removeSel},icon(I.trash)),h('button',{id:'clearObj',title:'Удалить все рисунки','aria-label':'Удалить все рисунки',on:clearAll},icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11l4 5M14 11l-4 5')));
+ h('button',{id:'undo',title:drawText('Отменить (Ctrl+Z)'),'aria-label':drawText('Отменить (Ctrl+Z)'),on:undo},icon('M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3')),h('button',{id:'redo',title:drawText('Повторить (Ctrl+Y)'),'aria-label':drawText('Повторить (Ctrl+Y)'),on:redo},icon('M15 6l5 5-5 5M20 11H10a5 5 0 0 0 0 10h3')),
+ h('button',{id:'delObj',title:drawText('Удалить выбранный объект (Delete)'),'aria-label':drawText('Удалить выбранный объект'),on:removeSel},icon(I.trash)),h('button',{id:'clearObj',title:drawText('Удалить все рисунки'),'aria-label':drawText('Удалить все рисунки'),on:clearAll},icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11l4 5M14 11l-4 5')));
 function objBar(){
  const d=selected(),b=$('objbar');b.hidden=!d;if(!d)return;
- b.replaceChildren(h('input',{type:'color',value:d.color,'aria-label':'Цвет',hidden:isPos(d)||d.type==='measure',onchange:e=>mutate(()=>{selected().color=e.target.value})}),widths(d.w,w=>mutate(()=>{selected().w=w})),tool2('Точные значения',I.gear,()=>editObj(selected())),tool2('Удалить',I.trash,removeSel));
+ b.replaceChildren(h('input',{type:'color',value:d.color,'aria-label':drawText('Цвет'),hidden:isPos(d)||d.type==='measure',onchange:e=>mutate(()=>{selected().color=e.target.value})}),widths(d.w,w=>mutate(()=>{selected().w=w})),tool2(drawText('Точные значения'),I.gear,()=>editObj(selected())),tool2(drawText('Удалить'),I.trash,removeSel));
 }
 function editObj(d){
- if(!d)return;const dl=$('dialog'),names=isPos(d)?['Вход','Цель','Стоп']:d.type==='fib'?['Уровень 1','Уровень 0']:d.p.length>1?['Цена 1','Цена 2']:['Цена'],v=d.p.map(q=>q.p);let risk=d.risk,text=d.text;
+ if(!d)return;const dl=$('dialog'),names=isPos(d)?[drawText('Вход'),drawText('Цель'),drawText('Стоп')]:d.type==='fib'?[drawText('Уровень 1'),drawText('Уровень 0')]:d.p.length>1?[drawText('Цена 1'),drawText('Цена 2')]:[drawText('Цена')],v=d.p.map(q=>q.p);let risk=d.risk,text=d.text;
  dl.replaceChildren(h('h3',{},TOOLS[d.type][0]),
   ...(d.type==='v'?[]:names.map((n,i)=>h('label',{},n,h('input',{type:'number',step:'any',inputMode:'decimal',value:v[i],oninput:e=>v[i]=+e.target.value})))),
-  isPos(d)?h('label',{},'Риск на сделку, $',h('input',{type:'number',step:'any',inputMode:'decimal',value:risk,oninput:e=>risk=+e.target.value})):null,
-  d.type==='text'?h('label',{},'Текст',h('textarea',{rows:3,maxLength:300,value:text,oninput:e=>text=e.target.value})):null,d.type==='v'?h('p',{},'Время: '+stampOf(d.p[0].t)+' UTC. Линию можно перетащить.'):null,
-  h('div',{class:'btns'},h('button',{on:()=>dl.close()},'Отмена'),h('button',{class:'main',on:()=>{
-   if(v.some(x=>!(x>0)))return toast('Цена должна быть больше нуля','bad');
-   if(isPos(d)){const k=d.type==='long'?1:-1;if(k*(v[1]-v[0])<=0||k*(v[0]-v[2])<=0)return toast(k>0?'Для лонга цель выше входа, стоп ниже':'Для шорта цель ниже входа, стоп выше','bad');if(!(risk>0))return toast('Введите риск','bad')}
-   if(d.type==='text'&&!text.trim())return toast('Введите текст','bad');
+  isPos(d)?h('label',{},drawText('Риск на сделку, $'),h('input',{type:'number',step:'any',inputMode:'decimal',value:risk,oninput:e=>risk=+e.target.value})):null,
+  d.type==='text'?h('label',{},drawText('Текст'),h('textarea',{rows:3,maxLength:300,value:text,oninput:e=>text=e.target.value})):null,d.type==='v'?h('p',{},tr('Время: {time} UTC. Линию можно перетащить.',{time:stampOf(d.p[0].t)})):null,
+  h('div',{class:'btns'},h('button',{on:()=>dl.close()},drawText('Отмена')),h('button',{class:'main',on:()=>{
+   if(v.some(x=>!(x>0)))return toast(drawText('Цена должна быть больше нуля'),'bad');
+   if(isPos(d)){const k=d.type==='long'?1:-1;if(k*(v[1]-v[0])<=0||k*(v[0]-v[2])<=0)return toast(k>0?drawText('Для лонга цель выше входа, стоп ниже'):drawText('Для шорта цель ниже входа, стоп выше'),'bad');if(!(risk>0))return toast(drawText('Введите риск'),'bad')}
+   if(d.type==='text'&&!text.trim())return toast(drawText('Введите текст'),'bad');
    mutate(()=>{d.p.forEach((q,i)=>q.p=grid(v[i]));if(isPos(d))d.risk=risk;if(d.type==='text')d.text=text.trim()});dl.close();
-  }},'Применить')));dl.showModal();
+  }},drawText('Применить'))));dl.showModal();
 }

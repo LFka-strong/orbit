@@ -9,6 +9,7 @@ function chartHeightLimits(width,height,panes){
 }
 
 const chartHeight=(()=>{
+ const heightText=globalThis.tr??(key=>key);
  const work=$('work'),handle=$('chartResize'),root=document.documentElement;
  let panes=0,limits,height,gesture=null,tap=null;
  function apply(value){
@@ -16,7 +17,7 @@ const chartHeight=(()=>{
   height=Math.max(limits.min,Math.min(limits.max,Math.round(wanted)));
   work.style.setProperty('--chart-height',height+'px');
   handle.setAttribute('aria-valuenow',height);
-  handle.setAttribute('aria-valuetext',height+' пикс.');
+  handle.setAttribute('aria-valuetext',height+' '+heightText('пикс.'));
  }
  function update(count=panes){
   panes=count;

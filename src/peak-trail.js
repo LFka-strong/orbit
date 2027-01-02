@@ -7,7 +7,7 @@
     'M 783 301 C 813 308 862 344 844 356 C 820 372 894 368 920 388 C 960 418 1026 398 1072 421 C 1121 445 1204 423 1248 403 C 1284 387 1200 387 1252 371 C 1311 353 1390 360 1415 331 C 1430 314 1357 324 1393 304 C 1435 281 1537 288 1552 254 C 1561 234 1481 251 1515 228 C 1548 206 1659 212 1662 180 C 1664 165 1610 176 1637 155 Q 1688 128 1706 92'
   ];
   const clamp = n => Math.min(1, Math.max(0, n));
-  const names = ['1 этап', '2 этап', 'Funded'];
+  const names = [(I18n.lang==='ru'?'1 этап':tr('Этап 1')), (I18n.lang==='ru'?'2 этап':tr('Этап 2')), 'Funded'];
   // Каждый экземпляр изолирован. Внешние стили страницы не меняют геометрию.
   class PeakTrail extends HTMLElement {
     constructor() {
@@ -123,12 +123,12 @@
     setStage(stage, progress = 0, {animate = true, duration = 550} = {}) {
       const funded = stage === 'funded';
       const i = funded ? 1 : ['stage1','stage2'].indexOf(stage);
-      if (i < 0 || !Number.isFinite(progress)) throw new TypeError('Проверьте этап и прогресс');
-      if (!this.isConnected) throw new Error('Сначала добавьте peak-trail на страницу');
+      if (i < 0 || !Number.isFinite(progress)) throw new TypeError(tr('Проверьте этап и прогресс'));
+      if (!this.isConnected) throw new Error(tr('Сначала добавьте peak-trail на страницу'));
       const fraction = funded ? 1 : clamp(progress);
       const start = this.lengths.slice(0,i).reduce((sum,x)=>sum+x,0);
       const target = start + fraction * this.lengths[i];
-      this.svg.setAttribute('aria-label', funded ? 'Funded. Оба этапа пройдены' : names[i]+', цель по прибыли выполнена на '+Math.round(100*fraction)+'%');
+      this.svg.setAttribute('aria-label', funded ? tr('Funded. Оба этапа пройдены') : names[i]+tr(', цель по прибыли выполнена на ')+Math.round(100*fraction)+'%');
       this.stage = stage;
       if (animate && target === this.target) {
         this.draw(this.position);
