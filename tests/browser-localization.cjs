@@ -49,9 +49,11 @@ async function device(browser,width,mini=false,login=false){
  return {page,errors};
 }
 async function setLanguage(page,lang){
- await Promise.all([page.waitForEvent('load'),page.selectOption('#language',lang)]);
+ await page.locator('#language').click();
+ await Promise.all([page.waitForEvent('load'),page.locator('#languageMenu [lang="'+lang+'"]').click()]);
  await page.waitForFunction(l=>document.documentElement.lang===l&&!document.body.inert&&document.querySelector('#page:not([hidden]),#trade:not([hidden])'),lang);
- assert.equal(await page.inputValue('#language'),lang);
+ assert.equal(await page.locator('#languageMenu [aria-checked=true]').getAttribute('lang'),lang);
+ assert.equal(await page.textContent('#languageCode'),lang.toUpperCase());
  assert.equal(await page.evaluate(()=>localStorage.getItem('peak_language')),lang);
 }
 async function inspect(page,section){
@@ -59,7 +61,7 @@ async function inspect(page,section){
   const words=[];
   function scan(root){
    for(const e of root.querySelectorAll('*')){
-    if(e.matches('script,style,option[lang],#language'))continue;
+    if(e.matches('script,style,#languageMenu [lang=ru]'))continue;
     for(const n of e.childNodes)if(n.nodeType===3)words.push(n.data);
     for(const attr of ['aria-label','title','placeholder','aria-valuetext','alt'])words.push(e.getAttribute(attr));
     if(e.shadowRoot)scan(e.shadowRoot);
@@ -84,6 +86,18 @@ async function header(page,widths){
     (innerWidth<=850||brand.right<=bar.left&&bar.right<=actions.left);
   });
   assert.ok(fits,'header overflow at '+width);
+  const trigger=page.locator('#language');
+  await trigger.click();
+  const box=await page.locator('#languageMenu').boundingBox();
+  assert.ok(box&&box.x>=0&&box.x+box.width<=width&&box.y+box.height<=900,'language menu at '+width);
+  const checked=page.locator('#languageMenu [aria-checked=true]');
+  assert.equal(await checked.count(),1);
+  assert.equal(await checked.evaluate(e=>document.activeElement===e),true);
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.locator('#languageMenu :focus').getAttribute('aria-checked'),'false');
+  await page.keyboard.press('Escape');
+  assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+  assert.equal(await trigger.evaluate(e=>document.activeElement===e),true);
  }
 }
 async function journey(browser,width,mini){
@@ -97,6 +111,13 @@ async function journey(browser,width,mini){
  await p.getByText('No active accounts').waitFor();
  await header(p,widths);
  await inspect(p,'Overview');
+ if(mini){
+  await p.locator('#language').click();
+  await p.waitForFunction(()=>Telegram.WebApp.BackButton.isVisible);
+  await p.evaluate(()=>window.telegramBack());
+  await p.locator('#languageMenu').waitFor({state:'hidden'});
+  await p.waitForFunction(()=>!Telegram.WebApp.BackButton.isVisible);
+ }
  await menu('new');
  await inspect(p,'New challenge');
  await p.reload();
@@ -175,6 +196,27 @@ async function serverProfile(browser){
  update(2,'Заявка исполнена: BTC лонг');
  await p.getByText('Order filled — BTC long').waitFor();
  await inspect(p,'Live update');
+ // Exercise both a rejected purchase and a lost acknowledgment. All requests
+ // stay inside this mock profile. An accepted POST must never be resubmitted.
+ let accepted=false;
+ const requests=[];
+ await p.route(origin+'/api/trading/commands**',route=>{
+  const method=route.request().method();
+  requests.push(method);
+  if(accepted&&method==='POST')return route.fulfill({status:202,json:{result:null}});
+  return route.fulfill({status:503,json:{detail:'trading unavailable'}});
+ });
+ await p.locator('#botnav [data-go=more]').click();
+ await p.locator('#menu [data-item=new]').click();
+ const open=p.getByRole('button',{name:'Open account',exact:true});
+ await open.click();
+ await p.locator('#toast').getByText(/Challenge not opened/).waitFor();
+ assert.deepEqual(requests,['POST']);
+ accepted=true;
+ await open.click();
+ await p.locator('#toast').getByText(/Check your account before trying again/).waitFor();
+ assert.deepEqual(requests,['POST','POST','GET']);
+ await p.locator('#bell').click();
  await setLanguage(p,'ru');
  await p.getByText('Счёт Базовый · $25K открыт').waitFor();
  assert.deepEqual(errors,[]);

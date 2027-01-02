@@ -14,7 +14,7 @@
 </head>
 <body>
 <header id="top"><b id="brand"><img src="@BRAND@" alt="PeakFunded" width="2172" height="724" decoding="async"></b><nav id="topnav" aria-label="Разделы"></nav><div class="top-actions">
-<label class="language-picker" title="Язык"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></svg><span id="languageCode" aria-hidden="true"></span><select id="language" aria-label="Язык"></select></label>
+<button id="language" type="button" class="language-picker" title="Язык" aria-haspopup="menu" aria-controls="languageMenu" aria-expanded="false"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></svg><span id="languageCode" aria-hidden="true"></span></button>
 <button id="bell" data-n="" aria-label="Уведомления"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 21h4"/></svg></button>
 <button id="profileBtn" aria-label="Профиль" title="Профиль"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg></button></div><button id="newBtn" class="main">＋ Новый челлендж</button></header>
 <div id="banner" hidden></div>
@@ -83,6 +83,7 @@
 </main>
 <nav id="botnav" aria-label="Разделы"></nav>
 <div id="menu" role="menu" aria-label="Ещё" hidden></div>
+<div id="languageMenu" role="menu" aria-label="Язык" hidden></div>
 <div id="accMenu" role="menu" aria-label="Действия со счётом" hidden></div>
 <div id="coins" role="menu" aria-label="Монеты" hidden></div>
 <dialog id="dialog"></dialog>

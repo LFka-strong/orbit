@@ -21,7 +21,7 @@ function initTelegram(){
  call('ready');call('expand');call('disableVerticalSwipes');call('setHeaderColor','#0a0f17');call('setBackgroundColor','#04070c');call('setBottomBarColor','#0a0f17');
  call('onEvent','activated',wake);call('onEvent','deactivated',save);call('onEvent','fullscreenChanged',()=>{if(!tg.isFullscreen)Chart.leaveFull()});
  call('onEvent','backButtonClicked',()=>{backStep()?.();syncBack()});
- const see=new MutationObserver(syncBack);see.observe($('dialog'),{attributeFilter:['open']});see.observe(document.body,{attributeFilter:['class']});for(const id of ['menu','coins','accMenu'])see.observe($(id),{attributeFilter:['hidden']});
+ const see=new MutationObserver(syncBack);see.observe($('dialog'),{attributeFilter:['open']});see.observe(document.body,{attributeFilter:['class']});for(const id of ['menu','coins','accMenu','languageMenu'])see.observe($(id),{attributeFilter:['hidden']});
  document.addEventListener('click',e=>{const a=e.target.closest?.('a[target=_blank]');if(a){e.preventDefault();call('openLink',a.href)}});
  telegramLogin.then(()=>{openStart(new URLSearchParams(tg.initData).get('start_param'));syncBack()});   // после запуска страницы
 }
