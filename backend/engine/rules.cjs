@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const {compileFunction} = require('node:vm');
 const {randomUUID} = require('node:crypto');
+const {decimals} = require('./precision.cjs');
 
 // Compile only the checked-in rules. Quotes, commands and snapshots are arguments,
 // never source text. Each invocation gets its own S, PX, META and simulation clock.
@@ -20,11 +21,6 @@ const instantiate = compileFunction(`
           tradeBlock, exitPx, upnl, dayStop, totalStop, floorTo, checkRisk, levelPrice,
           resume:t=>{lastLiveTick=t}, setWallet:x=>{S.wallet=x}};
 `, ['env'], {filename: 'peak-trading-rules.js'});
-
-const decimals = x => {
-  const [base, exponent='0'] = String(x).split('e');
-  return Math.max(0, (base.split('.')[1] || '').length - Number(exponent));
-};
 
 function execute(r, c) {
   if (c.action === 'demo' || c.action === 'join_tour') {
@@ -178,7 +174,11 @@ async function settle({accounts,wallet,commands,previousTours=[],credits=[]}, ba
     const stale = age>MAX_AGE || age < -1000 || wall()-t>=MAX_AGE ||
       [...required].some(sym=>!valid(r.PX[sym],wall())) ||
       (c.action==='order' && !valid(r.PX[c.sym],wall()));
-    const error = stale ? 'Котировка или команда устарела' : execute(r,c);
+    // Keep monitoring existing risk and allow exits even if filters cannot be renewed.
+    const expired = batch.filtersExpire!=null && wall()>=batch.filtersExpire &&
+      ['create','demo','join_tour','order'].includes(c.action);
+    const error = stale ? 'Котировка или команда устарела' :
+      expired ? 'Параметры контрактов устарели' : execute(r,c);
     assignIds(accounts);
     const result = error ? {error} : {ok:true, account_id:c.account_id || S.active};
     const application=!error && c.action==='payout'

@@ -1,27 +1,8 @@
 'use strict';
 const WebSocket = require('ws');
 const {setTimeout: delay} = require('node:timers/promises');
-const {decimals,valid,MAX_AGE} = require('./rules.cjs');
-
-const symbols = 'BTC ETH SOL ZEC TRX XRP BNB DOGE ADA LINK'.split(' ').map(coin=>coin+'USDT');
-const REST = 'https://api.bybit.com/v5/market/';
-
-async function get(path) {
-  const response = await fetch(REST+path, {signal:AbortSignal.timeout(6000), redirect:'error'});
-  if (!response.ok) throw Error('Bybit HTTP '+response.status);
-  const data = await response.json();
-  if (data.retCode!==0 || !Array.isArray(data.result?.list)) throw Error('Bad Bybit response');
-  return data;
-}
-
-async function metadata(symbol) {
-  const data = await get('instruments-info?category=linear&symbol='+symbol);
-  const m = data.result.list.find(x=>x.symbol===symbol && x.status==='Trading');
-  if (!m) throw Error('Contract unavailable: '+symbol);
-  const tick=+m.priceFilter.tickSize, step=+m.lotSizeFilter.qtyStep, min=+m.lotSizeFilter.minOrderQty;
-  if (![tick,step,min].every(x=>Number.isFinite(x) && x>0)) throw Error('Bad lot metadata');
-  return {tick,step,min,dec:decimals(tick)};
-}
+const {valid,MAX_AGE} = require('./rules.cjs');
+const {get,symbols,instruments} = require('./instruments.cjs');
 
 function mergeTicker(previous, msg, now) {
   const symbol = msg.topic.slice(8);
@@ -62,9 +43,48 @@ function historyFor(end, read=get) {
   };
 }
 
+// Keep refreshes off the ticker loop. A healthy connection has no replay gap.
+function marketData(file,candles) {
+  let current,next=0,pending,failure;
+  async function refresh() {
+    const fresh=await instruments(file,current);
+    if (fresh.offline) console.warn('Bybit HTTP 403 (country restriction), WS candles, instrument snapshot expires',
+      new Date(fresh.expires).toISOString());
+    else if (current?.offline) console.info('Bybit REST restored');
+    current=fresh;
+    next=Date.now()+600000;
+  }
+  async function historyPage(path) {
+    const source=current;
+    if (source.offline) return candles.read(path);
+    try {return await get(path)}
+    catch (e) {
+      if (!file || e.code!=='BYBIT_GEO') throw e;
+      // History can be denied before the next instrument refresh. Do not
+      // overwrite a newer successful refresh with an older request's error.
+      if (source===current && !source.offline) {
+        console.warn('Bybit kline HTTP 403 (country restriction), using WS candles');
+        source.offline=true;
+      }
+      return candles.read(path);
+    }
+  }
+  return {
+    async ready() {
+      if (!current || (Date.now()>=next && !pending)) await refresh();
+    },
+    batch(at,now) {
+      if (failure) {const err=failure;failure=null;throw err}
+      if (now>=next && !pending)
+        pending=refresh().catch(e=>{failure=e}).finally(()=>{pending=null});
+      return {meta:current.meta,filtersExpire:current.expires,history:historyFor(at,historyPage)};
+    }
+  };
+}
+
 // A reconnect always discards deltas until a full snapshot has arrived.
-async function stream(processBatch) {
-  const meta = Object.fromEntries(await Promise.all(symbols.map(async s=>[s,await metadata(s)])));
+async function stream(processBatch,market=marketData()) {
+  await market.ready();
   const ws = new WebSocket('wss://stream.bybit.com/v5/public/linear',{handshakeTimeout:8000});
   let error, events=[], initial, start, last=Date.now();
   const raw={};
@@ -98,13 +118,12 @@ async function stream(processBatch) {
         start=end;
       }
       if (!symbols.every(s=>valid(raw[s].quote,end))) throw Error('Expired snapshot');
-      const batch = {meta,initial,at:start,events,end,history:historyFor(start)};
+      const batch = {...market.batch(start,end),initial,at:start,events,end};
       initial=snapshot(); start=end; events=[];
       await processBatch(batch);
-      if (end-opened>600000) return; // refresh instrument filters
     }
     throw error;
   } finally {clearInterval(ping);ws.terminate()}
 }
 
-module.exports={stream,mergeTicker,historyFor,symbols};
+module.exports={stream,mergeTicker,historyFor,symbols,marketData};
