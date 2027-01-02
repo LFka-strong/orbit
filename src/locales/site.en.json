@@ -403,6 +403,7 @@
   "Проверьте параметры операции": "Check your request details",
   "Приём операций приостановлен. Доступен просмотр.": "Operations are paused. Read-only mode.",
   "Сервис временно недоступен. Проверьте состояние счёта перед повтором.": "Service temporarily unavailable. Check your account before trying again.",
+  "Челлендж не открыт. Торговый движок или котировки недоступны. Дождитесь восстановления сервиса.": "Challenge not opened. The trading engine or price feed is unavailable. Wait for service to resume.",
   "Счёт или операция недоступны": "Account or operation unavailable",
   "Нет подтверждения операции. Проверьте состояние счёта после подключения.": "Request not confirmed. Check your account after reconnecting.",
   "Нет связи. Настройки не сохранены.": "Offline. Settings were not saved.",

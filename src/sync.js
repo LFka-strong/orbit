@@ -113,7 +113,14 @@ const ProfileSync=(()=>{
    signal:AbortSignal.timeout(8000),headers:{'Content-Type':'application/json','X-Peak-Profile':owner},
    body:JSON.stringify(body)});
   if(res.status===401||res.status===403)leave();
-  if(!res.ok)throw new Error('API '+res.status,{cause:res.status});
+  if(!res.ok){
+   const error=new Error('API '+res.status,{cause:res.status});
+   if(res.status===503&&res.headers?.get('content-type')?.includes('application/json')){
+    try{error.tradingUnavailable=(await res.json())?.detail==='trading unavailable'}
+    catch(parseError){console.warn('Invalid 503 response',parseError.name)}
+   }
+   throw error;
+  }
   return res.json();
  }
  async function command(payload,select=false){
@@ -139,7 +146,13 @@ const ProfileSync=(()=>{
      return null;
     }catch(error){
      if(error.cause===423)return syncText('Приём операций приостановлен. Доступен просмотр.');
-     if(error.cause===503)return syncText('Сервис временно недоступен. Проверьте состояние счёта перед повтором.');
+     if(error.cause===503){
+      // Only a refusal on the first POST proves that nothing was queued.
+      // A retry or a failed status check can follow an accepted command.
+      if(i===0&&error.tradingUnavailable&&payload.action==='create')
+       return syncText('Челлендж не открыт. Торговый движок или котировки недоступны. Дождитесь восстановления сервиса.');
+      return syncText('Сервис временно недоступен. Проверьте состояние счёта перед повтором.');
+     }
      if(error.cause===422)return syncText('Проверьте параметры операции');
      if(error.cause===404)return syncText('Счёт или операция недоступны');
      if(error.cause||i>=2)break;

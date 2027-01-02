@@ -53,13 +53,15 @@ for(const box of ['topnav','botnav'])for(const [v,title] of Object.entries(VIEWS
 // «Ещё»: выпадающее меню. На ПК раскрывается вниз от кнопки, на телефоне вверх от нижней панели
 const MENU=[['new',uiText('Новый челлендж')],['records',uiText('Рекорды')],['certs',uiText('Сертификаты')],null,['rules',uiText('Правила')],['notes',uiText('Уведомления')],['profile',uiText('Профиль')]];
 let menuBtn=null,menuBox=null;
+initLanguageMenu();
 for(const m of MENU)$('menu').append(!m?h('hr'):h('button',{role:'menuitem','data-item':m[0],on:()=>{closeMenu();go(m[0])}},m[1]));
 function closeMenu(back=false){if(!menuBtn)return;menuBox.hidden=true;menuBtn.setAttribute('aria-expanded','false');if(back)menuBtn.focus();menuBtn=null}
 function toggleMenu(b,m=$('menu')){
  const again=menuBtn===b;closeMenu();if(again)return;
  menuBox=m;const r=b.getBoundingClientRect(),up=r.top>innerHeight/2;menuBtn=b;m.hidden=false;b.setAttribute('aria-expanded','true');
  for(const x of m.querySelectorAll('[data-item]'))x.classList.toggle('on',x.dataset.item===S.view);
- m.style.left=Math.max(8,Math.min(r.left,document.documentElement.offsetWidth-m.offsetWidth-8))+'px';m.style.top=up?'auto':r.bottom+6+'px';m.style.bottom=up?innerHeight-r.top+8+'px':'auto';
+ const left=m.id==='languageMenu'?r.right-m.offsetWidth:r.left;
+ m.style.left=Math.max(8,Math.min(left,document.documentElement.offsetWidth-m.offsetWidth-8))+'px';m.style.top=up?'auto':r.bottom+6+'px';m.style.bottom=up?innerHeight-r.top+8+'px':'auto';
 }
 addEventListener('pointerdown',e=>{if(menuBtn&&!menuBox.contains(e.target)&&!menuBtn.contains(e.target))closeMenu()},true);
 // Верхняя кнопка «Ещё» уезжает со страницей, нижняя остаётся на экране.

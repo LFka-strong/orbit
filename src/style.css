@@ -66,7 +66,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 #bell:not([data-n=""])::after{content:attr(data-n);position:absolute;top:-6px;right:-6px;background:var(--g);color:#11130e;font-size:10px;font-weight:700;border-radius:9px;padding:1px 5px}
 #botnav{display:none}
 .moreBtn::after{content:"";display:inline-block;width:6px;height:6px;margin-left:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}.moreBtn[aria-expanded=true]::after{transform:translateY(1px) rotate(225deg)}.moreBtn[aria-expanded=true]{color:var(--text)!important}
-#menu,#coins,#accMenu{position:fixed;z-index:15;width:210px;max-height:calc(100dvh - 90px);overflow:auto;background:#191b16;border:1px solid #3c3e39;border-radius:14px;padding:6px;box-shadow:0 14px 40px #000a}#menu button,#menu a,#accMenu button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:9px;padding:10px 12px;color:var(--text);text-decoration:none}#accMenu .bad{color:var(--r)}#accMenu button:hover,#menu button:hover,#menu a:hover,#menu .on,#coins button:hover,#coins .on{background:#2b2d28}#menu hr,#accMenu hr{border:0;border-top:1px solid #34372e;margin:5px 4px}
+#menu,#coins,#accMenu,#languageMenu{position:fixed;z-index:15;width:210px;max-height:calc(100dvh - 90px);overflow:auto;background:#191b16;border:1px solid #3c3e39;border-radius:14px;padding:6px;box-shadow:0 14px 40px #000a}#menu button,#menu a,#accMenu button,#languageMenu button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:9px;padding:10px 12px;color:var(--text);text-decoration:none}#accMenu .bad{color:var(--r)}#accMenu button:hover,#languageMenu button:hover,#menu button:hover,#menu a:hover,#menu .on,#coins button:hover,#coins .on{background:#2b2d28}#menu hr,#accMenu hr{border:0;border-top:1px solid #34372e;margin:5px 4px}
 #banner{background:#3a2a10;color:var(--warn);padding:8px 18px;font-size:13px}
 /* страницы */
 #page{width:100%;max-width:1280px;margin:0 auto;padding:24px 18px 40px;display:grid;gap:16px;align-content:start}
@@ -145,7 +145,7 @@ ul{margin:0;padding-left:18px;display:grid;gap:7px;color:#c5c8bf;line-height:1.5
  .account-picker option::checkmark{order:1;margin-left:auto;color:var(--a)}
 }
 
-.login-only #top>:not(#brand,.top-actions),.login-only .top-actions button,.login-only #botnav,.login-only #trade{display:none}
+.login-only #top>:not(#brand,.top-actions),.login-only .top-actions button:not(#language),.login-only #botnav,.login-only #trade{display:none}
 .login-only #top{justify-content:center}
 .login-only #page{max-width:560px;margin:6vh auto}
 .login-only .auth-panel{padding:clamp(20px,5vw,36px);gap:24px}
@@ -414,14 +414,19 @@ button,select,input{border-color:var(--edge)}button:hover{border-color:#747d5e}.
  #top{gap:8px;padding-inline:12px}
  .top-actions{gap:8px}
 }
-.language-picker{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;min-width:58px;height:33px;padding:0 8px;border:1px solid #34372e;border-radius:10px;background:#191b17;font-weight:600;font-size:12px}
-.language-picker:hover{border-color:#565853}
-.language-picker:focus-within{outline:2px solid var(--a);outline-offset:1px}
+#language{display:flex;align-items:center;justify-content:center;gap:6px;min-width:58px;height:33px;padding:0 8px;border:1px solid #34372e;border-radius:10px;background:#191b17;font-weight:600;font-size:12px}
+#language:hover{border-color:#565853}
+#language[aria-expanded=true]{background:#292c23;border-color:#565853;color:var(--a)}
 .language-picker svg{color:var(--dim)}
-#language{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;font-size:16px}
-@media(max-width:850px){.language-picker{height:39px}}
+#language[aria-expanded=true] svg{color:inherit}
+#languageMenu{width:178px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 90px - var(--sb) - var(--st))}
+#languageMenu button{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px}
+#languageMenu button[aria-checked=true]{background:#30381b;color:var(--a);font-weight:600}
+#languageMenu button[aria-checked=true]::after{content:"";width:6px;height:11px;margin:0 3px 3px 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#languageMenu button:focus-visible{outline-offset:-2px}
+@media(max-width:850px){#language{height:39px}}
 @media(max-width:370px),(850px < width <= 900px){
- .language-picker{min-width:40px;padding:0 6px}
+ #language{min-width:40px;padding:0 6px}
  .language-picker svg{display:none}
  .top-actions{gap:5px}
 }
